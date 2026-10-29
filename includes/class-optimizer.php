@@ -78,6 +78,7 @@ class Optimizer {
         add_filter( 'style_loader_tag', array( $this, 'maybe_combine_css_tag' ), 1, 4 );
         add_filter( 'style_loader_tag', array( $this, 'maybe_add_css_preload' ), 10, 4 );
         add_filter( 'style_loader_src', array( $this, 'enforce_google_fonts_display_swap' ), 20, 2 );
+        add_filter( 'wp_resource_hints', array( $this, 'add_performance_resource_hints' ), 10, 2 );
         add_filter( 'script_loader_tag', array( $this, 'maybe_combine_js_tag' ), 1, 3 );
         add_filter( 'script_loader_tag', array( $this, 'maybe_add_defer_attribute' ), 10, 3 );
         add_filter( 'script_loader_tag', array( $this, 'maybe_add_async_attribute' ), 20, 3 );
@@ -85,6 +86,7 @@ class Optimizer {
         add_action( 'template_redirect', array( $this, 'start_html_buffer' ), 1 );
         add_action( 'shutdown', array( $this, 'flush_html_buffer' ), 1 );
         add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_lazyload_scripts' ) );
+        add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_instant_click_scripts' ) );
         add_filter( 'the_content', array( $this, 'lazyload_images' ) );
     }
 
@@ -1318,6 +1320,50 @@ class Optimizer {
         return isset( $options['enable_google_fonts_display'] ) && '1' === (string) $options['enable_google_fonts_display'];
     }
 
+    /**
+     * Emits preconnect resource hints for Google Fonts and active CDN origins
+     * so browsers negotiate TLS and DNS ahead of stylesheet/asset discovery.
+     *
+     * @param array  $urls          URLs to print for resource hints.
+     * @param string $relation_type The relation type the URLs are printed for.
+     * @return array
+     */
+    public function add_performance_resource_hints( $urls, $relation_type ) {
+        if ( is_admin() || 'preconnect' !== $relation_type || ! is_array( $urls ) ) {
+            return $urls;
+        }
+
+        if ( $this->is_google_fonts_display_enabled() ) {
+            $urls[] = 'https://fonts.googleapis.com';
+            $urls[] = array(
+                'href'        => 'https://fonts.gstatic.com',
+                'crossorigin' => 'anonymous',
+            );
+        }
+
+        $options = get_option( 'fastlayer_options', array() );
+        if ( isset( $options['enable_cdn'] ) && '1' === (string) $options['enable_cdn'] && ! empty( $options['cdn_cname'] ) ) {
+            $cdn_parsed = wp_parse_url( (string) $options['cdn_cname'] );
+            if ( ! empty( $cdn_parsed['host'] ) ) {
+                $scheme = ! empty( $cdn_parsed['scheme'] ) ? $cdn_parsed['scheme'] : 'https';
+                $urls[] = $scheme . '://' . $cdn_parsed['host'];
+            }
+        }
+
+        if ( isset( $options['enable_imagekit_cdn'] ) && '1' === (string) $options['enable_imagekit_cdn'] && ! empty( $options['imagekit_endpoint'] ) ) {
+            $ik_parsed = wp_parse_url( (string) $options['imagekit_endpoint'] );
+            if ( ! empty( $ik_parsed['host'] ) ) {
+                $scheme = ! empty( $ik_parsed['scheme'] ) ? $ik_parsed['scheme'] : 'https';
+                $urls[] = array(
+                    'href'        => $scheme . '://' . $ik_parsed['host'],
+                    'crossorigin' => 'anonymous',
+                );
+            }
+        }
+
+        return $urls;
+    }
+
     private function has_embedded_or_svg_font_source( $font_face_block ) {
         $block_lc = strtolower( (string) $font_face_block );
 
@@ -1666,16 +1712,23 @@ class Optimizer {
             return $tag;
         }
 
-        if ( $this->is_excluded_css( $href ) || ! $this->is_internal_url( $href ) ) {
+        $is_google_font = false !== strpos( strtolower( (string) $href ), 'fonts.googleapis.com' );
+        if ( $this->is_excluded_css( $href ) || ( ! $this->is_internal_url( $href ) && ! ( $is_google_font && $this->is_google_fonts_display_enabled() ) ) ) {
             return $tag;
         }
 
-        $content = $this->get_file_content( $href );
-        if ( $this->is_icon_stylesheet( $href, is_string( $content ) ? $content : '' ) ) {
-            $this->debug_log( 'icon_stylesheet_detected', array( 'handle' => $handle, 'url' => $href, 'source' => 'css_preload' ) );
-            $this->debug_log( 'stylesheet_excluded_from_unused_css', array( 'handle' => $handle, 'url' => $href, 'source' => 'css_preload' ) );
-            $this->debug_log( 'critical_css_skipped_for_icon_stylesheet', array( 'handle' => $handle, 'url' => $href ) );
-            return $tag;
+        if ( $is_google_font ) {
+            if ( $this->is_google_fonts_icon_family_url( $href ) ) {
+                return $tag;
+            }
+        } else {
+            $content = $this->get_file_content( $href );
+            if ( $this->is_icon_stylesheet( $href, is_string( $content ) ? $content : '' ) ) {
+                $this->debug_log( 'icon_stylesheet_detected', array( 'handle' => $handle, 'url' => $href, 'source' => 'css_preload' ) );
+                $this->debug_log( 'stylesheet_excluded_from_unused_css', array( 'handle' => $handle, 'url' => $href, 'source' => 'css_preload' ) );
+                $this->debug_log( 'critical_css_skipped_for_icon_stylesheet', array( 'handle' => $handle, 'url' => $href ) );
+                return $tag;
+            }
         }
 
         if ( false === strpos( $tag, 'onload=' ) ) {
@@ -1768,6 +1821,22 @@ class Optimizer {
                 $this->debug_log_css_state( $handle, false, 'woocommerce_page' );
             }
             return;
+        }
+
+        if ( ! is_user_logged_in() && ! is_admin() && isset( $GLOBALS['wp_styles'] ) && $GLOBALS['wp_styles'] instanceof \WP_Styles && wp_style_is( 'dashicons', 'enqueued' ) ) {
+            $dashicons_needed = false;
+            foreach ( (array) $GLOBALS['wp_styles']->queue as $queued_handle ) {
+                if ( 'dashicons' === $queued_handle ) {
+                    continue;
+                }
+                if ( isset( $GLOBALS['wp_styles']->registered[ $queued_handle ]->deps ) && in_array( 'dashicons', (array) $GLOBALS['wp_styles']->registered[ $queued_handle ]->deps, true ) ) {
+                    $dashicons_needed = true;
+                    break;
+                }
+            }
+            if ( ! $dashicons_needed ) {
+                wp_dequeue_style( 'dashicons' );
+            }
         }
 
         $block_analysis = $this->detect_current_page_blocks();
@@ -2540,6 +2609,18 @@ class Optimizer {
     public function enqueue_lazyload_scripts() {
         if ( ! $this->is_lazyload_enabled() || is_admin() ) return;
         wp_enqueue_script( 'fastlayer-lazyload', FASTLAYER_URL . 'assets/js/lazyload.js', array(), FASTLAYER_VERSION, true );
+    }
+
+    public function enqueue_instant_click_scripts() {
+        if ( is_admin() || ! $this->is_instant_click_enabled() ) {
+            return;
+        }
+        wp_enqueue_script( 'fastlayer-instant-click', FASTLAYER_URL . 'assets/js/instant-click.js', array(), FASTLAYER_VERSION, true );
+    }
+
+    private function is_instant_click_enabled() {
+        $options = get_option( 'fastlayer_options', array() );
+        return ! isset( $options['enable_instant_click'] ) || '1' === (string) $options['enable_instant_click'];
     }
 
     private function is_lazyload_enabled() {

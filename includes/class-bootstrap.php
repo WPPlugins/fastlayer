@@ -306,6 +306,7 @@ add_action( 'init', array( $this, 'init' ) );
             'enable_minify' => '0',
             'enable_minify_css' => '0',
             'enable_minify_js' => '0',
+            'enable_instant_click' => '1',
             'enable_lazyload' => '0',
             'enable_lazyload_iframes' => '0',
             'enable_lazyload_videos' => '0',

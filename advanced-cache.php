@@ -404,18 +404,32 @@ function fastlayer_matches_patterns( $value, $patterns ) {
 
 function fastlayer_has_excluded_cookie() {
     $patterns = fastlayer_get_option_lines( 'exclude_cookies' );
-    if ( empty( $patterns ) || ! isset( $_COOKIE ) || ! is_array( $_COOKIE ) ) {
+
+    // Standard e-commerce & session cookies always excluded
+    $ecommerce_cookies = array(
+        'woocommerce_items_in_cart',
+        'woocommerce_cart_hash',
+        'wp_woocommerce_session_',
+        'edd_items_in_cart',
+    );
+
+    if ( ! isset( $_COOKIE ) || ! is_array( $_COOKIE ) ) {
         return false;
     }
 
-    foreach ( $patterns as $pattern ) {
-        $pattern = trim( $pattern );
-        if ( '' === $pattern ) {
-            continue;
-        }
-        foreach ( $_COOKIE as $cookie_name => $cookie_value ) {
-            if ( stripos( (string) $cookie_name, $pattern ) !== false ) {
+    foreach ( $_COOKIE as $cookie_name => $cookie_value ) {
+        $c_name = (string) $cookie_name;
+        foreach ( $ecommerce_cookies as $ec_cookie ) {
+            if ( false !== stripos( $c_name, $ec_cookie ) ) {
                 return true;
+            }
+        }
+        if ( ! empty( $patterns ) ) {
+            foreach ( $patterns as $pattern ) {
+                $pattern = trim( $pattern );
+                if ( '' !== $pattern && false !== stripos( $c_name, $pattern ) ) {
+                    return true;
+                }
             }
         }
     }
@@ -505,6 +519,10 @@ function fastlayer_should_skip_cache() {
         '/cart/',
         '/checkout/',
         '/my-account/',
+        '/order-received/',
+        '/wc-api/',
+        'wc-ajax=',
+        '/edd-checkout/',
         '/feed/',
     );
 

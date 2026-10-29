@@ -313,6 +313,10 @@ class Page_Cache {
             '/cart/',
             '/checkout/',
             '/my-account/',
+            '/order-received/',
+            '/wc-api/',
+            'wc-ajax=',
+            '/edd-checkout/',
             '/feed/',
         );
 
@@ -363,14 +367,24 @@ class Page_Cache {
         $options = \get_option( 'fastlayer_options', array() );
         $patterns = isset( $options['exclude_cookies'] ) ? \preg_split( '/\r?\n/', trim( $options['exclude_cookies'] ) ) : array();
 
-        foreach ( $patterns as $pattern ) {
-            $pattern = trim( $pattern );
-            if ( '' === $pattern ) {
-                continue;
-            }
+        // Built-in ecommerce & session cookies
+        $ecommerce_cookies = array(
+            'woocommerce_items_in_cart',
+            'woocommerce_cart_hash',
+            'wp_woocommerce_session_',
+            'edd_items_in_cart',
+        );
 
-            foreach ( $_COOKIE as $name => $value ) {
-                if ( stripos( $name, $pattern ) !== false ) {
+        foreach ( $_COOKIE as $name => $value ) {
+            $c_name = (string) $name;
+            foreach ( $ecommerce_cookies as $ec_cookie ) {
+                if ( false !== stripos( $c_name, $ec_cookie ) ) {
+                    return true;
+                }
+            }
+            foreach ( $patterns as $pattern ) {
+                $pattern = trim( $pattern );
+                if ( '' !== $pattern && false !== stripos( $c_name, $pattern ) ) {
                     return true;
                 }
             }

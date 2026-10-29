@@ -43,9 +43,20 @@ class Admin_Bar {
 
         $root_id = 'wp-fastlayer-admin-bar';
 
+        // Real-time Cache Status Badge on Frontend for logged-in admin
+        $status_badge = '';
+        if ( ! is_admin() ) {
+            $is_cached = $this->is_current_page_cached();
+            if ( $is_cached ) {
+                $status_badge = ' <span style="background:#10b981;color:#fff;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;margin-left:5px;letter-spacing:0.04em;">HIT</span>';
+            } else {
+                $status_badge = ' <span style="background:#64748b;color:#fff;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;margin-left:5px;letter-spacing:0.04em;">BYPASS</span>';
+            }
+        }
+
         $wp_admin_bar->add_node( array(
             'id'    => $root_id,
-            'title' => esc_html__( 'FastLayer', 'fastlayer' ),
+            'title' => esc_html__( 'FastLayer', 'fastlayer' ) . $status_badge,
             'href'  => admin_url( 'admin.php?page=wp-fastlayer' ),
             'meta'  => array(
                 'class' => 'wp-fastlayer-admin-bar-root',
@@ -245,6 +256,34 @@ class Admin_Bar {
 
         wp_safe_redirect( $redirect_to );
         exit;
+    }
+
+    private function is_current_page_cached() {
+        if ( ! defined( 'FASTLAYER_CACHE_DIR' ) ) {
+            return false;
+        }
+
+        $protocol    = is_ssl() ? 'https' : 'http';
+        $host        = isset( $_SERVER['HTTP_HOST'] ) && is_string( $_SERVER['HTTP_HOST'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) : '';
+        $request_uri = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+        if ( empty( $host ) || empty( $request_uri ) ) {
+            return false;
+        }
+
+        $url = $protocol . '://' . $host . $request_uri;
+
+        $accept = isset( $_SERVER['HTTP_ACCEPT'] ) && is_string( $_SERVER['HTTP_ACCEPT'] ) ? strtolower( $_SERVER['HTTP_ACCEPT'] ) : '';
+        $variant = 'accept-legacy';
+        if ( false !== strpos( $accept, 'image/avif' ) ) {
+            $variant = 'accept-avif';
+        } elseif ( false !== strpos( $accept, 'image/webp' ) ) {
+            $variant = 'accept-webp';
+        }
+
+        $cache_key = md5( $url . '|' . $variant );
+        $cache_file = trailingslashit( wp_normalize_path( FASTLAYER_CACHE_DIR ) ) . $cache_key . '.html';
+
+        return file_exists( $cache_file );
     }
 
     private function process_clear_css_js_cache( $redirect_to ) {

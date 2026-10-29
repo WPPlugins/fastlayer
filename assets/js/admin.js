@@ -1115,6 +1115,19 @@
                         failed: state.failed || 0
                     }));
 
+                var totalPages = parseInt(state.total, 10) || 0;
+                var processedPages = parseInt(state.processed, 10) || 0;
+                var percent = totalPages > 0 ? Math.min(100, Math.round((processedPages / totalPages) * 100)) : 0;
+                var $barWrap = $preloadStatus.find('.wpfl-preload-progressbar-wrap');
+                if ($barWrap.length) {
+                    if (totalPages > 0) {
+                        $barWrap.show();
+                        $('#wpfl-preload-progress-fill').css('width', percent + '%');
+                    } else {
+                        $barWrap.hide();
+                    }
+                }
+
                 if (state.message) {
                     var $message = $preloadStatus.find('[data-wpfl-preload-message]');
                     if (!$message.length) {
@@ -1153,6 +1166,560 @@
 
                 pollPreloadState();
             }
+        }
+
+        
+                /* -------------------------------------------------------------------------
+         * One-Click Performance Presets (Premium Modal & AJAX Flow)
+         * ---------------------------------------------------------------------- */
+        var $presetModal = $('#wpfl-preset-modal');
+        if ($presetModal.length) {
+            var $presetModalTitle = $('#wpfl-preset-modal-title');
+            var $presetModalSubtitle = $('#wpfl-preset-modal-subtitle');
+            var $presetModalDesc = $('#wpfl-preset-modal-desc');
+            var $presetModalFeaturesWrap = $('#wpfl-preset-modal-features-wrap');
+            var $presetModalFeaturesList = $('#wpfl-preset-modal-features-list');
+            var $presetModalProgress = $('#wpfl-preset-modal-progress');
+            var $presetModalStatus = $('#wpfl-preset-modal-status');
+            var $presetModalSteps = $('#wpfl-preset-modal-steps');
+            var $presetModalSuccess = $('#wpfl-preset-modal-success');
+            var $presetModalError = $('#wpfl-preset-modal-error');
+            var $presetModalCancel = $('#wpfl-preset-modal-cancel');
+            var $presetModalConfirm = $('#wpfl-preset-modal-confirm');
+            var $presetModalClose = $('#wpfl-preset-modal-close');
+            var selectedPresetKey = '';
+            var selectedPresetName = '';
+            var presetIsRunning = false;
+
+            var openPresetModal = function (presetKey, presetName, presetDesc, highlights, isActive) {
+                selectedPresetKey = presetKey;
+                selectedPresetName = presetName;
+                presetIsRunning = false;
+
+                $presetModalTitle.text(settings.preset_confirm_title || 'Apply Performance Preset');
+                $presetModalSubtitle.text(presetName);
+                $presetModalDesc.prop('hidden', false).show().text(presetDesc || settings.preset_confirm_desc || 'This will optimize caching, CSS/JS delivery, and script execution tailored for this profile. Any custom exclusions and CDN settings will be preserved.');
+
+                $presetModalFeaturesList.empty();
+                if (Array.isArray(highlights) && highlights.length) {
+                    highlights.forEach(function (item) {
+                        $presetModalFeaturesList.append('<li><span class="dashicons dashicons-yes"></span> <span>' + $('<div>').text(item).html() + '</span></li>');
+                    });
+                    $presetModalFeaturesWrap.prop('hidden', false).show();
+                } else {
+                    $presetModalFeaturesWrap.prop('hidden', true).hide();
+                }
+
+                $presetModalProgress.prop('hidden', true).hide().attr('data-state', 'running');
+                $presetModalStatus.prop('hidden', true).hide().empty();
+                $presetModalSteps.prop('hidden', true).hide();
+                $presetModalSteps.find('.wpfl-preset-step').removeClass('is-active is-done').find('.dashicons').attr('class', 'dashicons dashicons-marker');
+                $presetModalSuccess.prop('hidden', true).hide();
+                $presetModalError.prop('hidden', true).hide();
+
+                $presetModalCancel.prop('hidden', false).show().text(settings.preset_btn_cancel || 'Cancel');
+                $presetModalConfirm.prop('hidden', false).show().prop('disabled', false);
+                $presetModalClose.prop('hidden', true).hide();
+
+                if (isActive === '1' || isActive === true) {
+                    $presetModalConfirm.html('<span class="dashicons dashicons-update"></span> ' + (settings.preset_btn_apply || 'Confirm & Apply'));
+                } else {
+                    $presetModalConfirm.html('<span class="dashicons dashicons-performance"></span> ' + (settings.preset_btn_apply || 'Confirm & Apply'));
+                }
+
+                $presetModal.prop('hidden', false).show().addClass('is-open');
+                $('body').addClass('wpfl-preset-modal-open');
+            };
+
+            var closePresetModal = function () {
+                if (presetIsRunning) {
+                    return;
+                }
+                $presetModal.prop('hidden', true).hide().removeClass('is-open');
+                $('body').removeClass('wpfl-preset-modal-open');
+            };
+
+            var executeApplyPreset = function () {
+                if (!selectedPresetKey || presetIsRunning) {
+                    return;
+                }
+                presetIsRunning = true;
+
+                $presetModalDesc.prop('hidden', true).hide();
+                $presetModalFeaturesWrap.prop('hidden', true).hide();
+                $presetModalProgress.prop('hidden', false).show().attr('data-state', 'running');
+                $presetModalStatus.prop('hidden', false).show().html('<span class="dashicons dashicons-update" style="animation: wpfl-spin 1s linear infinite;"></span> ' + (settings.preset_applying || 'Applying preset settings...'));
+                $presetModalSteps.prop('hidden', false).show();
+
+                var $stepSettings = $presetModalSteps.find('[data-step="settings"]');
+                var $stepConfig = $presetModalSteps.find('[data-step="config"]');
+                var $stepCache = $presetModalSteps.find('[data-step="cache"]');
+
+                $stepSettings.addClass('is-active').find('.dashicons').attr('class', 'dashicons dashicons-update');
+                $presetModalCancel.prop('hidden', true).hide();
+                $presetModalConfirm.prop('hidden', true).hide();
+                $presetModalClose.prop('hidden', true).hide();
+
+                setTimeout(function () {
+                    $stepSettings.removeClass('is-active').addClass('is-done').find('.dashicons').attr('class', 'dashicons dashicons-yes-alt');
+                    $stepConfig.addClass('is-active').find('.dashicons').attr('class', 'dashicons dashicons-update');
+                    $presetModalStatus.html('<span class="dashicons dashicons-update" style="animation: wpfl-spin 1s linear infinite;"></span> ' + (settings.preset_syncing_config || 'Writing static drop-in configuration...'));
+                }, 400);
+
+                setTimeout(function () {
+                    $stepConfig.removeClass('is-active').addClass('is-done').find('.dashicons').attr('class', 'dashicons dashicons-yes-alt');
+                    $stepCache.addClass('is-active').find('.dashicons').attr('class', 'dashicons dashicons-update');
+                    $presetModalStatus.html('<span class="dashicons dashicons-update" style="animation: wpfl-spin 1s linear infinite;"></span> ' + (settings.preset_clearing_cache || 'Purging existing page & asset caches...'));
+                }, 800);
+
+                $.post(settings.ajax_url, {
+                    action: settings.preset_action || 'fastlayer_apply_preset_ajax',
+                    nonce: settings.preset_nonce,
+                    preset: selectedPresetKey
+                }).done(function (response) {
+                    setTimeout(function () {
+                        presetIsRunning = false;
+                        if (response && response.success) {
+                            $stepCache.removeClass('is-active').addClass('is-done').find('.dashicons').attr('class', 'dashicons dashicons-yes-alt');
+                            $presetModalProgress.attr('data-state', 'success');
+                            $presetModalStatus.prop('hidden', true).hide();
+                            $presetModalTitle.text(settings.preset_success_title || 'Preset Activated Successfully!');
+                            $presetModalSuccess.prop('hidden', false).show().find('.wpfl-preset-modal-feedback-text').text(response.data.message || 'Preset applied successfully.');
+                            $presetModalClose.prop('hidden', false).show();
+
+                            $('.wpfl-preset-card').removeClass('wpfl-preset-card-active');
+                            $('.wpfl-preset-card .wpfl-preset-active-pill').remove();
+                            $('.wpfl-preset-btn').each(function () {
+                                var $btn = $(this);
+                                if ($btn.data('preset') === selectedPresetKey) {
+                                    $btn.closest('.wpfl-preset-card').addClass('wpfl-preset-card-active');
+                                    $btn.closest('.wpfl-preset-card').find('.wpfl-preset-top').append('<span class="wpfl-preset-active-pill"><span class="dashicons dashicons-yes"></span> </span>');
+                                    $btn.data('is-active', '1').html('<span class="dashicons dashicons-performance"></span> Re-apply Preset');
+                                } else {
+                                    $btn.data('is-active', '0').html('<span class="dashicons dashicons-performance"></span> Apply Preset');
+                                }
+                            });
+                        } else {
+                            $presetModalProgress.attr('data-state', 'error');
+                            $presetModalStatus.prop('hidden', true).hide();
+                            $presetModalTitle.text(settings.preset_error_title || 'Failed to Apply Preset');
+                            var errorMsg = response && response.data && response.data.message ? response.data.message : 'Unknown error occurred while applying preset.';
+                            $presetModalError.prop('hidden', false).show().find('.wpfl-preset-modal-feedback-text').text(errorMsg);
+                            $presetModalCancel.prop('hidden', false).show().text('Close');
+                        }
+                    }, 1200);
+                }).fail(function (xhr) {
+                    setTimeout(function () {
+                        presetIsRunning = false;
+                        $presetModalProgress.attr('data-state', 'error');
+                        $presetModalStatus.prop('hidden', true).hide();
+                        $presetModalTitle.text(settings.preset_error_title || 'Failed to Apply Preset');
+                        var errMsg = xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message ? xhr.responseJSON.data.message : 'Network communication error.';
+                        $presetModalError.prop('hidden', false).show().find('.wpfl-preset-modal-feedback-text').text(errMsg);
+                        $presetModalCancel.prop('hidden', false).show().text('Close');
+                    }, 1200);
+                });
+            };
+
+            
+        /* -------------------------------------------------------------------------
+         * Live Google PageSpeed Insights Audit Handler
+         * ---------------------------------------------------------------------- */
+        var $pagespeedBtn = $('#wpfl-run-pagespeed-btn');
+        if ($pagespeedBtn.length) {
+            $pagespeedBtn.on('click', function (event) {
+                event.preventDefault();
+                var $btn = $(this);
+                if ($btn.prop('disabled')) {
+                    return;
+                }
+
+                var $statusLabel = $('#wpfl-pagespeed-status-label');
+                var $strategyLabel = $('#wpfl-pagespeed-strategy-label');
+                var $ringFill = $('#wpfl-pagespeed-ring-fill');
+                var $ringText = $('#wpfl-pagespeed-ring-text');
+                var $metricsBox = $('#wpfl-pagespeed-metrics');
+                var originalBtnHtml = $btn.html();
+
+                $btn.prop('disabled', true).html('<span class="dashicons dashicons-update" style="animation: wpfl-spin 1s linear infinite;"></span> Analyzing with Google...');
+                $statusLabel.text('Connecting to Google API...');
+                $strategyLabel.text('Please wait 10-20 seconds');
+                $ringText.text('...');
+
+                $.post(settings.ajax_url, {
+                    action: settings.pagespeed_action || 'fastlayer_fetch_pagespeed',
+                    nonce: settings.pagespeed_nonce,
+                    strategy: 'mobile'
+                }).done(function (response) {
+                    $btn.prop('disabled', false).html(originalBtnHtml);
+                    if (response && response.success && response.data) {
+                        var score = response.data.score || 0;
+                        $ringText.text(score);
+                        $ringFill.attr('stroke-dasharray', score + ', 100');
+                        $ringFill.removeClass('is-orange is-red');
+
+                        if (score >= 90) {
+                            $statusLabel.text('Great Score (' + score + '/100)');
+                        } else if (score >= 50) {
+                            $ringFill.addClass('is-orange');
+                            $statusLabel.text('Needs Improvement (' + score + '/100)');
+                        } else {
+                            $ringFill.addClass('is-red');
+                            $statusLabel.text('Poor Performance (' + score + '/100)');
+                        }
+
+                        $strategyLabel.text('Tested just now');
+
+                        if (response.data.fcp) {
+                            $('#wpfl-metric-fcp').text(response.data.fcp);
+                            $('#wpfl-metric-lcp').text(response.data.lcp || '--');
+                            $('#wpfl-metric-cls').text(response.data.cls || '--');
+                            $metricsBox.show();
+                        }
+                    } else {
+                        var errMsg = response && response.data && response.data.message ? response.data.message : 'Audit failed.';
+                        alert(errMsg);
+                        $statusLabel.text('Audit Failed');
+                        $strategyLabel.text(errMsg);
+                        $ringText.text('--');
+                    }
+                }).fail(function (xhr) {
+                    $btn.prop('disabled', false).html(originalBtnHtml);
+                    var err = xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message ? xhr.responseJSON.data.message : 'Google API request timed out or domain is not public.';
+                    alert(err);
+                    $statusLabel.text('Audit Unavailable');
+                    $strategyLabel.text(err);
+                    $ringText.text('--');
+                });
+            });
+        }
+
+            $(document).on('click', '.wpfl-preset-btn', function (event) {
+                event.preventDefault();
+                var $btn = $(this);
+                var presetKey = $btn.data('preset') || $btn.closest('form').find('input[name="preset"]').val();
+                var presetName = $btn.data('preset-name') || $btn.closest('.wpfl-preset-card').find('h3').text();
+                var presetDesc = $btn.data('preset-desc') || $btn.closest('.wpfl-preset-card').find('.wpfl-preset-desc').text();
+                var highlights = $btn.data('preset-highlights');
+                if (typeof highlights === 'string') {
+                    try { highlights = JSON.parse(highlights); } catch (e) { highlights = []; }
+                }
+                var isActive = $btn.data('is-active');
+                openPresetModal(presetKey, presetName, presetDesc, highlights, isActive);
+            });
+
+            $(document).on('click', '#wpfl-preset-modal-confirm', function (event) {
+                event.preventDefault();
+                executeApplyPreset();
+            });
+
+            $(document).on('click', '#wpfl-preset-modal-cancel, #wpfl-preset-modal-close, #wpfl-preset-modal-close-x, .wpfl-preset-modal-backdrop', function (event) {
+                event.preventDefault();
+                closePresetModal();
+            });
+
+            $presetModal.on('click', function (event) {
+                if (event.target === this && !presetIsRunning) {
+                    closePresetModal();
+                }
+            });
+
+            $(document).on('keydown', function (event) {
+                if (event.key === 'Escape' && !presetIsRunning && $presetModal.hasClass('is-open')) {
+                    closePresetModal();
+                }
+            });
+        }
+
+        /* -------------------------------------------------------------------------
+         * Import/Export Settings File Input Handler
+         * ---------------------------------------------------------------------- */
+        var $importFileInput = $('#fastlayer_settings_file, #fastlayer_settings_file_import');
+        var $importFileLabel = $('#fastlayer_settings_file_label, #fastlayer_settings_file_label_import');
+        var $importBtn = $('#wpfl-import-settings-btn, #wpfl-import-settings-page-btn');
+        if ($importFileInput.length && $importBtn.length) {
+            $importFileInput.on('change', function () {
+                var files = this.files;
+                if (files.length && files[0].name) {
+                    var fileName = files[0].name;
+                    $importFileLabel.text(fileName);
+                    $importBtn.prop('disabled', false);
+                } else {
+                    $importFileLabel.text(settings.import_choose_file || 'Choose JSON file');
+                    $importBtn.prop('disabled', true);
+                }
+            });
+        }
+
+        /* -------------------------------------------------------------------------
+         * Interactive Animated Action Buttons (Purge Cache & Warm Preload)
+         * ---------------------------------------------------------------------- */
+        var $purgeBtn = $('#wpfl-btn-purge-cache');
+        if ($purgeBtn.length) {
+            $purgeBtn.on('click', function (event) {
+                var $btn = $(this);
+                if ($btn.hasClass('is-animating') || $btn.hasClass('is-success')) {
+                    event.preventDefault();
+                    return;
+                }
+
+                event.preventDefault();
+                $btn.addClass('is-animating').prop('disabled', true);
+
+                var $form = $btn.closest('form');
+                var $bar = $btn.find('.wpfl-btn-progress-bar');
+                var $label = $btn.find('.wpfl-btn-label');
+                var $trashWrap = $btn.find('.wpfl-trash-icon-wrap');
+                var $stage = $btn.find('.wpfl-particle-stage');
+                var defaultText = $btn.data('default-text') || 'Purge All Cache';
+
+                var totalDuration = 1800;
+                var startTime = Date.now();
+                var ajaxDone = false;
+                var ajaxSuccess = false;
+                var ajaxStats = null;
+                var particleTimer = null;
+                var progressTimer = null;
+
+                // Fire parallel AJAX call
+                if (settings.ajax_url && settings.clear_cache_nonce) {
+                    $.ajax({
+                        url: settings.ajax_url,
+                        type: 'POST',
+                        dataType: 'json',
+                        data: {
+                            action: 'fastlayer_clear_cache_ajax',
+                            nonce: settings.clear_cache_nonce
+                        },
+                        success: function (res) {
+                            ajaxDone = true;
+                            ajaxSuccess = !!(res && res.success);
+                            if (ajaxSuccess && res.data && res.data.stats) {
+                                ajaxStats = res.data.stats;
+                            }
+                        },
+                        error: function () {
+                            ajaxDone = true;
+                            ajaxSuccess = false;
+                        }
+                    });
+                } else {
+                    ajaxDone = true;
+                    ajaxSuccess = false;
+                }
+
+                // Spawn particles flowing into the trash can
+                var particleCount = 0;
+                var maxParticles = 9;
+                particleTimer = window.setInterval(function () {
+                    if (particleCount >= maxParticles) {
+                        window.clearInterval(particleTimer);
+                        return;
+                    }
+                    particleCount++;
+
+                    // Calculate destination relative to trash icon
+                    var btnOffset = $btn.offset();
+                    var trashOffset = $trashWrap.offset();
+                    var targetX = (trashOffset.left - btnOffset.left) + 4;
+                    var targetY = (trashOffset.top - btnOffset.top) + 4;
+
+                    // Random spawn point on the right 60% of the button
+                    var startX = ($btn.outerWidth() * (0.55 + Math.random() * 0.35));
+                    var startY = ($btn.outerHeight() * (0.2 + Math.random() * 0.5));
+
+                    var deltaX = targetX - startX;
+                    var deltaY = targetY - startY;
+
+                    var $particle = $('<span class="wpfl-cache-file-item"></span>');
+                    $particle.css({
+                        left: startX + 'px',
+                        top: startY + 'px',
+                        '--target-x': deltaX + 'px',
+                        '--target-y': deltaY + 'px'
+                    });
+
+                    $stage.append($particle);
+
+                    // When particle lands inside the trash can (~460ms)
+                    window.setTimeout(function () {
+                        $trashWrap.removeClass('is-chomp');
+                        void $trashWrap[0].offsetWidth;
+                        $trashWrap.addClass('is-chomp');
+                    }, 460);
+
+                    // Clean up DOM particle
+                    window.setTimeout(function () {
+                        $particle.remove();
+                    }, 650);
+                }, 130);
+
+                // Progress Bar & Percentage Updates
+                progressTimer = window.setInterval(function () {
+                    var elapsed = Date.now() - startTime;
+                    var pct = Math.min(92, Math.round((elapsed / totalDuration) * 92));
+
+                    if (pct < 30) {
+                        $label.text('Purging cache... ' + pct + '%');
+                    } else if (pct < 65) {
+                        $label.text('Shredding files... ' + pct + '%');
+                    } else {
+                        $label.text('Cleaning storage... ' + pct + '%');
+                    }
+                    $bar.css('width', pct + '%');
+
+                    // If elapsed totalDuration and AJAX returned
+                    if (elapsed >= totalDuration && ajaxDone) {
+                        window.clearInterval(progressTimer);
+                        window.clearInterval(particleTimer);
+
+                        if (ajaxSuccess) {
+                            $bar.css('width', '100%');
+                            $btn.removeClass('is-animating').addClass('is-success');
+                            $label.html('<span class="wpfl-success-checkmark">✓</span> All Cache Purged!');
+
+                            if (ajaxStats) {
+                                $('#wpfl-stat-cached-pages-count').text(ajaxStats.files || '0');
+                                $('#wpfl-stat-cache-size-val').text(ajaxStats.size || '0 B');
+                            } else {
+                                $('#wpfl-stat-cached-pages-count').text('0');
+                                $('#wpfl-stat-cache-size-val').text('0 B');
+                            }
+
+                            window.setTimeout(function () {
+                                $btn.removeClass('is-success').prop('disabled', false);
+                                $bar.css('width', '0%');
+                                $label.text(defaultText);
+                            }, 1800);
+                        } else {
+                            $form.off('submit').submit();
+                        }
+                    }
+                }, 40);
+            });
+        }
+
+        var $preloadBtn = $('#wpfl-btn-preload-cache');
+        if ($preloadBtn.length) {
+            $preloadBtn.on('click', function (event) {
+                var $btn = $(this);
+                if ($btn.hasClass('is-animating') || $btn.hasClass('is-success')) {
+                    event.preventDefault();
+                    return;
+                }
+
+                event.preventDefault();
+                $btn.addClass('is-animating').prop('disabled', true);
+
+                var $form = $btn.closest('form');
+                var $bar = $btn.find('.wpfl-btn-progress-bar');
+                var $label = $btn.find('.wpfl-btn-label');
+                var $stage = $btn.find('.wpfl-particle-stage');
+                var defaultText = $btn.data('default-text') || 'Warm Cache (Preload)';
+
+                var totalDuration = 1800;
+                var startTime = Date.now();
+                var ajaxDone = false;
+                var ajaxSuccess = false;
+                var sparkTimer = null;
+                var progressTimer = null;
+
+                // Fire parallel AJAX call
+                if (settings.ajax_url && settings.preload_nonce) {
+                    $.ajax({
+                        url: settings.ajax_url,
+                        type: 'POST',
+                        dataType: 'json',
+                        data: {
+                            action: 'fastlayer_manual_preload_ajax',
+                            nonce: settings.preload_nonce
+                        },
+                        success: function (res) {
+                            ajaxDone = true;
+                            ajaxSuccess = !!(res && res.success);
+                        },
+                        error: function () {
+                            ajaxDone = true;
+                            ajaxSuccess = false;
+                        }
+                    });
+                } else {
+                    ajaxDone = true;
+                    ajaxSuccess = false;
+                }
+
+                // Emit energetic warming sparks across the button
+                var sparkCount = 0;
+                var maxSparks = 10;
+                sparkTimer = window.setInterval(function () {
+                    if (sparkCount >= maxSparks) {
+                        window.clearInterval(sparkTimer);
+                        return;
+                    }
+                    sparkCount++;
+
+                    var btnWidth = $btn.outerWidth();
+                    var startX = 28;
+                    var startY = $btn.outerHeight() / 2;
+                    var targetDist = (btnWidth - 40) * (0.4 + Math.random() * 0.6);
+                    var spreadY = (Math.random() - 0.5) * 20;
+
+                    var $spark = $('<span class="wpfl-energy-spark"></span>');
+                    $spark.css({
+                        left: startX + 'px',
+                        top: startY + 'px',
+                        '--spark-x': targetDist + 'px',
+                        '--spark-y': spreadY + 'px'
+                    });
+
+                    $stage.append($spark);
+
+                    window.setTimeout(function () {
+                        $spark.remove();
+                    }, 620);
+                }, 120);
+
+                // Progress Bar & Percentage Updates
+                progressTimer = window.setInterval(function () {
+                    var elapsed = Date.now() - startTime;
+                    var pct = Math.min(92, Math.round((elapsed / totalDuration) * 92));
+
+                    if (pct < 30) {
+                        $label.text('Scanning URLs... ' + pct + '%');
+                    } else if (pct < 65) {
+                        $label.text('Warming pages... ' + pct + '%');
+                    } else {
+                        $label.text('Priming cache... ' + pct + '%');
+                    }
+                    $bar.css('width', pct + '%');
+
+                    if (elapsed >= totalDuration && ajaxDone) {
+                        window.clearInterval(progressTimer);
+                        window.clearInterval(sparkTimer);
+
+                        if (ajaxSuccess) {
+                            $bar.css('width', '100%');
+                            $btn.removeClass('is-animating').addClass('is-success');
+                            $label.html('<span class="wpfl-success-checkmark">🚀</span> Preload Started!');
+
+                            var $preloadStatus = $('[data-wpfl-preload-status]');
+                            if ($preloadStatus.length) {
+                                $preloadStatus.attr('data-wpfl-preload-active', 'yes');
+                                $preloadStatus.find('[data-wpfl-preload-label]').text('Running');
+                                $preloadStatus.find('.wpfl-preload-progressbar-wrap').show();
+                            }
+
+                            window.setTimeout(function () {
+                                $btn.removeClass('is-success').prop('disabled', false);
+                                $bar.css('width', '0%');
+                                $label.text(defaultText);
+                            }, 1800);
+                        } else {
+                            $form.off('submit').submit();
+                        }
+                    }
+                }, 40);
+            });
         }
     });
 })(jQuery);

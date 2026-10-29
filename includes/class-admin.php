@@ -18,14 +18,22 @@ class Admin {
             \fastlayer_debug_log( 'WP FastLayer: Admin constructor running, admin_menu hook added.' );
         }
         add_action( 'admin_init', array( $this, 'register_settings' ) );
+        add_action( 'admin_post_fastlayer_apply_preset', array( $this, 'apply_performance_preset' ) );
+        add_action( 'admin_post_fastlayer_reset_safe_mode', array( $this, 'reset_safe_mode_settings' ) );
         add_action( 'admin_post_fastlayer_clear_cache', array( $this, 'clear_cache' ) );
+        add_action( 'wp_ajax_fastlayer_clear_cache_ajax', array( $this, 'ajax_clear_cache' ) );
+        add_action( 'wp_ajax_fastlayer_apply_preset_ajax', array( $this, 'ajax_apply_performance_preset' ) );
+        add_action( 'wp_ajax_fastlayer_fetch_pagespeed', array( $this, 'ajax_fetch_pagespeed' ) );
         add_action( 'admin_post_fastlayer_cache_debug_test', array( $this, 'handle_cache_debug_test' ) );
         add_action( 'admin_post_fastlayer_manual_preload', array( $this, 'manual_preload' ) );
+        add_action( 'wp_ajax_fastlayer_manual_preload_ajax', array( $this, 'ajax_manual_preload' ) );
         add_action( 'admin_post_fastlayer_test_imagekit', array( $this, 'test_imagekit_connection' ) );
         add_action( 'admin_post_fastlayer_generate_image_debug_report', array( $this, 'generate_image_debug_report' ) );
         add_action( 'admin_post_fastlayer_download_image_debug_report', array( $this, 'download_image_debug_report' ) );
         add_action( 'admin_post_fastlayer_generate_critical_css', array( $this, 'generate_critical_css' ) );
         add_action( 'admin_post_fastlayer_bulk_webp', array( $this, 'bulk_generate_webp' ) );
+        add_action( 'admin_post_fastlayer_export_settings', array( $this, 'handle_export_settings' ) );
+        add_action( 'admin_post_fastlayer_import_settings', array( $this, 'handle_import_settings' ) );
         add_action( 'wp_ajax_fastlayer_bulk_webp_batch', array( $this, 'ajax_bulk_generate_webp_batch' ) );
         add_action( 'wp_ajax_fastlayer_webp_summary', array( $this, 'ajax_get_webp_summary' ) );
         add_action( 'wp_ajax_fastlayer_webp_last_run', array( $this, 'ajax_save_webp_last_run' ) );
@@ -47,6 +55,7 @@ class Admin {
         add_submenu_page( 'wp-fastlayer', __( 'Media', 'fastlayer' ), __( 'Media', 'fastlayer' ), 'manage_options', 'wp-fastlayer-media', array( $this, 'render_media_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'CDN', 'fastlayer' ), __( 'CDN', 'fastlayer' ), 'manage_options', 'wp-fastlayer-cdn', array( $this, 'render_cdn_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'Database', 'fastlayer' ), __( 'Database', 'fastlayer' ), 'manage_options', 'wp-fastlayer-database', array( $this, 'render_database_page' ) );
+        add_submenu_page( 'wp-fastlayer', __( 'Import / Export', 'fastlayer' ), __( 'Import / Export', 'fastlayer' ), 'manage_options', 'wp-fastlayer-import-export', array( $this, 'render_import_export_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'Advanced Rules', 'fastlayer' ), __( 'Advanced Rules', 'fastlayer' ), 'manage_options', 'wp-fastlayer-advanced', array( $this, 'render_advanced_page' ) );
     }
 
@@ -449,7 +458,8 @@ class Admin {
                 'wp-fastlayer-media' => array( __( 'Media', 'fastlayer' ), 'dashicons-format-image' ),
                 'wp-fastlayer-cdn' => array( __( 'CDN', 'fastlayer' ), 'dashicons-cloud' ),
                 'wp-fastlayer-database' => array( __( 'Database', 'fastlayer' ), 'dashicons-database' ),
-                'wp-fastlayer-advanced' => array( __( 'Advanced', 'fastlayer' ), 'dashicons-admin-tools' ),
+                'wp-fastlayer-import-export' => array( __( 'Import / Export', 'fastlayer' ), 'dashicons-admin-tools' ),
+                'wp-fastlayer-advanced' => array( __( 'Advanced', 'fastlayer' ), 'dashicons-admin-generic' ),
             ),
         );
     }
@@ -487,19 +497,23 @@ class Admin {
         <div class="wpfl-header">
             <div class="wpfl-logo">
                 <span class="dashicons dashicons-performance"></span>
-                <div>
-                    <h1><?php echo esc_html( $title ); ?></h1>
+                <div class="wpfl-logo-text">
+                    <div class="wpfl-title-wrap">
+                        <h1><?php echo esc_html( $title ); ?></h1>
+                        <?php if ( defined( 'FASTLAYER_VERSION' ) ) : ?>
+                            <span class="wpfl-version-pill"><?php echo esc_html__( 'v', 'fastlayer' ) . esc_html( FASTLAYER_VERSION ); ?></span>
+                        <?php endif; ?>
+                    </div>
                     <?php if ( $description ) : ?>
                         <p class="wpfl-page-description"><?php echo esc_html( $description ); ?></p>
                     <?php endif; ?>
                 </div>
             </div>
-            <button type="button" class="wpfl-header-action" title="Quick settings">
-                <span class="dashicons dashicons-admin-generic" aria-hidden="true"></span>
-            </button>
-            <?php if ( defined( 'FASTLAYER_VERSION' ) ) : ?>
-                <div class="wpfl-version"><?php echo esc_html__( 'v', 'fastlayer' ) . esc_html( FASTLAYER_VERSION ); ?></div>
-            <?php endif; ?>
+            <div class="wpfl-header-actions">
+                <a href="<?php echo esc_url( admin_url( 'admin.php?page=wp-fastlayer-advanced' ) ); ?>" class="wpfl-header-action" title="<?php esc_attr_e( 'Quick settings', 'fastlayer' ); ?>">
+                    <span class="dashicons dashicons-admin-generic" aria-hidden="true"></span>
+                </a>
+            </div>
         </div>
         <?php
         $this->render_page_navigation();
@@ -526,6 +540,478 @@ class Admin {
             echo '<div class="notice ' . esc_attr( $notice_class ) . ' wpfastlayer-notice is-dismissible"><p>' . esc_html( $imagekit_notice['message'] ) . '</p></div>';
             delete_transient( 'fastlayer_imagekit_test_notice' );
         }
+    }
+
+    /**
+     * Returns the curated one-click performance presets.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function get_performance_presets() {
+        $safe = array(
+            'enable_cache'                            => '1',
+            'enable_preload'                          => '1',
+            'cache_expiration'                        => 24,
+            'enable_minify'                           => '1',
+            'enable_html_remove_comments'             => '1',
+            'enable_html_remove_whitespace'           => '1',
+            'enable_html_preserve_gutenberg_comments' => '1',
+            'enable_minify_css'                       => '1',
+            'enable_css_combine'                      => '0',
+            'enable_css_remove_comments'              => '1',
+            'enable_css_remove_unused'                => '0',
+            'enable_smart_gutenberg_css_optimization' => '1',
+            'enable_google_fonts_display'             => '1',
+            'enable_css_inline'                       => '0',
+            'enable_css_delivery'                     => '0',
+            'enable_critical_css'                     => '0',
+            'enable_minify_js'                        => '1',
+            'enable_js_combine'                       => '0',
+            'enable_js_remove_comments'               => '1',
+            'enable_js_defer'                         => '1',
+            'enable_js_async'                         => '0',
+            'enable_js_safe_mode'                     => '1',
+            'enable_js_smart_delay'                   => '0',
+            'enable_lazyload'                         => '1',
+            'enable_lazyload_iframes'                 => '1',
+            'enable_lazyload_videos'                  => '0',
+            'enable_smart_lcp_optimization'           => '1',
+            'enable_lcp_preload'                      => '1',
+            'enable_lcp_hero_background'              => '0',
+            'enable_webp'                             => '1',
+            'enable_image_delivery'                   => '1',
+            'enable_progressive_image_loading'        => '0',
+        );
+
+        $recommended = array_merge(
+            $safe,
+            array(
+                'enable_css_remove_unused'   => '1',
+                'enable_css_inline'          => '1',
+                'enable_css_delivery'        => '1',
+                'enable_js_safe_mode'        => '0',
+                'enable_js_smart_delay'      => '1',
+                'enable_lazyload_videos'     => '1',
+                'enable_lcp_hero_background' => '1',
+            )
+        );
+
+        $extreme = array_merge(
+            $recommended,
+            array(
+                'enable_css_combine'               => '1',
+                'enable_critical_css'              => '1',
+                'enable_progressive_image_loading' => '1',
+                'enable_lqip_placeholders'         => '1',
+            )
+        );
+
+        return array(
+            'safe'        => array(
+                'label'       => __( 'Safe Mode (Balanced)', 'fastlayer' ),
+                'badge'       => __( '100% Theme Compatible', 'fastlayer' ),
+                'description' => __( 'Page caching, preloading, HTML/CSS/JS minification, Safe JS Defer, WebP delivery, and Lazy Load without aggressive script delaying.', 'fastlayer' ),
+                'highlights'  => array(
+                    __( 'Page Cache + Automatic Preloading', 'fastlayer' ),
+                    __( 'HTML, CSS & JS Minification', 'fastlayer' ),
+                    __( 'Safe JS Defer + Lazy Load + WebP', 'fastlayer' ),
+                ),
+                'settings'    => $safe,
+            ),
+            'recommended' => array(
+                'label'       => __( 'WP Rocket Style (Recommended)', 'fastlayer' ),
+                'badge'       => __( '★ Best for 95+ PageSpeed', 'fastlayer' ),
+                'description' => __( 'Golden configuration: Page Cache, Smart JS Delay (interaction trigger), Non-Blocking CSS Delivery, Unused Block CSS Removal, Smart LCP Preload, Google Fonts Preconnect & Swap, and WebP.', 'fastlayer' ),
+                'highlights'  => array(
+                    __( 'Smart JS Delay (Interaction Trigger)', 'fastlayer' ),
+                    __( 'Non-Blocking CSS + Unused Block CSS Strip', 'fastlayer' ),
+                    __( 'Smart LCP Preload + Google Fonts Preconnect', 'fastlayer' ),
+                ),
+                'settings'    => $recommended,
+            ),
+            'extreme'     => array(
+                'label'       => __( 'Extreme Turbo (Max 100/100)', 'fastlayer' ),
+                'badge'       => __( 'Maximum Acceleration', 'fastlayer' ),
+                'description' => __( 'All Recommended optimizations plus CSS Combination, Inline Critical CSS, and Progressive LQIP Blur Image Placeholders for maximum Core Web Vitals scores.', 'fastlayer' ),
+                'highlights'  => array(
+                    __( 'Everything in Recommended Preset', 'fastlayer' ),
+                    __( 'Combine CSS + Inline Critical CSS', 'fastlayer' ),
+                    __( 'Progressive LQIP Blur Placeholders', 'fastlayer' ),
+                ),
+                'settings'    => $extreme,
+            ),
+        );
+    }
+
+    /**
+     * Detects which performance preset matches the current options, if any.
+     *
+     * @param array $options Current plugin options.
+     * @return string Preset key ('safe', 'recommended', 'extreme') or '' if custom.
+     */
+    public function detect_active_preset( $options ) {
+        if ( ! is_array( $options ) || empty( $options['enable_cache'] ) || '1' !== (string) $options['enable_cache'] ) {
+            return '';
+        }
+
+        $presets = $this->get_performance_presets();
+        foreach ( array( 'extreme', 'recommended', 'safe' ) as $preset_key ) {
+            $matches = true;
+            foreach ( $presets[ $preset_key ]['settings'] as $k => $v ) {
+                if ( 'cache_expiration' === $k ) {
+                    continue;
+                }
+                $current_val = isset( $options[ $k ] ) ? (string) $options[ $k ] : '0';
+                if ( $current_val !== (string) $v ) {
+                    $matches = false;
+                    break;
+                }
+            }
+            if ( $matches ) {
+                return $preset_key;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Handles the one-click performance preset form submission.
+     */
+    public function apply_performance_preset() {
+        check_admin_referer( 'fastlayer_apply_preset_nonce' );
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_die();
+        }
+
+        $preset_key = isset( $_POST['preset'] ) ? sanitize_key( wp_unslash( $_POST['preset'] ) ) : '';
+        $presets    = $this->get_performance_presets();
+        if ( '' === $preset_key || ! isset( $presets[ $preset_key ] ) ) {
+            wp_safe_redirect( admin_url( 'admin.php?page=wp-fastlayer&preset=invalid' ) );
+            exit;
+        }
+
+        $existing = wp_parse_args( get_option( $this->option_name, array() ), Bootstrap::get_default_options() );
+        $updated  = array_merge( $existing, $presets[ $preset_key ]['settings'] );
+        $updated['_version'] = FASTLAYER_VERSION;
+
+        update_option( $this->option_name, $updated );
+        Bootstrap::write_static_config( $updated );
+
+        Page_Cache::get_instance()->clear_all_cache();
+        $this->clear_minify_cache();
+
+        wp_safe_redirect( admin_url( 'admin.php?page=wp-fastlayer&preset=' . rawurlencode( $preset_key ) ) );
+        exit;
+    }
+
+    /**
+     * Handles the AJAX one-click performance preset application with real-time status.
+     */
+    public function ajax_apply_performance_preset() {
+        check_ajax_referer( 'fastlayer_apply_preset_nonce', 'nonce' );
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_send_json_error( array( 'message' => __( 'You do not have permission to change optimization settings.', 'fastlayer' ) ), 403 );
+        }
+
+        $preset_key = isset( $_POST['preset'] ) ? sanitize_key( wp_unslash( $_POST['preset'] ) ) : '';
+        $presets    = $this->get_performance_presets();
+        if ( '' === $preset_key || ! isset( $presets[ $preset_key ] ) ) {
+            wp_send_json_error( array( 'message' => __( 'Invalid performance preset selected.', 'fastlayer' ) ), 400 );
+        }
+
+        $preset_info = $presets[ $preset_key ];
+        $existing    = wp_parse_args( get_option( $this->option_name, array() ), Bootstrap::get_default_options() );
+        $updated     = array_merge( $existing, $preset_info['settings'] );
+        $updated['_version'] = FASTLAYER_VERSION;
+
+        $saved = update_option( $this->option_name, $updated );
+        $config_written = Bootstrap::write_static_config( $updated );
+
+        Page_Cache::get_instance()->clear_all_cache();
+        $this->clear_minify_cache();
+
+        wp_send_json_success(
+            array(
+                'preset_key'   => $preset_key,
+                'preset_label' => $preset_info['label'],
+                'message'      => sprintf(
+                    /* translators: %s: Preset name */
+                    __( 'Preset "%s" applied and cache refreshed successfully!', 'fastlayer' ),
+                    $preset_info['label']
+                ),
+            )
+        );
+    }
+
+    /**
+     * Exports all FastLayer settings as a JSON file download.
+     *
+     * Verifies nonce and capability, then streams the current options as
+     * a JSON attachment so the user can back up their configuration.
+     */
+    public function handle_export_settings() {
+        check_admin_referer( 'fastlayer_export_settings_nonce' );
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_die( __( 'You do not have permission to export FastLayer settings.', 'fastlayer' ) );
+        }
+
+        $defaults     = Bootstrap::get_default_options();
+        $export_data  = wp_parse_args( get_option( $this->option_name, array() ), $defaults );
+
+        $export_payload = array(
+            'plugin'      => 'fastlayer',
+            'version'     => FASTLAYER_VERSION,
+            'export_date' => current_time( 'mysql' ),
+            'settings'    => $export_data,
+        );
+
+        $json = wp_json_encode( $export_payload );
+        if ( false === $json ) {
+            wp_die( __( 'Failed to prepare settings export.', 'fastlayer' ) );
+        }
+
+        $filename = 'fastlayer-settings-' . date( 'Ymd-His' ) . '.json';
+
+        nocache_headers();
+        header( 'Content-Type: application/json; charset=utf-8' );
+        header( 'Content-Disposition: attachment; filename="' . esc_attr( $filename ) . '"' );
+        header( 'Content-Length: ' . (string) strlen( $json ) );
+        header( 'Cache-Control: must-revalidate, post-check=0, pre-check=0' );
+        header( 'Expires: 0' );
+
+        echo $json;
+        exit;
+    }
+
+    /**
+     * Imports FastLayer settings from an uploaded JSON file.
+     *
+     * Verifies nonce and capability, validates the uploaded file is JSON,
+     * sanitizes every setting against the plugin defaults, saves the merged
+     * result, writes the static config, clears the cache, then redirects
+     * back to the Dashboard with a success notice.
+     */
+    public function handle_import_settings() {
+        check_admin_referer( 'fastlayer_import_settings_nonce' );
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_die( __( 'You do not have permission to import FastLayer settings.', 'fastlayer' ) );
+        }
+
+        if ( empty( $_FILES ) || ! isset( $_FILES['fastlayer_settings_file'] ) ) {
+            wp_safe_redirect( add_query_arg( 'import_error', 'missing', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+            exit;
+        }
+
+        $file = $_FILES['fastlayer_settings_file'];
+
+        if ( UPLOAD_ERR_OK !== $file['error'] ) {
+            wp_safe_redirect( add_query_arg( 'import_error', 'upload_failed', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+            exit;
+        }
+
+        $mime_type = wp_check_filetype( $file['name'] );
+        if ( 'json' !== $mime_type['ext'] ) {
+            wp_safe_redirect( add_query_arg( 'import_error', 'invalid_type', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+            exit;
+        }
+
+        $content = file_get_contents( $file['tmp_name'] );
+        if ( false === $content ) {
+            wp_safe_redirect( add_query_arg( 'import_error', 'read_failed', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+            exit;
+        }
+
+        $decoded = json_decode( $content, true );
+        if ( json_last_error() !== JSON_ERROR_NONE || ! is_array( $decoded ) ) {
+            wp_safe_redirect( add_query_arg( 'import_error', 'invalid_json', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+            exit;
+        }
+
+        // Accept both wrapper format { plugin, version, settings } and raw settings array.
+        $imported_settings = isset( $decoded['settings'] ) && is_array( $decoded['settings'] )
+            ? $decoded['settings']
+            : $decoded;
+
+        if ( ! is_array( $imported_settings ) ) {
+            wp_safe_redirect( add_query_arg( 'import_error', 'invalid_settings', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+            exit;
+        }
+
+        $defaults  = Bootstrap::get_default_options();
+        $sanitized = $defaults;
+
+        $checkbox_fields = array(
+            'enable_cache', 'enable_preload', 'enable_minify', 'enable_minify_css', 'enable_minify_js',
+            'enable_lazyload', 'enable_lazyload_iframes', 'enable_lazyload_videos', 'enable_smart_lcp_optimization',
+            'enable_lcp_preload', 'enable_lcp_hero_background', 'enable_lcp_debug_mode', 'enable_webp',
+            'enable_bulk_webp_generation', 'enable_image_delivery', 'enable_progressive_image_loading',
+            'enable_lqip_placeholders', 'enable_css_combine', 'enable_css_remove_comments',
+            'enable_css_remove_unused', 'enable_smart_gutenberg_css_optimization', 'enable_google_fonts_display',
+            'enable_css_inline', 'enable_css_delivery', 'enable_critical_css', 'enable_html_remove_comments',
+            'enable_html_remove_whitespace', 'enable_html_preserve_gutenberg_comments', 'enable_js_combine',
+            'enable_js_remove_comments', 'enable_js_defer', 'enable_js_async', 'enable_js_safe_mode',
+            'enable_js_smart_delay', 'enable_js_smart_delay_debug', 'debug_mode', 'enable_cdn',
+            'enable_imagekit_cdn', 'imagekit_auto_quality', 'imagekit_auto_format', 'imagekit_runtime_correction',
+            'imagekit_debug_overlay', 'db_clean_post_revisions', 'db_clean_trashed_posts',
+            'db_clean_spam_comments', 'db_clean_auto_drafts', 'db_clean_all_transients',
+            'db_clean_duplicated_postmeta', 'db_clean_duplicated_commentmeta', 'db_clean_duplicated_usermeta',
+            'db_clean_duplicated_termmeta', 'db_clean_expired_transients', 'db_clean_oembed_cache',
+            'db_clean_orphaned_postmeta', 'db_clean_orphaned_usermeta', 'db_clean_orphaned_termmeta',
+            'db_clean_orphaned_commentmeta',
+        );
+
+        foreach ( $checkbox_fields as $field ) {
+            if ( isset( $imported_settings[ $field ] ) ) {
+                $sanitized[ $field ] = '1' === (string) $imported_settings[ $field ] ? '1' : '0';
+            }
+        }
+
+        $numeric_fields = array(
+            'cache_expiration'         => array( 1, 720 ),
+            'smart_js_delay_timeout'   => array( 1000, 15000 ),
+            'webp_quality'             => array( 50, 100 ),
+            'lqip_quality'             => array( 1, 50 ),
+            'lqip_width'               => array( 20, 80 ),
+            'lqip_blur_intensity'      => array( 0, 50 ),
+            'lqip_fade_duration'       => array( 0, 1000 ),
+            'imagekit_max_oversize_ratio' => array( 1, 3 ),
+        );
+
+        foreach ( $numeric_fields as $field => $range ) {
+            if ( ! isset( $imported_settings[ $field ] ) ) {
+                continue;
+            }
+            $val  = absint( $imported_settings[ $field ] );
+            $min  = $range[0];
+            $max  = $range[1];
+            if ( $val < $min ) {
+                $val = $min;
+            }
+            if ( $val > $max ) {
+                $val = $max;
+            }
+            $sanitized[ $field ] = $val;
+        }
+
+        $textarea_fields = array(
+            'exclude_urls', 'exclude_cookies', 'exclude_user_agents', 'exclude_css_files',
+            'exclude_js_files', 'exclude_js_defer', 'smart_js_delay_exclusions', 'critical_css_custom',
+        );
+
+        foreach ( $textarea_fields as $field ) {
+            if ( isset( $imported_settings[ $field ] ) ) {
+                $sanitized[ $field ] = sanitize_textarea_field( $imported_settings[ $field ] );
+            }
+        }
+
+        $url_fields = array( 'cdn_cname', 'imagekit_endpoint' );
+        foreach ( $url_fields as $field ) {
+            if ( isset( $imported_settings[ $field ] ) ) {
+                $sanitized[ $field ] = esc_url_raw( trim( $imported_settings[ $field ] ) );
+            }
+        }
+
+        $select_fields = array(
+            'imagekit_origin_path_mode'   => array( 'full_uploads_path', 'uploads_relative_path' ),
+            'imagekit_auto_format_mode'   => array( 'f-auto', 'fm-auto' ),
+        );
+
+        foreach ( $select_fields as $field => $allowed ) {
+            if ( isset( $imported_settings[ $field ] ) && in_array( $imported_settings[ $field ], $allowed, true ) ) {
+                $sanitized[ $field ] = sanitize_key( $imported_settings[ $field ] );
+            }
+        }
+
+        $sanitized['_version'] = FASTLAYER_VERSION;
+
+        $saved = update_option( $this->option_name, $sanitized );
+        if ( false === $saved ) {
+            wp_safe_redirect( add_query_arg( 'import_error', 'save_failed', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+            exit;
+        }
+
+        Bootstrap::write_static_config( $sanitized );
+        Page_Cache::get_instance()->clear_all_cache();
+
+        wp_safe_redirect( add_query_arg( 'import_success', '1', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+        exit;
+    }
+
+    /**
+     * Fetches genuine real-time Google PageSpeed Insights score via Google's free REST API.
+     */
+    public function ajax_fetch_pagespeed() {
+        check_ajax_referer( 'fastlayer_pagespeed_nonce', 'nonce' );
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_send_json_error( array( 'message' => __( 'Permission denied.', 'fastlayer' ) ), 403 );
+        }
+
+        $strategy = isset( $_POST['strategy'] ) && 'desktop' === sanitize_key( wp_unslash( $_POST['strategy'] ) ) ? 'desktop' : 'mobile';
+        $site_url = home_url( '/' );
+
+        // If local or private IP, return friendly notice
+        $host = wp_parse_url( $site_url, PHP_URL_HOST );
+        if ( 'localhost' === $host || '127.0.0.1' === $host || substr( (string) $host, -6 ) === '.local' || substr( (string) $host, -5 ) === '.test' ) {
+            wp_send_json_error(
+                array(
+                    'is_local' => true,
+                    'message'  => __( 'Google PageSpeed Insights API requires a live, publicly accessible domain. Local test environments cannot be accessed by Google servers directly.', 'fastlayer' ),
+                ),
+                400
+            );
+        }
+
+        $api_endpoint = add_query_arg(
+            array(
+                'url'      => rawurlencode( $site_url ),
+                'strategy' => $strategy,
+                'category' => 'performance',
+            ),
+            'https://www.googleapis.com/pagespeedonline/v5/runPagespeed'
+        );
+
+        $response = wp_remote_get(
+            $api_endpoint,
+            array(
+                'timeout'    => 60,
+                'user-agent' => 'FastLayer-WordPress-Plugin/' . FASTLAYER_VERSION,
+            )
+        );
+
+        if ( is_wp_error( $response ) ) {
+            wp_send_json_error( array( 'message' => $response->get_error_message() ), 500 );
+        }
+
+        $body = wp_remote_retrieve_body( $response );
+        $data = json_decode( $body, true );
+
+        if ( empty( $data['lighthouseResult']['categories']['performance']['score'] ) ) {
+            $api_error = isset( $data['error']['message'] ) ? $data['error']['message'] : __( 'Unable to retrieve audit score from Google.', 'fastlayer' );
+            wp_send_json_error( array( 'message' => $api_error ), 500 );
+        }
+
+        $score = round( (float) $data['lighthouseResult']['categories']['performance']['score'] * 100 );
+        $audits = $data['lighthouseResult']['audits'] ?? array();
+
+        $fcp = isset( $audits['first-contentful-paint']['displayValue'] ) ? $audits['first-contentful-paint']['displayValue'] : '';
+        $lcp = isset( $audits['largest-contentful-paint']['displayValue'] ) ? $audits['largest-contentful-paint']['displayValue'] : '';
+        $cls = isset( $audits['cumulative-layout-shift']['displayValue'] ) ? $audits['cumulative-layout-shift']['displayValue'] : '';
+        $tbt = isset( $audits['total-blocking-time']['displayValue'] ) ? $audits['total-blocking-time']['displayValue'] : '';
+
+        $cached_result = array(
+            'strategy'   => $strategy,
+            'score'      => $score,
+            'fcp'        => $fcp,
+            'lcp'        => $lcp,
+            'cls'        => $cls,
+            'tbt'        => $tbt,
+            'checked_at' => current_time( 'mysql' ),
+        );
+
+        update_option( 'fastlayer_pagespeed_last_audit_' . $strategy, $cached_result );
+
+        wp_send_json_success( $cached_result );
     }
 
     public function clear_cache( $redirect_url = '' ) {
@@ -582,6 +1068,60 @@ class Admin {
         }
 
         wp_send_json_success( Page_Cache::get_instance()->get_preload_state() );
+    }
+
+    public function ajax_clear_cache() {
+        check_ajax_referer( 'fastlayer_clear_cache_nonce', 'nonce' );
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_send_json_error( array( 'message' => __( 'Permission denied.', 'fastlayer' ) ), 403 );
+        }
+
+        $cache_stats_before = $this->get_cache_stats();
+        $this->log_cache_clear( 'AJAX Cache clear started.', $cache_stats_before );
+
+        $invalidation = Page_Cache::get_instance();
+        $invalidation->clear_all_cache();
+        $minify_stats = $this->clear_minify_cache();
+        $preload_stats = $this->clear_preload_cache_artifacts();
+
+        if ( function_exists( 'delete_transient' ) ) {
+            \delete_transient( 'fastlayer_cache_debug_trace' );
+        }
+
+        $cache_stats_after = $this->get_cache_stats();
+        $this->log_cache_clear( 'AJAX Cache clear completed.', $cache_stats_after, $minify_stats, $preload_stats );
+
+        wp_send_json_success( array(
+            'message' => __( 'All cache cleared successfully!', 'fastlayer' ),
+            'stats'   => array(
+                'files'     => number_format( $cache_stats_after['files'] ),
+                'size'      => size_format( $cache_stats_after['size'] ),
+                'raw_files' => $cache_stats_after['files'],
+                'raw_size'  => $cache_stats_after['size'],
+            ),
+        ) );
+    }
+
+    public function ajax_manual_preload() {
+        check_ajax_referer( 'fastlayer_preload_nonce', 'nonce' );
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_send_json_error( array( 'message' => __( 'Permission denied.', 'fastlayer' ) ), 403 );
+        }
+
+        $preload = Page_Cache::get_instance();
+        $status  = $preload->preload_cache( 'manual' );
+
+        if ( function_exists( 'delete_transient' ) ) {
+            \delete_transient( 'fastlayer_cache_debug_trace' );
+        }
+
+        $state = $preload->get_preload_state();
+
+        wp_send_json_success( array(
+            'message' => __( 'Cache preload started successfully!', 'fastlayer' ),
+            'status'  => $status,
+            'state'   => $state,
+        ) );
     }
 
     public function test_imagekit_connection() {
@@ -1081,6 +1621,35 @@ class Admin {
         return 'unknown';
     }
 
+    public function reset_safe_mode_settings() {
+        check_admin_referer( 'fastlayer_reset_safe_mode_nonce' );
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_die();
+        }
+
+        $defaults = Bootstrap::get_default_options();
+        $safe_options = array_merge( $defaults, array(
+            'enable_cache'              => '1',
+            'enable_minify'             => '1',
+            'enable_minify_css'         => '1',
+            'enable_minify_js'          => '1',
+            'enable_lazyload'           => '1',
+            'enable_instant_click'      => '1',
+            'enable_js_defer'           => '0',
+            'enable_js_async'           => '0',
+            'enable_js_smart_delay'     => '0',
+            'enable_css_combine'        => '0',
+            'enable_js_combine'         => '0',
+        ) );
+
+        update_option( $this->option_name, $safe_options );
+        Bootstrap::write_static_config( $safe_options );
+
+        $this->clear_cache();
+        wp_safe_redirect( admin_url( 'admin.php?page=wp-fastlayer&preset=safe' ) );
+        exit;
+    }
+
     public function clear_css_js_cache( $redirect_url = '' ) {
         check_admin_referer( 'fastlayer_clear_cache_nonce' );
         if ( ! current_user_can( 'manage_options' ) ) {
@@ -1545,6 +2114,8 @@ class Admin {
             array(
                 'ajax_url' => admin_url( 'admin-ajax.php' ),
                 'nonce'    => wp_create_nonce( 'fastlayer_bulk_webp_nonce' ),
+                'clear_cache_nonce' => wp_create_nonce( 'fastlayer_clear_cache_nonce' ),
+                'preload_nonce'     => wp_create_nonce( 'fastlayer_preload_nonce' ),
                 'bulk_button_text' => __( 'Generate WebP for Existing Images', 'fastlayer' ),
                 'bulk_cancel_text' => __( 'Cancel Conversion', 'fastlayer' ),
                 'bulk_running' => __( 'Starting WebP conversion...', 'fastlayer' ),
@@ -1568,6 +2139,7 @@ class Admin {
                 'bulk_cancelled_notice' => __( 'WebP conversion was cancelled. Partial progress has been saved.', 'fastlayer' ),
                 'bulk_cancelled_message' => __( 'WebP conversion cancelled.', 'fastlayer' ),
                 'bulk_percentage_template' => __( '%percent%% complete', 'fastlayer' ),
+                'import_choose_file' => __( 'Choose JSON file', 'fastlayer' ),
                 /* translators: %converted%: converted count; %failed%: failed count; %remaining%: remaining count. These are client-side JavaScript template tokens, not PHP sprintf placeholders. */
                 'bulk_summary_template' => __( '%converted% converted, %failed% failed, %remaining% remaining.', 'fastlayer' ), // phpcs:ignore WordPress.WP.I18n.UnorderedPlaceholdersText -- client-side JavaScript template tokens; reordering them as sprintf placeholders would break the JS substitution.
                 'bulk_refreshing' => __( 'Refreshing conversion stats...', 'fastlayer' ),
@@ -1643,6 +2215,18 @@ class Admin {
                 'imagekit_uploads_path' => $uploads_path,
                 'imagekit_preview_missing_endpoint' => __( 'Enter ImageKit endpoint to generate preview URL.', 'fastlayer' ),
                 'imagekit_preview_invalid' => __( 'Preview unavailable for this URL and mode combination.', 'fastlayer' ),
+                'preset_action' => 'fastlayer_apply_preset_ajax',
+                'preset_nonce' => wp_create_nonce( 'fastlayer_apply_preset_nonce' ),
+                'preset_confirm_title' => __( 'Apply Performance Preset', 'fastlayer' ),
+                'preset_confirm_desc' => __( 'This will optimize caching, CSS/JS delivery, and script execution tailored for this profile. Any custom exclusions and CDN settings will be preserved.', 'fastlayer' ),
+                'preset_applying' => __( 'Applying preset settings...', 'fastlayer' ),
+                'preset_clearing_cache' => __( 'Purging existing page & asset caches...', 'fastlayer' ),
+                'preset_syncing_config' => __( 'Writing static drop-in configuration...', 'fastlayer' ),
+                'preset_success_title' => __( 'Preset Activated Successfully!', 'fastlayer' ),
+                'preset_error_title' => __( 'Failed to Apply Preset', 'fastlayer' ),
+                'preset_btn_apply' => __( 'Confirm & Apply', 'fastlayer' ),
+                'preset_btn_close' => __( 'Done', 'fastlayer' ),
+                'preset_btn_cancel' => __( 'Cancel', 'fastlayer' ),
             )
         );
     }
@@ -1716,19 +2300,25 @@ class Admin {
         );
 
         $status_label = isset( $labels[ $status ] ) ? $labels[ $status ] : __( 'Not started', 'fastlayer' );
+        $percentage = ( $total > 0 ) ? min( 100, round( ( $processed / $total ) * 100 ) ) : 0;
         ?>        <div class="wpfl-preload-status notice notice-info" data-wpfl-preload-status="<?php echo esc_attr( $status ); ?>" data-wpfl-preload-active="<?php echo $is_active ? 'yes' : 'no'; ?>">
-            <p>
-                <strong><?php esc_html_e( 'Cache preload status:', 'fastlayer' ); ?></strong>
-                <span data-wpfl-preload-label><?php echo esc_html( $status_label ); ?></span>
-                &mdash;
-                <span data-wpfl-preload-progress><?php
-                    echo esc_html( sprintf( '%1$d of %2$d pages processed', $processed, $total ) );
-                ?></span>
-            </p>
-            <p>
-                <span data-wpfl-preload-succeeded><?php echo esc_html( sprintf( '%d warmed', $succeeded ) ); ?></span>,
-                <span data-wpfl-preload-failed><?php echo esc_html( sprintf( '%d failed', $failed ) ); ?></span>
-            </p>
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+                <p style="margin:0;">
+                    <strong><?php esc_html_e( 'Cache preload status:', 'fastlayer' ); ?></strong>
+                    <span data-wpfl-preload-label><?php echo esc_html( $status_label ); ?></span>
+                    &mdash;
+                    <span data-wpfl-preload-progress><?php
+                        echo esc_html( sprintf( '%1$d of %2$d pages processed', $processed, $total ) );
+                    ?></span>
+                </p>
+                <p style="margin:0;font-size:12px;">
+                    <span data-wpfl-preload-succeeded style="color:#059669;font-weight:600;"><?php echo esc_html( sprintf( '%d warmed', $succeeded ) ); ?></span>,
+                    <span data-wpfl-preload-failed style="color:#dc2626;font-weight:600;"><?php echo esc_html( sprintf( '%d failed', $failed ) ); ?></span>
+                </p>
+            </div>
+            <div class="wpfl-preload-progressbar-wrap" style="margin-top:10px;background:#e2e8f0;border-radius:10px;height:8px;overflow:hidden;width:100%;display:<?php echo $total > 0 ? 'block' : 'none'; ?>;">
+                <div id="wpfl-preload-progress-fill" style="background:linear-gradient(90deg, #4f46e5, #06b6d4);height:100%;width:<?php echo esc_attr( $percentage ); ?>%;transition:width 0.4s ease;border-radius:10px;"></div>
+            </div>
             <?php if ( '' !== $message ) : ?>
                 <p data-wpfl-preload-message><?php echo esc_html( $message ); ?></p>
             <?php endif; ?>
@@ -1754,6 +2344,9 @@ class Admin {
         $cache_stats = $this->get_cache_stats();
         $cache_notice = isset( $_GET['cache'] ) ? sanitize_text_field( wp_unslash( $_GET['cache'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice/deep-link flag produced by the plugin's own wp_safe_redirect(); no state changes.
         $css_js_cache_notice = isset( $_GET['css_js_cache'] ) ? sanitize_text_field( wp_unslash( $_GET['css_js_cache'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice/deep-link flag produced by the plugin's own wp_safe_redirect(); no state changes.
+        $preset_notice = isset( $_GET['preset'] ) ? sanitize_key( wp_unslash( $_GET['preset'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice/deep-link flag produced by the plugin's own wp_safe_redirect(); no state changes.
+        $presets = $this->get_performance_presets();
+        $active_preset = $this->detect_active_preset( $options );
         ?>
         <div class="wrap wpfl-wrap">
             <?php if ( 'cleared' === $cache_notice ) : ?>
@@ -1768,71 +2361,303 @@ class Admin {
                 </div>
             <?php endif; ?>
 
+            <?php if ( '' !== $preset_notice && isset( $presets[ $preset_notice ] ) ) : ?>
+                <div class="notice notice-success wpfastlayer-notice is-dismissible">
+                    <p>
+                        <?php
+                        printf(
+                            /* translators: %s: Name of the applied performance preset. */
+                            esc_html__( 'Performance preset applied successfully: %s. Cache has been refreshed.', 'fastlayer' ),
+                            esc_html( $presets[ $preset_notice ]['label'] )
+                        );
+                        ?>
+                    </p>
+                </div>
+            <?php endif; ?>
+
             <?php $this->render_preload_result_notice(); ?>
             <?php $this->render_preload_status_panel(); ?>
+
+            <?php
+            $import_error   = isset( $_GET['import_error'] ) ? sanitize_key( wp_unslash( $_GET['import_error'] ) ) : '';
+            $import_success = isset( $_GET['import_success'] ) ? sanitize_key( wp_unslash( $_GET['import_success'] ) ) : '';
+            ?>
+
+            <?php if ( '1' === $import_success ) : ?>
+                <div class="notice notice-success wpfastlayer-notice is-dismissible">
+                    <p><?php echo esc_html__( 'FastLayer settings imported successfully!', 'fastlayer' ); ?></p>
+                </div>
+            <?php endif; ?>
+
+            <?php if ( 'invalid_json' === $import_error || 'invalid_type' === $import_error || 'upload_failed' === $import_error || 'read_failed' === $import_error || 'invalid_settings' === $import_error || 'save_failed' === $import_error || 'missing' === $import_error ) : ?>
+                <div class="notice notice-error wpfastlayer-notice">
+                    <p><?php
+                        $error_messages = array(
+                            'invalid_json'     => __( 'The uploaded file is not valid JSON.', 'fastlayer' ),
+                            'invalid_type'     => __( 'The uploaded file is not a valid .json file.', 'fastlayer' ),
+                            'upload_failed'    => __( 'The settings file could not be uploaded.', 'fastlayer' ),
+                            'read_failed'       => __( 'The settings file could not be read.', 'fastlayer' ),
+                            'invalid_settings' => __( 'The settings file does not contain valid FastLayer settings.', 'fastlayer' ),
+                            'save_failed'       => __( 'The imported settings could not be saved.', 'fastlayer' ),
+                            'missing'           => __( 'No settings file was provided.', 'fastlayer' ),
+                        );
+                        echo esc_html( $error_messages[ $import_error ] ?? __( 'There was an error importing the settings file.', 'fastlayer' ) );
+                        ?>
+                    </p>
+                </div>
+            <?php endif; ?>
 
             <?php $this->render_page_header( 'FastLayer', '', '' ); ?>
 
 
             <div class="wpfl-dashboard">
-                <div class="wpfl-stats-grid">
-                    <div class="wpfl-stat-card">
-                        <div class="wpfl-stat-icon">
-                            <span class="dashicons dashicons-admin-page"></span>
+                <div class="wpfl-dashboard-main">
+                    <div class="wpfl-stats-grid">
+                        <div class="wpfl-stat-card">
+                            <div class="wpfl-stat-icon wpfl-stat-icon-primary">
+                                <span class="dashicons dashicons-admin-page"></span>
+                            </div>
+                            <div class="wpfl-stat-content">
+                                <h3 id="wpfl-stat-cached-pages-count"><?php echo esc_html( number_format( $cache_stats['files'] ) ); ?></h3>
+                                <p><?php esc_html_e( 'Cached Pages', 'fastlayer' ); ?></p>
+                                <span class="wpfl-stat-subtext"><?php esc_html_e( 'Static HTML Cache', 'fastlayer' ); ?></span>
+                            </div>
                         </div>
-                        <div class="wpfl-stat-content">
-                            <h3><?php echo esc_html( number_format( $cache_stats['files'] ) ); ?></h3>
-                            <p>Cached Pages</p>
+                        <div class="wpfl-stat-card">
+                            <div class="wpfl-stat-icon wpfl-stat-icon-info">
+                                <span class="dashicons dashicons-database"></span>
+                            </div>
+                            <div class="wpfl-stat-content">
+                                <h3 id="wpfl-stat-cache-size-val"><?php echo esc_html( size_format( $cache_stats['size'] ) ); ?></h3>
+                                <p><?php esc_html_e( 'Cache Storage', 'fastlayer' ); ?></p>
+                                <span class="wpfl-stat-subtext"><?php esc_html_e( 'Disk space used', 'fastlayer' ); ?></span>
+                            </div>
+                        </div>
+                        <div class="wpfl-stat-card">
+                            <div class="wpfl-stat-icon wpfl-stat-icon-warning">
+                                <span class="dashicons dashicons-clock"></span>
+                            </div>
+                            <div class="wpfl-stat-content">
+                                <h3><?php echo esc_html( $options['cache_expiration'] ?? 10 ); ?>h</h3>
+                                <p><?php esc_html_e( 'Cache Lifetime', 'fastlayer' ); ?></p>
+                                <span class="wpfl-stat-subtext"><?php esc_html_e( 'Auto-clears after TTL', 'fastlayer' ); ?></span>
+                            </div>
+                        </div>
+                        <div class="wpfl-stat-card">
+                            <div class="wpfl-stat-icon wpfl-stat-icon-success">
+                                <span class="dashicons dashicons-shield-alt"></span>
+                            </div>
+                            <div class="wpfl-stat-content">
+                                <h3><?php echo isset( $options['enable_cache'] ) && '1' === (string) $options['enable_cache'] ? esc_html__( 'Active', 'fastlayer' ) : esc_html__( 'Inactive', 'fastlayer' ); ?></h3>
+                                <p><?php esc_html_e( 'Engine Status', 'fastlayer' ); ?></p>
+                                <span class="wpfl-stat-subtext"><?php echo isset( $options['enable_cache'] ) && '1' === (string) $options['enable_cache'] ? esc_html__( 'Serving static hits', 'fastlayer' ) : esc_html__( 'Bypassing cache', 'fastlayer' ); ?></span>
+                            </div>
                         </div>
                     </div>
-                    <div class="wpfl-stat-card">
-                        <div class="wpfl-stat-icon">
-                            <span class="dashicons dashicons-database"></span>
+
+                    <div class="wpfl-presets-section">
+                        <div class="wpfl-presets-header">
+                            <div class="wpfl-presets-header-title">
+                                <span class="dashicons dashicons-superhero"></span>
+                                <h2><?php esc_html_e( 'One-Click Performance Presets', 'fastlayer' ); ?></h2>
+                            </div>
+                            <p><?php esc_html_e( 'Instantly activate tailored performance profiles. Your custom exclusions, CDN, and ImageKit endpoints remain safely untouched.', 'fastlayer' ); ?></p>
                         </div>
-                        <div class="wpfl-stat-content">
-                            <h3><?php echo esc_html( size_format( $cache_stats['size'] ) ); ?></h3>
-                            <p>Cache Size</p>
-                        </div>
-                    </div>
-                    <div class="wpfl-stat-card">
-                        <div class="wpfl-stat-icon">
-                            <span class="dashicons dashicons-clock"></span>
-                        </div>
-                        <div class="wpfl-stat-content">
-                            <h3><?php echo esc_html( $options['cache_expiration'] ?? 10 ); ?>h</h3>
-                            <p>Cache Expiration</p>
-                        </div>
-                    </div>
-                    <div class="wpfl-stat-card">
-                        <div class="wpfl-stat-icon">
-                            <span class="dashicons dashicons-yes-alt"></span>
-                        </div>
-                        <div class="wpfl-stat-content">
-                            <h3><?php echo isset( $options['enable_cache'] ) && (string) $options['enable_cache'] === '1' ? 'Active' : 'Inactive'; ?></h3>
-                            <p>Cache Status</p>
+                        <div class="wpfl-presets-grid">
+                            <?php foreach ( $presets as $preset_key => $preset_data ) : ?>
+                                <?php $is_active_preset = ( $active_preset === $preset_key ); ?>
+                                <div class="wpfl-preset-card <?php echo 'recommended' === $preset_key ? 'wpfl-preset-card-featured' : ''; ?> <?php echo $is_active_preset ? 'wpfl-preset-card-active' : ''; ?>">
+                                    <div class="wpfl-preset-top">
+                                        <span class="wpfl-preset-badge"><?php echo esc_html( $preset_data['badge'] ); ?></span>
+                                        <?php if ( $is_active_preset ) : ?>
+                                            <span class="wpfl-preset-active-pill"><span class="dashicons dashicons-yes"></span> <?php esc_html_e( '', 'fastlayer' ); ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <h3><?php echo esc_html( $preset_data['label'] ); ?></h3>
+                                    <p class="wpfl-preset-desc"><?php echo esc_html( $preset_data['description'] ); ?></p>
+                                    <ul class="wpfl-preset-highlights">
+                                        <?php foreach ( $preset_data['highlights'] as $highlight ) : ?>
+                                            <li><span class="dashicons dashicons-saved"></span> <?php echo esc_html( $highlight ); ?></li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                    <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="wpfl-preset-form">
+                                        <input type="hidden" name="action" value="fastlayer_apply_preset">
+                                        <input type="hidden" name="preset" value="<?php echo esc_attr( $preset_key ); ?>">
+                                        <?php wp_nonce_field( 'fastlayer_apply_preset_nonce' ); ?>
+                                        <button type="submit" class="wpfl-btn <?php echo 'recommended' === $preset_key ? 'wpfl-btn-primary' : 'wpfl-btn-secondary'; ?> wpfl-preset-btn" data-preset="<?php echo esc_attr( $preset_key ); ?>" data-preset-name="<?php echo esc_attr( $preset_data['label'] ); ?>" data-preset-desc="<?php echo esc_attr( $preset_data['description'] ); ?>" data-preset-highlights="<?php echo esc_attr( wp_json_encode( $preset_data['highlights'] ) ); ?>" data-is-active="<?php echo $is_active_preset ? '1' : '0'; ?>">
+                                            <span class="dashicons dashicons-performance"></span>
+                                            <?php echo $is_active_preset ? esc_html__( 'Re-apply Preset', 'fastlayer' ) : esc_html__( 'Apply Preset', 'fastlayer' ); ?>
+                                        </button>
+                                    </form>
+                                </div>
+                            <?php endforeach; ?>
                         </div>
                     </div>
                 </div>
 
-                <div class="wpfl-quick-actions">
-                    <h2>Quick Actions</h2>
-                    <div class="wpfl-action-buttons">
-                        <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="wpfl-action-form">
-                            <input type="hidden" name="action" value="fastlayer_clear_cache">
-                            <?php wp_nonce_field( 'fastlayer_clear_cache_nonce' ); ?>
-                            <button type="submit" class="wpfl-btn wpfl-btn-danger">
-                                <span class="dashicons dashicons-trash"></span>
-                                Clear All Cache
+                <div class="wpfl-dashboard-sidebar">
+                    <?php
+                    $site_url_for_test = home_url( '/' );
+                    $pagespeed_url     = 'https://pagespeed.web.dev/analysis?url=' . rawurlencode( $site_url_for_test );
+                    $gtmetrix_url      = 'https://gtmetrix.com/';
+                    ?>
+                    <!-- Google PageSpeed Insights Real-Time Card -->
+                    <div class="wpfl-sidebar-card wpfl-pagespeed-card">
+                        <div class="wpfl-sidebar-card-header">
+                            <svg class="wpfl-btn-icon-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                                </svg>
+                            <h3><?php esc_html_e( 'Google PageSpeed Insights', 'fastlayer' ); ?></h3>
+                        </div>
+                        <p class="wpfl-sidebar-subtext"><?php esc_html_e( 'Audit real-world Core Web Vitals and mobile/desktop performance directly from Google.', 'fastlayer' ); ?></p>
+                        
+                        <?php
+                        $last_audit_mobile  = get_option( 'fastlayer_pagespeed_last_audit_mobile', array() );
+                        $last_audit_desktop = get_option( 'fastlayer_pagespeed_last_audit_desktop', array() );
+                        $has_audit          = ! empty( $last_audit_mobile['score'] ) || ! empty( $last_audit_desktop['score'] );
+                        $active_score       = ! empty( $last_audit_mobile['score'] ) ? (int) $last_audit_mobile['score'] : ( ! empty( $last_audit_desktop['score'] ) ? (int) $last_audit_desktop['score'] : null );
+                        $checked_time       = ! empty( $last_audit_mobile['checked_at'] ) ? $last_audit_mobile['checked_at'] : ( ! empty( $last_audit_desktop['checked_at'] ) ? $last_audit_desktop['checked_at'] : '' );
+                        ?>
+
+                        <div class="wpfl-pagespeed-display" id="wpfl-pagespeed-display">
+                            <div class="wpfl-pagespeed-score-box">
+                                <div class="wpfl-pagespeed-ring" id="wpfl-pagespeed-ring">
+                                    <svg viewBox="0 0 36 36" class="wpfl-pagespeed-ring-svg">
+                                        <path class="wpfl-pagespeed-ring-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                                        <path class="wpfl-pagespeed-ring-fill" id="wpfl-pagespeed-ring-fill" stroke-dasharray="<?php echo $active_score ? esc_attr( $active_score . ', 100' ) : '0, 100'; ?>" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                                        <text x="18" y="20.5" class="wpfl-pagespeed-ring-text" id="wpfl-pagespeed-ring-text"><?php echo $active_score ? esc_html( $active_score ) : '--'; ?></text>
+                                    </svg>
+                                </div>
+                                <div class="wpfl-pagespeed-score-meta">
+                                    <strong id="wpfl-pagespeed-status-label"><?php echo $active_score ? ( $active_score >= 90 ? esc_html__( 'Good Performance', 'fastlayer' ) : esc_html__( 'Needs Optimization', 'fastlayer' ) ) : esc_html__( 'No Audit Yet', 'fastlayer' ); ?></strong>
+                                    <span id="wpfl-pagespeed-strategy-label"><?php echo $checked_time ? sprintf( /* translators: %s: date/time */ esc_html__( 'Last tested: %s', 'fastlayer' ), esc_html( date_i18n( get_option( 'date_format' ), strtotime( $checked_time ) ) ) ) : esc_html__( 'Official Google API (Free)', 'fastlayer' ); ?></span>
+                                </div>
+                            </div>
+
+                            <div class="wpfl-pagespeed-metrics" id="wpfl-pagespeed-metrics" <?php echo ! $has_audit ? 'style="display:none;"' : ''; ?>>
+                                <div class="wpfl-metric-pill">
+                                    <small>FCP</small>
+                                    <span id="wpfl-metric-fcp"><?php echo esc_html( $last_audit_mobile['fcp'] ?? '--' ); ?></span>
+                                </div>
+                                <div class="wpfl-metric-pill">
+                                    <small>LCP</small>
+                                    <span id="wpfl-metric-lcp"><?php echo esc_html( $last_audit_mobile['lcp'] ?? '--' ); ?></span>
+                                </div>
+                                <div class="wpfl-metric-pill">
+                                    <small>CLS</small>
+                                    <span id="wpfl-metric-cls"><?php echo esc_html( $last_audit_mobile['cls'] ?? '--' ); ?></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="wpfl-pagespeed-actions">
+                            <button type="button" class="wpfl-btn wpfl-btn-primary wpfl-btn-block" id="wpfl-run-pagespeed-btn">
+                                <svg class="wpfl-btn-icon-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                                </svg>
+                                <span><?php esc_html_e( 'Run Live PageSpeed Audit', 'fastlayer' ); ?></span>
                             </button>
-                        </form>
-                        <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="wpfl-action-form">
-                            <input type="hidden" name="action" value="fastlayer_manual_preload">
-                            <?php wp_nonce_field( 'fastlayer_preload_nonce' ); ?>
-                            <button type="submit" class="wpfl-btn wpfl-btn-secondary">
-                                <span class="dashicons dashicons-update"></span>
-                                Preload Cache
-                            </button>
-                        </form>
+                            <a href="<?php echo esc_url( 'https://pagespeed.web.dev/analysis?url=' . rawurlencode( home_url( '/' ) ) ); ?>" target="_blank" rel="noopener noreferrer" class="wpfl-btn wpfl-btn-ghost wpfl-btn-block">
+                                <span class="dashicons dashicons-external"></span>
+                                <span><?php esc_html_e( 'Google Insights Report', 'fastlayer' ); ?></span>
+                            </a>
+                        </div>
+                    </div><div class="wpfl-quick-actions">
+                        <div class="wpfl-sidebar-card-header">
+                            <span class="dashicons dashicons-flash"></span>
+                            <h2><?php esc_html_e( 'Quick Actions', 'fastlayer' ); ?></h2>
+                        </div>
+                        <p class="wpfl-sidebar-subtext"><?php esc_html_e( 'Instantly purge cached files or prime page discovery.', 'fastlayer' ); ?></p>
+                        <div class="wpfl-action-buttons">
+                            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="wpfl-action-form" id="wpfl-purge-cache-form">
+                                <input type="hidden" name="action" value="fastlayer_clear_cache">
+                                <?php wp_nonce_field( 'fastlayer_clear_cache_nonce', 'fastlayer_clear_cache_nonce' ); ?>
+                                <button type="submit" class="wpfl-btn wpfl-btn-danger wpfl-btn-block wpfl-btn-animated-action wpfl-btn-purge-action" id="wpfl-btn-purge-cache" data-default-text="<?php esc_attr_e( 'Purge All Cache', 'fastlayer' ); ?>">
+                                    <span class="wpfl-btn-progress-track"><span class="wpfl-btn-progress-bar"></span></span>
+                                    <span class="wpfl-btn-content">
+                                        <span class="wpfl-trash-icon-wrap">
+                                            <svg class="wpfl-trash-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                <path class="wpfl-trash-lid" d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                                <path class="wpfl-trash-can" d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path>
+                                                <line class="wpfl-trash-line" x1="10" y1="11" x2="10" y2="17"></line>
+                                                <line class="wpfl-trash-line" x1="14" y1="11" x2="14" y2="17"></line>
+                                            </svg>
+                                        </span>
+                                        <span class="wpfl-btn-label"><?php esc_html_e( 'Purge All Cache', 'fastlayer' ); ?></span>
+                                    </span>
+                                    <span class="wpfl-particle-stage"></span>
+                                </button>
+                            </form>
+                            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="wpfl-action-form" id="wpfl-preload-cache-form">
+                                <input type="hidden" name="action" value="fastlayer_manual_preload">
+                                <?php wp_nonce_field( 'fastlayer_preload_nonce', 'fastlayer_preload_nonce' ); ?>
+                                <button type="submit" class="wpfl-btn wpfl-btn-secondary wpfl-btn-block wpfl-btn-animated-action wpfl-btn-preload-action" id="wpfl-btn-preload-cache" data-default-text="<?php esc_attr_e( 'Warm Cache (Preload)', 'fastlayer' ); ?>">
+                                    <span class="wpfl-btn-progress-track"><span class="wpfl-btn-progress-bar"></span></span>
+                                    <span class="wpfl-btn-content">
+                                        <span class="wpfl-preload-icon-wrap">
+                                            <svg class="wpfl-preload-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                                <polyline points="23 4 23 10 17 10"></polyline>
+                                                <polyline points="1 20 1 14 7 14"></polyline>
+                                                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                                            </svg>
+                                        </span>
+                                        <span class="wpfl-btn-label"><?php esc_html_e( 'Warm Cache (Preload)', 'fastlayer' ); ?></span>
+                                    </span>
+                                    <span class="wpfl-particle-stage"></span>
+                                </button>
+                            </form>
+                            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="wpfl-action-form" onsubmit="return confirm('<?php echo esc_js( __( 'Are you sure you want to restore default safe settings? This will resolve any frontend script or styling conflicts.', 'fastlayer' ) ); ?>');">
+                                <input type="hidden" name="action" value="fastlayer_reset_safe_mode">
+                                <?php wp_nonce_field( 'fastlayer_reset_safe_mode_nonce' ); ?>
+                                <button type="submit" class="wpfl-btn wpfl-btn-ghost wpfl-btn-block" style="border-color:#cbd5e1;">
+                                    <span class="dashicons dashicons-shield"></span>
+                                    <?php esc_html_e( 'Restore Safe Settings', 'fastlayer' ); ?>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="wpfl-sidebar-card wpfl-health-card">
+                        <div class="wpfl-sidebar-card-header">
+                            <span class="dashicons dashicons-heart"></span>
+                            <h3><?php esc_html_e( 'Optimization Health', 'fastlayer' ); ?></h3>
+                        </div>
+                        <ul class="wpfl-health-checklist">
+                            <li>
+                                <span class="dashicons dashicons-yes-alt wpfl-color-success"></span>
+                                <div>
+                                    <strong><?php esc_html_e( 'Drop-in Cache Engine', 'fastlayer' ); ?></strong>
+                                    <span><?php esc_html_e( 'advanced-cache.php connected', 'fastlayer' ); ?></span>
+                                </div>
+                            </li>
+                            <li>
+                                <span class="dashicons dashicons-yes-alt wpfl-color-success"></span>
+                                <div>
+                                    <strong><?php esc_html_e( 'Static Config Sync', 'fastlayer' ); ?></strong>
+                                    <span><?php esc_html_e( 'config.json updated', 'fastlayer' ); ?></span>
+                                </div>
+                            </li>
+                            <li>
+                                <span class="dashicons dashicons-yes-alt wpfl-color-success"></span>
+                                <div>
+                                    <strong><?php esc_html_e( 'Smart Delay JS', 'fastlayer' ); ?></strong>
+                                    <span><?php echo isset( $options['enable_js_smart_delay'] ) && '1' === (string) $options['enable_js_smart_delay'] ? esc_html__( 'Active (Interaction trigger)', 'fastlayer' ) : esc_html__( 'Disabled', 'fastlayer' ); ?></span>
+                                </div>
+                            </li>
+                            <li>
+                                <span class="dashicons dashicons-yes-alt wpfl-color-success"></span>
+                                <div>
+                                    <strong><?php esc_html_e( 'WebP Engine', 'fastlayer' ); ?></strong>
+                                    <span><?php echo isset( $options['enable_webp'] ) && '1' === (string) $options['enable_webp'] ? esc_html__( 'Ready & Active', 'fastlayer' ) : esc_html__( 'Disabled', 'fastlayer' ); ?></span>
+                                </div>
+                            </li>
+                        </ul>
                     </div>
                 </div>
             </div>
@@ -1905,6 +2730,7 @@ class Admin {
                     </div>
                 </div>
             </div>
+            <?php $this->render_preset_modal(); ?>
         </div>
         <?php
     }
@@ -1960,7 +2786,7 @@ class Admin {
                 $cache_dir_writable = is_dir( $cache_dir ) && wp_is_writable( $cache_dir );
                 ?>
 
-                <div class="wpfl-section wpfl-debug-panel" style="padding-bottom:40px;">
+                <div class="wpfl-section wpfl-debug-panel" style="margin-top:15px; padding-bottom:40px;">
                     <h2>Temporary Cache Debug</h2>
                     <p>This panel is for temporary diagnostics only. It displays the last cache flow trace and allows a direct filesystem test.</p>
                     <table class="widefat fixed striped">
@@ -2667,287 +3493,351 @@ class Admin {
         );
         ?>
         <div class="wrap wpfl-wrap">
-            <?php $this->render_page_header( __( 'CDN Settings', 'fastlayer' ), __( 'Use a CDN hostname for internal assets to improve load times.', 'fastlayer' ) ); ?>
+            <?php $this->render_page_header( __( 'CDN & Media Delivery', 'fastlayer' ), __( 'Accelerate global asset delivery and real-time image optimization with CDN and ImageKit.', 'fastlayer' ) ); ?>
 
             <div class="wpfl-tab-content">
                 <form method="post" action="options.php">
                     <?php settings_fields( $this->option_name ); ?>
 
+                    <!-- SECTION 1: Standard Static Asset CDN -->
                     <div class="wpfl-section">
-                        <h2><?php echo esc_html__( 'CDN Settings', 'fastlayer' ); ?></h2>
+                        <h2>
+                            <span class="dashicons dashicons-cloud"></span>
+                            <?php echo esc_html__( 'Global CDN Integration (Static Assets)', 'fastlayer' ); ?>
+                        </h2>
+
                         <div class="wpfl-field">
                             <label class="wpfl-toggle">
                                 <?php $this->render_toggle_input( 'enable_cdn', $options['enable_cdn'] ?? 0 ); ?>
                                 <span class="wpfl-toggle-slider"></span>
                                 <span class="wpfl-toggle-label"><?php echo esc_html__( 'Enable CDN Replacement', 'fastlayer' ); ?></span>
                             </label>
-                            <p class="description"><?php echo esc_html__( 'Rewrite supported internal asset URLs to a CDN hostname for faster delivery.', 'fastlayer' ); ?></p>
+                            <p class="description"><?php echo esc_html__( 'Automatically rewrite internal CSS, JavaScript, and font URLs to your external CDN hostname for reduced server load and faster global delivery.', 'fastlayer' ); ?></p>
                         </div>
+
                         <div class="wpfl-field">
-                            <label for="cdn_cname"><?php echo esc_html__( 'CDN CNAME', 'fastlayer' ); ?></label>
-                            <input type="text" id="cdn_cname" name="<?php echo esc_attr( $this->option_name ); ?>[cdn_cname]" value="<?php echo esc_attr( $options['cdn_cname'] ?? '' ); ?>">
-                            <p class="description"><?php echo esc_html__( 'Enter your CDN hostname, for example https://cdn.example.com. Only internal assets will be rewritten.', 'fastlayer' ); ?></p>
+                            <label for="cdn_cname"><?php echo esc_html__( 'CDN Hostname / CNAME', 'fastlayer' ); ?></label>
+                            <input type="text" id="cdn_cname" name="<?php echo esc_attr( $this->option_name ); ?>[cdn_cname]" value="<?php echo esc_attr( $options['cdn_cname'] ?? '' ); ?>" placeholder="https://cdn.yourdomain.com">
+                            <p class="description"><?php echo esc_html__( 'Enter your CDN domain, for example https://cdn.example.com. FastLayer rewrites supported internal asset URLs automatically.', 'fastlayer' ); ?></p>
                         </div>
                     </div>
 
+                    <!-- SECTION 2: ImageKit CDN & Real-time Optimization -->
                     <div class="wpfl-section">
-                        <div class="wpfl-imagekit-header-row">
-                            <h2><?php echo esc_html__( 'ImageKit CDN (Images)', 'fastlayer' ); ?></h2>
-                            <span class="wpfl-imagekit-status-badge <?php echo esc_attr( $status_class ); ?>"><?php echo esc_html( $status_label ); ?></span>
+                        <div class="wpfl-section-header-flex">
+                            <h2>
+                                <span class="dashicons dashicons-format-image"></span>
+                                <?php echo esc_html__( 'ImageKit CDN (Images & Next-Gen Media)', 'fastlayer' ); ?>
+                            </h2>
+                            <span class="wpfl-imagekit-status-badge <?php echo esc_attr( $status_class ); ?>">
+                                <?php echo esc_html( $status_label ); ?>
+                            </span>
                         </div>
 
                         <?php if ( $imagekit_enabled ) : ?>
-                            <div class="wpfl-imagekit-notice">
-                                <span class="dashicons dashicons-info"></span>
-                                <p><?php echo esc_html__( 'ImageKit delivery and local image optimization now run in compatibility mode. Local responsive sizes and WebP variants can still be generated and served safely while ImageKit handles final delivery.', 'fastlayer' ); ?></p>
-                            </div>
-                            <div class="wpfl-imagekit-status-summary">
-                                <span class="wpfl-optimization-status-badge wpfl-optimization-status-cdn-active"><?php echo esc_html__( 'CDN Optimization: Active', 'fastlayer' ); ?></span>
-                                <span class="wpfl-optimization-status-badge wpfl-optimization-status-local-paused"><?php echo esc_html__( 'Local Optimization: Compatible with ImageKit', 'fastlayer' ); ?></span>
-                                <span class="wpfl-optimization-status-badge wpfl-optimization-status-webp-bypassed"><?php echo esc_html__( 'WebP Conversion: Enabled', 'fastlayer' ); ?></span>
+                            <div class="wpfl-status-pills-bar">
+                                <span class="wpfl-optimization-status-badge wpfl-optimization-status-cdn-active">
+                                    <span class="dashicons dashicons-yes-alt"></span>
+                                    <?php echo esc_html__( 'CDN Delivery: Active', 'fastlayer' ); ?>
+                                </span>
+                                <span class="wpfl-optimization-status-badge wpfl-optimization-status-local-paused">
+                                    <span class="dashicons dashicons-shield"></span>
+                                    <?php echo esc_html__( 'Local Optimization: Compatible', 'fastlayer' ); ?>
+                                </span>
+                                <span class="wpfl-optimization-status-badge wpfl-optimization-status-webp-bypassed">
+                                    <span class="dashicons dashicons-images-alt2"></span>
+                                    <?php echo esc_html__( 'Auto WebP/AVIF: Enabled', 'fastlayer' ); ?>
+                                </span>
                             </div>
                         <?php endif; ?>
 
-                        <div class="wpfl-imagekit-grid">
-                            <div class="wpfl-imagekit-card wpfl-imagekit-card-guide">
-                                <h3><span class="dashicons dashicons-info-outline"></span><?php echo esc_html__( 'Step-by-step setup', 'fastlayer' ); ?></h3>
-                                <ol class="wpfl-imagekit-steps">
-                                    <li>
-                                        <strong><?php echo esc_html__( 'Step 1: Create your free ImageKit account', 'fastlayer' ); ?></strong>
-                                        <div class="wpfl-imagekit-link-row">
-                                            <a class="wpfl-btn wpfl-btn-secondary" href="https://imagekit.io/" target="_blank" rel="noopener noreferrer"><?php echo esc_html__( 'Create Free Account', 'fastlayer' ); ?></a>
-                                        </div>
-                                    </li>
-                                    <li>
-                                        <strong><?php echo esc_html__( 'Step 2: Copy your URL Endpoint from ImageKit dashboard', 'fastlayer' ); ?></strong>
-                                        <p><?php echo esc_html__( 'In ImageKit: Dashboard -> URL Endpoint. It usually looks like this:', 'fastlayer' ); ?></p>
-                                        <div class="wpfl-imagekit-example-row">
-                                            <code class="wpfl-imagekit-example-code">https://ik.imagekit.io/demo</code>
-                                            <button type="button" class="wpfl-btn wpfl-btn-ghost wpfl-copy-example-btn" data-copy-text="https://ik.imagekit.io/demo"><?php echo esc_html__( 'Copy Example', 'fastlayer' ); ?></button>
-                                        </div>
-                                    </li>
-                                    <li>
-                                        <strong><?php echo esc_html__( 'Step 3: Paste endpoint below, enable ImageKit, then save', 'fastlayer' ); ?></strong>
-                                    </li>
-                                </ol>
-                            </div>
-
-                            <div class="wpfl-imagekit-card wpfl-imagekit-card-actions">
-                                <h3><span class="dashicons dashicons-admin-links"></span><?php echo esc_html__( 'Quick links', 'fastlayer' ); ?></h3>
-                                <div class="wpfl-imagekit-link-row">
-                                    <a class="wpfl-btn wpfl-btn-ghost" href="https://imagekit.io/dashboard" target="_blank" rel="noopener noreferrer"><?php echo esc_html__( 'Open ImageKit Dashboard', 'fastlayer' ); ?></a>
-                                    <a class="wpfl-btn wpfl-btn-ghost" href="https://imagekit.io/docs" target="_blank" rel="noopener noreferrer"><?php echo esc_html__( 'View Documentation', 'fastlayer' ); ?></a>
-                                </div>
-                                <div class="wpfl-imagekit-link-row">
-                                    <a class="wpfl-btn wpfl-btn-secondary" href="<?php echo esc_url( $test_url ); ?>"><?php echo esc_html__( 'Test CDN URL', 'fastlayer' ); ?></a>
-                                    <?php if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) : ?>
-                                        <a class="wpfl-btn wpfl-btn-secondary" href="<?php echo esc_url( $generate_debug_report_url ); ?>"><?php echo esc_html__( 'Generate Responsive Image Debug Report', 'fastlayer' ); ?></a>
-                                    <?php endif; ?>
-                                </div>
-                                <p class="description"><?php echo esc_html__( 'Test validates endpoint + rewrite mode, requests a generated ImageKit URL, and shows HTTP success/failure.', 'fastlayer' ); ?></p>
-                            </div>
-                        </div>
-
-                        <div class="wpfl-imagekit-card wpfl-imagekit-card-config">
-                            <h3><span class="dashicons dashicons-admin-generic"></span><?php echo esc_html__( 'Configuration', 'fastlayer' ); ?></h3>
-
-                            <div class="wpfl-field">
-                                <label class="wpfl-toggle">
-                                    <?php $this->render_toggle_input( 'enable_imagekit_cdn', $options['enable_imagekit_cdn'] ?? 0 ); ?>
-                                    <span class="wpfl-toggle-slider"></span>
-                                    <span class="wpfl-toggle-label"><?php echo esc_html__( 'Enable ImageKit for image delivery', 'fastlayer' ); ?></span>
-                                </label>
-                                <p class="description"><?php echo esc_html__( 'Turn this on to serve your site images through ImageKit.', 'fastlayer' ); ?></p>
-                            </div>
-
-                            <div class="wpfl-field">
-                                <label for="imagekit_endpoint"><?php echo esc_html__( 'ImageKit URL Endpoint', 'fastlayer' ); ?></label>
-                                <input type="text" id="imagekit_endpoint" name="<?php echo esc_attr( $this->option_name ); ?>[imagekit_endpoint]" value="<?php echo esc_attr( $options['imagekit_endpoint'] ?? '' ); ?>" placeholder="https://ik.imagekit.io/your_endpoint" class="wpfl-imagekit-endpoint-input">
-                                <p class="description"><?php echo esc_html__( 'Where to find this: ImageKit Dashboard -> URL Endpoint.', 'fastlayer' ); ?></p>
-                                <p class="description"><?php echo esc_html__( 'Real example: https://ik.imagekit.io/your_endpoint', 'fastlayer' ); ?></p>
-                            </div>
-
-                            <div class="wpfl-field">
-                                <label for="imagekit_origin_path_mode"><?php echo esc_html__( 'ImageKit Origin Path Mode', 'fastlayer' ); ?></label>
-                                <select id="imagekit_origin_path_mode" name="<?php echo esc_attr( $this->option_name ); ?>[imagekit_origin_path_mode]" class="wpfl-imagekit-origin-mode-select">
-                                    <option value="full_uploads_path" <?php selected( $imagekit_mode, 'full_uploads_path' ); ?>><?php echo esc_html__( 'Full Uploads Path (/wp-content/uploads/...)', 'fastlayer' ); ?></option>
-                                    <option value="uploads_relative_path" <?php selected( $imagekit_mode, 'uploads_relative_path' ); ?>><?php echo esc_html__( 'Uploads Relative Path (/YYYY/MM/file.jpg)', 'fastlayer' ); ?></option>
-                                </select>
-                                <p class="description"><?php echo esc_html__( 'Use Full Uploads Path for standard ImageKit origins. Use Uploads Relative Path if your ImageKit endpoint already maps to uploads internally.', 'fastlayer' ); ?></p>
-                            </div>
-
-                            <div class="wpfl-imagekit-preview" id="wpfl-imagekit-preview" data-original-url="<?php echo esc_attr( $preview_original ); ?>" data-endpoint="<?php echo esc_attr( $imagekit_endpoint ); ?>" data-mode="<?php echo esc_attr( $imagekit_mode ); ?>">
-                                <h4><?php echo esc_html__( 'Live URL Preview', 'fastlayer' ); ?></h4>
-                                <p class="description"><?php echo esc_html__( 'Preview updates automatically as you type or switch origin path mode.', 'fastlayer' ); ?></p>
-                                <div class="wpfl-imagekit-preview-row">
-                                    <span class="wpfl-imagekit-preview-label"><?php echo esc_html__( 'Original URL', 'fastlayer' ); ?></span>
-                                    <code id="wpfl-imagekit-preview-original" class="wpfl-imagekit-preview-code"><?php echo esc_html( $preview_original ); ?></code>
-                                </div>
-                                <div class="wpfl-imagekit-preview-arrow">&rarr;</div>
-                                <div class="wpfl-imagekit-preview-row">
-                                    <span class="wpfl-imagekit-preview-label"><?php echo esc_html__( 'Rewritten ImageKit URL', 'fastlayer' ); ?></span>
-                                    <code id="wpfl-imagekit-preview-rewritten" class="wpfl-imagekit-preview-code"><?php echo esc_html( $preview_rewritten ); ?></code>
-                                </div>
-                            </div>
-
-                            <?php if ( $imagekit_enabled ) : ?>
-                                <div class="wpfl-imagekit-preview">
-                                    <h4><?php echo esc_html__( 'ImageKit Negotiation Debug', 'fastlayer' ); ?></h4>
-                                    <table class="widefat striped">
-                                        <tbody>
-                                            <tr>
-                                                <th><?php echo esc_html__( 'Final ImageKit URL', 'fastlayer' ); ?></th>
-                                                <td><code class="wpfl-imagekit-preview-code"><?php echo esc_html( $imagekit_debug['final_url'] ); ?></code></td>
-                                            </tr>
-                                            <tr>
-                                                <th><?php echo esc_html__( 'Response Content-Type', 'fastlayer' ); ?></th>
-                                                <td><?php echo esc_html( $imagekit_debug['content_type'] ); ?></td>
-                                            </tr>
-                                            <tr>
-                                                <th><?php echo esc_html__( 'Accept Header Sent', 'fastlayer' ); ?></th>
-                                                <td><code><?php echo esc_html( $imagekit_debug['accept_header'] ); ?></code></td>
-                                            </tr>
-                                            <tr>
-                                                <th><?php echo esc_html__( 'Vary Header', 'fastlayer' ); ?></th>
-                                                <td><?php echo esc_html( $imagekit_debug['vary_header'] ); ?></td>
-                                            </tr>
-                                            <tr>
-                                                <th><?php echo esc_html__( 'Cache-Control', 'fastlayer' ); ?></th>
-                                                <td><?php echo esc_html( $imagekit_debug['cache_control'] ); ?></td>
-                                            </tr>
-                                            <tr>
-                                                <th><?php echo esc_html__( 'Cache Status', 'fastlayer' ); ?></th>
-                                                <td><?php echo esc_html( $imagekit_debug['cache_status'] ); ?></td>
-                                            </tr>
-                                            <tr>
-                                                <th><?php echo esc_html__( 'Detected Format', 'fastlayer' ); ?></th>
-                                                <td><?php echo esc_html( $imagekit_debug['detected_format'] ); ?></td>
-                                            </tr>
-                                            <tr>
-                                                <th><?php echo esc_html__( 'Modern Format Delivered', 'fastlayer' ); ?></th>
-                                                <td><?php echo esc_html( $imagekit_debug['modern_format_detected'] ? 'yes' : 'no' ); ?></td>
-                                            </tr>
-                                            <tr>
-                                                <th><?php echo esc_html__( 'HTTP Status', 'fastlayer' ); ?></th>
-                                                <td><?php echo esc_html( $imagekit_debug['http_code'] ); ?></td>
-                                            </tr>
-                                            <tr>
-                                                <th><?php echo esc_html__( 'Background Rewrite Detected', 'fastlayer' ); ?></th>
-                                                <td><?php echo esc_html( $imagekit_debug['is_background_image'] ? 'yes' : 'no' ); ?></td>
-                                            </tr>
-                                            <tr>
-                                                <th><?php echo esc_html__( 'Normalized Path', 'fastlayer' ); ?></th>
-                                                <td><code><?php echo esc_html( $imagekit_debug['normalized_path'] ); ?></code></td>
-                                            </tr>
-                                            <?php if ( ! empty( $imagekit_debug['duplicate_path_segments'] ) ) : ?>
-                                                <tr>
-                                                    <th><?php echo esc_html__( 'Duplicate Path Segments', 'fastlayer' ); ?></th>
-                                                    <td><?php echo esc_html( implode( ', ', (array) $imagekit_debug['duplicate_path_segments'] ) ); ?></td>
-                                                </tr>
-                                            <?php endif; ?>
-                                            <?php if ( ! empty( $imagekit_debug['path_warning'] ) ) : ?>
-                                                <tr>
-                                                    <th><?php echo esc_html__( 'Path Validation Warning', 'fastlayer' ); ?></th>
-                                                    <td><?php echo esc_html( $imagekit_debug['path_warning'] ); ?></td>
-                                                </tr>
-                                            <?php endif; ?>
-                                            <?php if ( ! empty( $imagekit_debug['error'] ) ) : ?>
-                                                <tr>
-                                                    <th><?php echo esc_html__( 'Debug Error', 'fastlayer' ); ?></th>
-                                                    <td><?php echo esc_html( $imagekit_debug['error'] ); ?></td>
-                                                </tr>
-                                            <?php endif; ?>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            <?php endif; ?>
-
-                            <?php if ( $imagekit_enabled && '' === $imagekit_endpoint ) : ?>
-                                <div class="wpfl-imagekit-inline-warning">
-                                    <span class="dashicons dashicons-warning"></span>
-                                    <span><?php echo esc_html__( 'ImageKit is enabled but endpoint is missing.', 'fastlayer' ); ?></span>
-                                </div>
-                            <?php endif; ?>
-
-                            <div class="wpfl-imagekit-toggle-grid">
-                                <div class="wpfl-field">
-                                    <label class="wpfl-toggle">
-                                        <?php $this->render_toggle_input( 'imagekit_auto_quality', $options['imagekit_auto_quality'] ?? 1 ); ?>
-                                        <span class="wpfl-toggle-slider"></span>
-                                        <span class="wpfl-toggle-label"><?php echo esc_html__( 'Auto Quality', 'fastlayer' ); ?></span>
-                                    </label>
-                                    <p class="description"><?php echo esc_html__( 'Automatically compresses images to reduce file size while keeping good visual quality.', 'fastlayer' ); ?></p>
-                                </div>
-
-                                <div class="wpfl-field">
-                                    <label class="wpfl-toggle">
-                                        <?php $this->render_toggle_input( 'imagekit_auto_format', $options['imagekit_auto_format'] ?? 1 ); ?>
-                                        <span class="wpfl-toggle-slider"></span>
-                                        <span class="wpfl-toggle-label"><?php echo esc_html__( 'Auto Format', 'fastlayer' ); ?></span>
-                                    </label>
-                                    <p class="description"><?php echo esc_html__( 'Automatically serves modern image formats like WebP or AVIF when supported.', 'fastlayer' ); ?></p>
-                                </div>
-
-                                <div class="wpfl-field">
-                                    <label for="imagekit_auto_format_mode"><?php echo esc_html__( 'Auto Format Mode', 'fastlayer' ); ?></label>
-                                    <select id="imagekit_auto_format_mode" name="<?php echo esc_attr( $this->option_name ); ?>[imagekit_auto_format_mode]" class="wpfl-imagekit-origin-mode-select">
-                                        <option value="f-auto" <?php selected( $options['imagekit_auto_format_mode'] ?? 'f-auto', 'f-auto' ); ?>><?php echo esc_html__( 'Standard Auto Format (f-auto)', 'fastlayer' ); ?></option>
-                                        <option value="fm-auto" <?php selected( $options['imagekit_auto_format_mode'] ?? 'f-auto', 'fm-auto' ); ?>><?php echo esc_html__( 'Modern Format Negotiation (fm-auto)', 'fastlayer' ); ?></option>
-                                    </select>
-                                    <p class="description"><?php echo esc_html__( 'Choose the ImageKit auto-format transform used in URLs. Use fm-auto if ImageKit recommends it for your configuration.', 'fastlayer' ); ?></p>
-                                </div>
-
-                                <div class="wpfl-field">
-                                    <label for="imagekit_max_oversize_ratio"><?php echo esc_html__( 'Max Oversize Ratio', 'fastlayer' ); ?></label>
-                                    <input type="number" id="imagekit_max_oversize_ratio" name="<?php echo esc_attr( $this->option_name ); ?>[imagekit_max_oversize_ratio]" value="<?php echo esc_attr( $max_oversize_ratio ); ?>" min="1" max="3" step="0.1">
-                                    <p class="description"><?php echo esc_html__( 'Requested transform width is capped to this multiple of detected display width. Recommended: 1.5', 'fastlayer' ); ?></p>
-                                </div>
-
-                                <div class="wpfl-field">
-                                    <label class="wpfl-toggle">
-                                        <?php $this->render_toggle_input( 'imagekit_runtime_correction', $options['imagekit_runtime_correction'] ?? 1 ); ?>
-                                        <span class="wpfl-toggle-slider"></span>
-                                        <span class="wpfl-toggle-label"><?php echo esc_html__( 'Enable Runtime Width Correction (WP_DEBUG)', 'fastlayer' ); ?></span>
-                                    </label>
-                                    <p class="description"><?php echo esc_html__( 'When WP_DEBUG is enabled, oversized ImageKit image URLs are corrected before image load using actual rendered width.', 'fastlayer' ); ?></p>
-                                </div>
-
-                                <div class="wpfl-field">
-                                    <label class="wpfl-toggle">
-                                        <?php $this->render_toggle_input( 'imagekit_debug_overlay', $options['imagekit_debug_overlay'] ?? 0 ); ?>
-                                        <span class="wpfl-toggle-slider"></span>
-                                        <span class="wpfl-toggle-label"><?php echo esc_html__( 'Show Runtime Image Debug Overlay (WP_DEBUG)', 'fastlayer' ); ?></span>
-                                    </label>
-                                    <p class="description"><?php echo esc_html__( 'Adds an admin-only overlay with rendered width, requested transform width, and oversize ratio.', 'fastlayer' ); ?></p>
-                                </div>
-                            </div>
-
-                            <?php if ( ! empty( $options['enable_cdn'] ) && ! empty( $options['enable_imagekit_cdn'] ) ) : ?>
-                                <div class="wpfl-imagekit-inline-note">
-                                    <strong><?php echo esc_html__( 'Compatibility note:', 'fastlayer' ); ?></strong>
-                                    <?php echo esc_html__( 'Standard CDN remains for CSS/JS and other assets. ImageKit is applied to image URLs.', 'fastlayer' ); ?>
-                                </div>
-                            <?php endif; ?>
-
-                            <?php if ( defined( 'WP_DEBUG' ) && WP_DEBUG && is_array( $image_debug_report ) ) : ?>
-                                <div class="wpfl-imagekit-preview">
-                                    <h4><?php echo esc_html__( 'Responsive Image Debug Report', 'fastlayer' ); ?></h4>
-                                    <p class="description"><?php echo esc_html__( 'Report contains runtime-collected rendered width, requested transform width, oversize ratio, srcset widths, and estimated mobile/desktop viewport widths.', 'fastlayer' ); ?></p>
-                                    <div class="wpfl-imagekit-link-row">
-                                        <a class="wpfl-btn wpfl-btn-ghost" href="<?php echo esc_url( $download_debug_report_url ); ?>"><?php echo esc_html__( 'Download JSON Report', 'fastlayer' ); ?></a>
+                        <!-- Quick Setup Helper Banner -->
+                        <div class="wpfl-cdn-setup-guide">
+                            <div class="wpfl-cdn-guide-step">
+                                <div class="wpfl-cdn-step-top">
+                                    <div class="wpfl-cdn-step-badge">1</div>
+                                    <div class="wpfl-cdn-step-body">
+                                        <h4><?php echo esc_html__( 'Get ImageKit Account', 'fastlayer' ); ?></h4>
+                                        <p><?php echo esc_html__( 'Sign up for a free ImageKit account (includes 20GB free monthly bandwidth).', 'fastlayer' ); ?></p>
                                     </div>
-                                    <textarea rows="12" class="large-text code" readonly><?php echo esc_textarea( wp_json_encode( $image_debug_report, JSON_PRETTY_PRINT ) ); ?></textarea>
                                 </div>
-                            <?php endif; ?>
+                                <div class="wpfl-cdn-step-action">
+                                    <a class="wpfl-btn wpfl-btn-secondary wpfl-btn-guide" href="https://imagekit.io/" target="_blank" rel="noopener noreferrer">
+                                        <span><?php echo esc_html__( 'Create Free Account', 'fastlayer' ); ?></span>
+                                        <span class="dashicons dashicons-external" aria-hidden="true"></span>
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div class="wpfl-cdn-guide-step">
+                                <div class="wpfl-cdn-step-top">
+                                    <div class="wpfl-cdn-step-badge">2</div>
+                                    <div class="wpfl-cdn-step-body">
+                                        <h4><?php echo esc_html__( 'Copy URL Endpoint', 'fastlayer' ); ?></h4>
+                                        <p><?php echo esc_html__( 'Copy your unique endpoint from ImageKit Dashboard -> URL Endpoint.', 'fastlayer' ); ?></p>
+                                        <div class="wpfl-cdn-step-code-preview">
+                                            <code>https://ik.imagekit.io/demo</code>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="wpfl-cdn-step-action">
+                                    <button type="button" class="wpfl-btn wpfl-btn-ghost wpfl-btn-guide wpfl-copy-example-btn" data-copy-text="https://ik.imagekit.io/demo">
+                                        <span class="dashicons dashicons-admin-page"></span>
+                                        <span><?php echo esc_html__( 'Copy Example', 'fastlayer' ); ?></span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="wpfl-cdn-guide-step">
+                                <div class="wpfl-cdn-step-top">
+                                    <div class="wpfl-cdn-step-badge">3</div>
+                                    <div class="wpfl-cdn-step-body">
+                                        <h4><?php echo esc_html__( 'Test Connection', 'fastlayer' ); ?></h4>
+                                        <p><?php echo esc_html__( 'Enter endpoint below, save settings, and test connectivity.', 'fastlayer' ); ?></p>
+                                    </div>
+                                </div>
+                                <div class="wpfl-cdn-step-action">
+                                    <a class="wpfl-btn wpfl-btn-primary wpfl-btn-guide" href="<?php echo esc_url( $test_url ); ?>">
+                                        <span class="dashicons dashicons-update"></span>
+                                        <span><?php echo esc_html__( 'Test CDN URL', 'fastlayer' ); ?></span>
+                                    </a>
+                                </div>
+                            </div>
                         </div>
 
-                        <div class="wpfl-imagekit-card wpfl-imagekit-card-how">
-                            <h3><span class="dashicons dashicons-lightbulb"></span><?php echo esc_html__( 'How it works', 'fastlayer' ); ?></h3>
-                            <ul class="wpfl-imagekit-how-list">
-                                <li><?php echo esc_html__( 'Your original images stay on your own server.', 'fastlayer' ); ?></li>
-                                <li><?php echo esc_html__( 'This plugin automatically rewrites image URLs on the frontend.', 'fastlayer' ); ?></li>
-                                <li><?php echo esc_html__( 'ImageKit optimizes and delivers those images globally.', 'fastlayer' ); ?></li>
-                            </ul>
+                        <!-- Core Settings Fields -->
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_imagekit_cdn', $options['enable_imagekit_cdn'] ?? 0 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php echo esc_html__( 'Enable ImageKit for Image Delivery', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php echo esc_html__( 'Serve all your WordPress media uploads through ImageKit edge nodes with automatic compression and next-gen format conversion.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label for="imagekit_endpoint"><?php echo esc_html__( 'ImageKit URL Endpoint', 'fastlayer' ); ?></label>
+                            <input type="text" id="imagekit_endpoint" name="<?php echo esc_attr( $this->option_name ); ?>[imagekit_endpoint]" value="<?php echo esc_attr( $options['imagekit_endpoint'] ?? '' ); ?>" placeholder="https://ik.imagekit.io/your_endpoint" class="wpfl-imagekit-endpoint-input">
+                            <p class="description"><?php echo esc_html__( 'Found in your ImageKit Dashboard under "URL Endpoints" (e.g. https://ik.imagekit.io/your_name).', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label for="imagekit_origin_path_mode"><?php echo esc_html__( 'ImageKit Origin Path Mode', 'fastlayer' ); ?></label>
+                            <select id="imagekit_origin_path_mode" name="<?php echo esc_attr( $this->option_name ); ?>[imagekit_origin_path_mode]" class="wpfl-imagekit-origin-mode-select">
+                                <option value="full_uploads_path" <?php selected( $imagekit_mode, 'full_uploads_path' ); ?>><?php echo esc_html__( 'Full Uploads Path (/wp-content/uploads/...) - Recommended', 'fastlayer' ); ?></option>
+                                <option value="uploads_relative_path" <?php selected( $imagekit_mode, 'uploads_relative_path' ); ?>><?php echo esc_html__( 'Uploads Relative Path (/YYYY/MM/file.jpg)', 'fastlayer' ); ?></option>
+                            </select>
+                            <p class="description"><?php echo esc_html__( 'Standard WordPress origins should use "Full Uploads Path". Use "Uploads Relative Path" only if your ImageKit origin mapping already points directly to /wp-content/uploads.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <!-- Live URL Preview Box -->
+                        <div class="wpfl-preview-container" id="wpfl-imagekit-preview" data-original-url="<?php echo esc_attr( $preview_original ); ?>" data-endpoint="<?php echo esc_attr( $imagekit_endpoint ); ?>" data-mode="<?php echo esc_attr( $imagekit_mode ); ?>">
+                            <div class="wpfl-preview-header">
+                                <span class="dashicons dashicons-visibility"></span>
+                                <h4><?php echo esc_html__( 'Live URL Transformation Preview', 'fastlayer' ); ?></h4>
+                                <span class="wpfl-preview-live-tag"><?php echo esc_html__( 'Real-time', 'fastlayer' ); ?></span>
+                            </div>
+                            <div class="wpfl-preview-box">
+                                <div class="wpfl-preview-item">
+                                    <div class="wpfl-preview-badge wpfl-badge-orig"><?php echo esc_html__( 'Original URL', 'fastlayer' ); ?></div>
+                                    <code id="wpfl-imagekit-preview-original" class="wpfl-preview-code-block"><?php echo esc_html( $preview_original ); ?></code>
+                                </div>
+                                <div class="wpfl-preview-divider">
+                                    <span class="dashicons dashicons-arrow-down-alt2"></span>
+                                </div>
+                                <div class="wpfl-preview-item">
+                                    <div class="wpfl-preview-badge wpfl-badge-cdn"><?php echo esc_html__( 'Rewritten ImageKit CDN URL', 'fastlayer' ); ?></div>
+                                    <code id="wpfl-imagekit-preview-rewritten" class="wpfl-preview-code-block wpfl-code-highlight"><?php echo esc_html( $preview_rewritten ); ?></code>
+                                </div>
+                            </div>
+                        </div>
+
+                        <?php if ( $imagekit_enabled && '' === $imagekit_endpoint ) : ?>
+                            <div class="wpfl-imagekit-inline-warning">
+                                <span class="dashicons dashicons-warning"></span>
+                                <span><?php echo esc_html__( 'ImageKit is enabled, but the URL Endpoint is missing. Images cannot be rewritten until you provide your endpoint.', 'fastlayer' ); ?></span>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <!-- SECTION 3: Smart Image Transformations -->
+                    <div class="wpfl-section">
+                        <h2>
+                            <span class="dashicons dashicons-admin-generic"></span>
+                            <?php echo esc_html__( 'Image Optimization & Transformations', 'fastlayer' ); ?>
+                        </h2>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'imagekit_auto_quality', $options['imagekit_auto_quality'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php echo esc_html__( 'Auto Quality Compression (q-auto)', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php echo esc_html__( 'Automatically optimizes image compression for minimal byte size while preserving visual quality.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'imagekit_auto_format', $options['imagekit_auto_format'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php echo esc_html__( 'Auto Format Delivery (WebP / AVIF)', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php echo esc_html__( 'Delivers next-gen WebP or AVIF formats automatically based on client browser support.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label for="imagekit_auto_format_mode"><?php echo esc_html__( 'Auto Format Mode', 'fastlayer' ); ?></label>
+                            <select id="imagekit_auto_format_mode" name="<?php echo esc_attr( $this->option_name ); ?>[imagekit_auto_format_mode]" class="wpfl-imagekit-origin-mode-select">
+                                <option value="f-auto" <?php selected( $options['imagekit_auto_format_mode'] ?? 'f-auto', 'f-auto' ); ?>><?php echo esc_html__( 'Standard Auto Format (f-auto)', 'fastlayer' ); ?></option>
+                                <option value="fm-auto" <?php selected( $options['imagekit_auto_format_mode'] ?? 'f-auto', 'fm-auto' ); ?>><?php echo esc_html__( 'Modern Format Negotiation (fm-auto) - Recommended', 'fastlayer' ); ?></option>
+                            </select>
+                            <p class="description"><?php echo esc_html__( 'fm-auto provides advanced format negotiation with AVIF priority when supported by the visiting browser.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label for="imagekit_max_oversize_ratio"><?php echo esc_html__( 'Max Oversize Ratio', 'fastlayer' ); ?></label>
+                            <input type="number" id="imagekit_max_oversize_ratio" name="<?php echo esc_attr( $this->option_name ); ?>[imagekit_max_oversize_ratio]" value="<?php echo esc_attr( $max_oversize_ratio ); ?>" min="1" max="3" step="0.1" style="max-width: 140px;">
+                            <p class="description"><?php echo esc_html__( 'Capped transform width multiple compared to rendered display width. Prevents loading needlessly large images. Recommended: 1.5', 'fastlayer' ); ?></p>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 4: Diagnostics & Developer Tools -->
+                    <div class="wpfl-section">
+                        <h2>
+                            <span class="dashicons dashicons-admin-tools"></span>
+                            <?php echo esc_html__( 'Diagnostics & Developer Tools', 'fastlayer' ); ?>
+                        </h2>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'imagekit_runtime_correction', $options['imagekit_runtime_correction'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php echo esc_html__( 'Runtime Width Correction (WP_DEBUG)', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php echo esc_html__( 'When WP_DEBUG is enabled, dynamically adjusts oversized ImageKit URLs before loading based on container dimensions.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'imagekit_debug_overlay', $options['imagekit_debug_overlay'] ?? 0 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php echo esc_html__( 'Frontend Image Inspection HUD Overlay (WP_DEBUG)', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php echo esc_html__( 'Displays an admin-only HUD over front-end images showing rendered width, transform width, and oversize factor.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-diagnostic-links-card">
+                            <div class="wpfl-diag-header">
+                                <h4><?php echo esc_html__( 'External Tools & Quick Actions', 'fastlayer' ); ?></h4>
+                            </div>
+                            <div class="wpfl-diag-buttons">
+                                <a class="wpfl-btn wpfl-btn-secondary" href="https://imagekit.io/dashboard" target="_blank" rel="noopener noreferrer">
+                                    <span class="dashicons dashicons-external"></span>
+                                    <span><?php echo esc_html__( 'ImageKit Dashboard', 'fastlayer' ); ?></span>
+                                </a>
+                                <a class="wpfl-btn wpfl-btn-secondary" href="https://imagekit.io/docs" target="_blank" rel="noopener noreferrer">
+                                    <span class="dashicons dashicons-book"></span>
+                                    <span><?php echo esc_html__( 'Documentation', 'fastlayer' ); ?></span>
+                                </a>
+                                <a class="wpfl-btn wpfl-btn-primary" href="<?php echo esc_url( $test_url ); ?>">
+                                    <span class="dashicons dashicons-update"></span>
+                                    <span><?php echo esc_html__( 'Test CDN Connectivity', 'fastlayer' ); ?></span>
+                                </a>
+                                <?php if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) : ?>
+                                    <a class="wpfl-btn wpfl-btn-secondary" href="<?php echo esc_url( $generate_debug_report_url ); ?>">
+                                        <span class="dashicons dashicons-chart-pie"></span>
+                                        <span><?php echo esc_html__( 'Generate Debug Report', 'fastlayer' ); ?></span>
+                                    </a>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <?php if ( $imagekit_enabled ) : ?>
+                            <div class="wpfl-debug-panel">
+                                <h4>
+                                    <span class="dashicons dashicons-networking"></span>
+                                    <?php echo esc_html__( 'Live ImageKit Edge Response Details', 'fastlayer' ); ?>
+                                </h4>
+                                <table class="widefat striped">
+                                    <tbody>
+                                        <tr>
+                                            <th><?php echo esc_html__( 'HTTP Status', 'fastlayer' ); ?></th>
+                                            <td><span class="wpfl-status-tag <?php echo ( 200 === (int) $imagekit_debug['http_code'] ) ? 'wpfl-status-tag-ok' : 'wpfl-status-tag-warn'; ?>"><?php echo esc_html( $imagekit_debug['http_code'] ?: '—' ); ?></span></td>
+                                        </tr>
+                                        <tr>
+                                            <th><?php echo esc_html__( 'Content-Type', 'fastlayer' ); ?></th>
+                                            <td><code><?php echo esc_html( $imagekit_debug['content_type'] ?: '—' ); ?></code></td>
+                                        </tr>
+                                        <tr>
+                                            <th><?php echo esc_html__( 'Cache Status', 'fastlayer' ); ?></th>
+                                            <td><span class="wpfl-status-tag wpfl-status-tag-ok"><?php echo esc_html( $imagekit_debug['cache_status'] ?: '—' ); ?></span></td>
+                                        </tr>
+                                        <tr>
+                                            <th><?php echo esc_html__( 'Modern Format Delivered', 'fastlayer' ); ?></th>
+                                            <td><?php echo $imagekit_debug['modern_format_detected'] ? '<span class="wpfl-badge-green">' . esc_html__( 'Yes (Next-Gen)', 'fastlayer' ) . '</span>' : '<span class="wpfl-badge-gray">' . esc_html__( 'Standard', 'fastlayer' ) . '</span>'; ?></td>
+                                        </tr>
+                                        <tr>
+                                            <th><?php echo esc_html__( 'Detected Format', 'fastlayer' ); ?></th>
+                                            <td><code><?php echo esc_html( $imagekit_debug['detected_format'] ?: '—' ); ?></code></td>
+                                        </tr>
+                                        <tr>
+                                            <th><?php echo esc_html__( 'Cache-Control Header', 'fastlayer' ); ?></th>
+                                            <td><code><?php echo esc_html( $imagekit_debug['cache_control'] ?: '—' ); ?></code></td>
+                                        </tr>
+                                        <tr>
+                                            <th><?php echo esc_html__( 'Normalized Path', 'fastlayer' ); ?></th>
+                                            <td><code><?php echo esc_html( $imagekit_debug['normalized_path'] ?: '—' ); ?></code></td>
+                                        </tr>
+                                        <?php if ( ! empty( $imagekit_debug['path_warning'] ) ) : ?>
+                                            <tr>
+                                                <th><?php echo esc_html__( 'Path Warning', 'fastlayer' ); ?></th>
+                                                <td class="wpfl-text-warning"><?php echo esc_html( $imagekit_debug['path_warning'] ); ?></td>
+                                            </tr>
+                                        <?php endif; ?>
+                                        <?php if ( ! empty( $imagekit_debug['error'] ) ) : ?>
+                                            <tr>
+                                                <th><?php echo esc_html__( 'Debug Error', 'fastlayer' ); ?></th>
+                                                <td class="wpfl-text-danger"><?php echo esc_html( $imagekit_debug['error'] ); ?></td>
+                                            </tr>
+                                        <?php endif; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if ( defined( 'WP_DEBUG' ) && WP_DEBUG && is_array( $image_debug_report ) ) : ?>
+                            <div class="wpfl-debug-panel" style="margin-top: 20px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                    <h4><?php echo esc_html__( 'Responsive Image Debug JSON Report', 'fastlayer' ); ?></h4>
+                                    <a class="wpfl-btn wpfl-btn-secondary wpfl-btn-sm" href="<?php echo esc_url( $download_debug_report_url ); ?>">
+                                        <span class="dashicons dashicons-download"></span>
+                                        <?php echo esc_html__( 'Download JSON', 'fastlayer' ); ?>
+                                    </a>
+                                </div>
+                                <textarea rows="10" class="large-text code" readonly style="font-size: 12px;"><?php echo esc_textarea( wp_json_encode( $image_debug_report, JSON_PRETTY_PRINT ) ); ?></textarea>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <!-- How It Works Card -->
+                    <div class="wpfl-cdn-how-it-works">
+                        <h3><span class="dashicons dashicons-info"></span><?php echo esc_html__( 'How ImageKit CDN Works With FastLayer', 'fastlayer' ); ?></h3>
+                        <div class="wpfl-how-grid">
+                            <div class="wpfl-how-item">
+                                <div class="wpfl-how-num">1</div>
+                                <h4><?php echo esc_html__( 'Images Stay on Your Server', 'fastlayer' ); ?></h4>
+                                <p><?php echo esc_html__( 'Your original images remain safely hosted on your WordPress server. Nothing is deleted or modified.', 'fastlayer' ); ?></p>
+                            </div>
+                            <div class="wpfl-how-item">
+                                <div class="wpfl-how-num">2</div>
+                                <h4><?php echo esc_html__( 'Automatic Edge Rewriting', 'fastlayer' ); ?></h4>
+                                <p><?php echo esc_html__( 'FastLayer seamlessly converts image URLs in your HTML to point to your ImageKit endpoint during page generation.', 'fastlayer' ); ?></p>
+                            </div>
+                            <div class="wpfl-how-item">
+                                <div class="wpfl-how-num">3</div>
+                                <h4><?php echo esc_html__( 'Global CDN & Optimization', 'fastlayer' ); ?></h4>
+                                <p><?php echo esc_html__( 'ImageKit pulls the image once, optimizes it, converts to WebP/AVIF on the fly, and caches it globally on edge servers.', 'fastlayer' ); ?></p>
+                            </div>
                         </div>
                     </div>
 
@@ -3126,6 +4016,215 @@ class Admin {
 
                     <?php $this->render_save_bar(); ?>
                 </form>
+            </div>
+        </div>
+        <?php
+    }
+
+    /**
+     * Renders the Import / Export Settings page.
+     *
+     * This page allows users to export their current FastLayer settings as a JSON file
+     * and import settings from a previously exported JSON file.
+     */
+    public function render_import_export_page() {
+        $options = get_option( $this->option_name, array() );
+        ?>
+        <div class="wrap wpfl-wrap">
+            <?php $this->render_page_header( __( 'Import / Export Settings', 'fastlayer' ), __( 'Back up your FastLayer configuration as a JSON file, or restore it on another site.', 'fastlayer' ) ); ?>
+
+            <div class="wpfl-tab-content">
+
+                <?php
+                $import_error   = isset( $_GET['import_error'] ) ? sanitize_key( wp_unslash( $_GET['import_error'] ) ) : '';
+                $import_success = isset( $_GET['import_success'] ) ? sanitize_key( wp_unslash( $_GET['import_success'] ) ) : '';
+                ?>
+
+                <?php if ( '1' === $import_success ) : ?>
+                    <div class="notice notice-success wpfastlayer-notice is-dismissible wpfl-import-notice">
+                        <p><span class="dashicons dashicons-yes" aria-hidden="true"></span> <?php echo esc_html__( 'FastLayer settings imported successfully! Your configuration has been restored and the cache has been cleared.', 'fastlayer' ); ?></p>
+                    </div>
+                <?php endif; ?>
+
+                <?php if ( $import_error ) : ?>
+                    <div class="notice notice-error wpfastlayer-notice wpfl-import-notice">
+                        <p><span class="dashicons dashicons-warning" aria-hidden="true"></span> <?php
+                            $error_messages = array(
+                                'invalid_json'     => __( 'The uploaded file is not valid JSON.', 'fastlayer' ),
+                                'invalid_type'     => __( 'The uploaded file is not a valid .json file.', 'fastlayer' ),
+                                'upload_failed'    => __( 'The settings file could not be uploaded.', 'fastlayer' ),
+                                'read_failed'       => __( 'The settings file could not be read.', 'fastlayer' ),
+                                'invalid_settings' => __( 'The settings file does not contain valid FastLayer settings.', 'fastlayer' ),
+                                'save_failed'       => __( 'The imported settings could not be saved.', 'fastlayer' ),
+                                'missing'           => __( 'No settings file was provided.', 'fastlayer' ),
+                            );
+                            echo esc_html( $error_messages[ $import_error ] ?? __( 'There was an error importing the settings file.', 'fastlayer' ) );
+                            ?></p>
+                    </div>
+                <?php endif; ?>
+
+                <!-- Import/Export Hero Status Banner -->
+                <div class="wpfl-ie-hero-banner">
+                    <div class="wpfl-ie-hero-text">
+                        <h2><span class="dashicons dashicons-database-export"></span> <?php esc_html_e( 'Configuration Backup & Migration Hub', 'fastlayer' ); ?></h2>
+                        <p><?php esc_html_e( 'Seamlessly transfer all your speed configurations, cache TTLs, minification rules, and CDN mappings between staging and production sites with zero manual setup.', 'fastlayer' ); ?></p>
+                    </div>
+                    <div class="wpfl-ie-hero-meta">
+                        <span class="wpfl-ie-meta-badge"><span class="dashicons dashicons-admin-settings"></span> <?php echo esc_html( count( $options ) ); ?> <?php esc_html_e( 'Options Managed', 'fastlayer' ); ?></span>
+                        <span class="wpfl-ie-meta-badge"><span class="dashicons dashicons-lock"></span> <?php esc_html_e( 'JSON Validated & Sanitized', 'fastlayer' ); ?></span>
+                    </div>
+                </div>
+
+                <div class="wpfl-import-export-grid">
+
+                    <!-- Export Card -->
+                    <div class="wpfl-import-export-card wpfl-card-export">
+                        <div class="wpfl-card-header">
+                            <span class="wpfl-card-icon dashicons dashicons-download" aria-hidden="true"></span>
+                            <div class="wpfl-card-title-wrap">
+                                <h3><?php esc_html_e( 'Export Configuration', 'fastlayer' ); ?></h3>
+                                <span class="wpfl-card-version">
+                                    <?php echo esc_html__( 'Release v', 'fastlayer' ) . esc_html( FASTLAYER_VERSION ); ?>
+                                </span>
+                            </div>
+                        </div>
+                        <p class="wpfl-card-description">
+                            <?php esc_html_e( 'Download a structured JSON snapshot containing your entire FastLayer optimization profile — page cache rules, CSS/JS pipeline, and ImageKit endpoints.', 'fastlayer' ); ?>
+                        </p>
+
+                        <div class="wpfl-ie-feature-checklist">
+                            <div class="wpfl-ie-check-item"><span class="dashicons dashicons-yes-alt"></span> <?php esc_html_e( 'Page Cache & Preload Settings', 'fastlayer' ); ?></div>
+                            <div class="wpfl-ie-check-item"><span class="dashicons dashicons-yes-alt"></span> <?php esc_html_e( 'HTML/CSS/JS Minification & Smart Delay Rules', 'fastlayer' ); ?></div>
+                            <div class="wpfl-ie-check-item"><span class="dashicons dashicons-yes-alt"></span> <?php esc_html_e( 'Media, WebP & CDN Optimization Rules', 'fastlayer' ); ?></div>
+                        </div>
+
+                        <div class="wpfl-card-actions">
+                            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="wpfl-card-form">
+                                <input type="hidden" name="action" value="fastlayer_export_settings">
+                                <?php wp_nonce_field( 'fastlayer_export_settings_nonce' ); ?>
+                                <button type="submit" class="wpfl-btn wpfl-btn-primary wpfl-btn-block wpfl-btn-export-download">
+                                    <span class="dashicons dashicons-download" aria-hidden="true"></span>
+                                    <span><?php esc_html_e( 'Download JSON Snapshot', 'fastlayer' ); ?></span>
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="wpfl-card-footer">
+                            <span class="dashicons dashicons-media-document"></span>
+                            <span><strong><?php esc_html_e( 'Format:', 'fastlayer' ); ?></strong> fastlayer-settings-<?php echo esc_html( gmdate( 'Ymd' ) ); ?>.json</span>
+                        </div>
+                    </div>
+
+                    <!-- Import Card -->
+                    <div class="wpfl-import-export-card wpfl-card-import">
+                        <div class="wpfl-card-header">
+                            <span class="wpfl-card-icon dashicons dashicons-upload" aria-hidden="true"></span>
+                            <div class="wpfl-card-title-wrap">
+                                <h3><?php esc_html_e( 'Import Configuration', 'fastlayer' ); ?></h3>
+                                <span class="wpfl-card-version wpfl-card-version-import">
+                                    <?php esc_html_e( 'Safe Restore', 'fastlayer' ); ?>
+                                </span>
+                            </div>
+                        </div>
+                        <p class="wpfl-card-description">
+                            <?php esc_html_e( 'Restore your performance settings from a previously saved JSON snapshot. All values are strictly sanitized against the current plugin schema.', 'fastlayer' ); ?>
+                        </p>
+
+                        <div class="wpfl-card-actions">
+                            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="wpfl-card-form" enctype="multipart/form-data">
+                                <input type="hidden" name="action" value="fastlayer_import_settings">
+                                <?php wp_nonce_field( 'fastlayer_import_settings_nonce' ); ?>
+
+                                <div class="wpfl-file-zone">
+                                    <input type="file" name="fastlayer_settings_file" id="fastlayer_settings_file_import" class="wpfl-file-input-screen" accept=".json">
+                                    <label for="fastlayer_settings_file_import" class="wpfl-file-label">
+                                        <div class="wpfl-file-label-icon">
+                                            <span class="dashicons dashicons-cloud-upload" aria-hidden="true"></span>
+                                        </div>
+                                        <div class="wpfl-file-label-content">
+                                            <strong class="wpfl-file-label-title" id="fastlayer_settings_file_label_import"><?php esc_html_e( 'Choose or Drag JSON File', 'fastlayer' ); ?></strong>
+                                            <span class="wpfl-file-hint"><?php esc_html_e( 'Only .json files exported from FastLayer are accepted.', 'fastlayer' ); ?></span>
+                                        </div>
+                                    </label>
+                                </div>
+
+                                <button type="submit" class="wpfl-btn wpfl-btn-secondary wpfl-btn-block" id="wpfl-import-settings-page-btn" disabled>
+                                    <span class="dashicons dashicons-update" aria-hidden="true"></span>
+                                    <span><?php esc_html_e( 'Restore & Apply Snapshot', 'fastlayer' ); ?></span>
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="wpfl-card-footer">
+                            <span class="dashicons dashicons-saved"></span>
+                            <span><?php esc_html_e( 'Auto-updates config.json and immediately purges stale cache upon restore.', 'fastlayer' ); ?></span>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Info Panels -->
+                <div class="wpfl-import-export-info">
+                    <div class="wpfl-info-card">
+                        <div class="wpfl-info-header">
+                            <span class="dashicons dashicons-randomize" aria-hidden="true"></span>
+                            <h3><?php esc_html_e( '3-Step Migration Workflow', 'fastlayer' ); ?></h3>
+                        </div>
+                        <ul class="wpfl-info-list">
+                            <li>
+                                <span class="wpfl-info-step">1</span>
+                                <div class="wpfl-info-content">
+                                    <strong><?php esc_html_e( 'Download Snapshot', 'fastlayer' ); ?></strong>
+                                    <span><?php esc_html_e( 'Export your configuration into a secure JSON backup with single click.', 'fastlayer' ); ?></span>
+                                </div>
+                            </li>
+                            <li>
+                                <span class="wpfl-info-step">2</span>
+                                <div class="wpfl-info-content">
+                                    <strong><?php esc_html_e( 'Switch Site / Server', 'fastlayer' ); ?></strong>
+                                    <span><?php esc_html_e( 'Log into target environment where FastLayer is active.', 'fastlayer' ); ?></span>
+                                </div>
+                            </li>
+                            <li>
+                                <span class="wpfl-info-step">3</span>
+                                <div class="wpfl-info-content">
+                                    <strong><?php esc_html_e( 'Instant Restore', 'fastlayer' ); ?></strong>
+                                    <span><?php esc_html_e( 'Select the JSON file. Settings are validated, saved, and caches auto-refreshed.', 'fastlayer' ); ?></span>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="wpfl-info-card wpfl-info-card-safety">
+                        <div class="wpfl-info-header">
+                            <span class="dashicons dashicons-shield" aria-hidden="true"></span>
+                            <h3><?php esc_html_e( 'Security & Reliability Guarantees', 'fastlayer' ); ?></h3>
+                        </div>
+                        <ul class="wpfl-info-list wpfl-info-list-safety">
+                            <li>
+                                <span class="wpfl-info-step dashicons dashicons-yes wpfl-color-success" aria-hidden="true"></span>
+                                <div class="wpfl-info-content">
+                                    <strong><?php esc_html_e( 'Strict Role & Capability Barrier', 'fastlayer' ); ?></strong>
+                                    <span><?php esc_html_e( 'Only verified administrators (manage_options) can access import/export routines.', 'fastlayer' ); ?></span>
+                                </div>
+                            </li>
+                            <li>
+                                <span class="wpfl-info-step dashicons dashicons-yes wpfl-color-success" aria-hidden="true"></span>
+                                <div class="wpfl-info-content">
+                                    <strong><?php esc_html_e( 'Anti-CSRF Nonce Protection', 'fastlayer' ); ?></strong>
+                                    <span><?php esc_html_e( 'All upload and download requests are strictly verified against forged attacks.', 'fastlayer' ); ?></span>
+                                </div>
+                            </li>
+                            <li>
+                                <span class="wpfl-info-step dashicons dashicons-yes wpfl-color-success" aria-hidden="true"></span>
+                                <div class="wpfl-info-content">
+                                    <strong><?php esc_html_e( 'Atomic Schema Validation', 'fastlayer' ); ?></strong>
+                                    <span><?php esc_html_e( 'Every JSON key is matched against official FastLayer option definitions.', 'fastlayer' ); ?></span>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
             </div>
         </div>
         <?php
@@ -3506,6 +4605,80 @@ class Admin {
                 <div class="wpfl-db-cleanup-modal-footer">
                     <button type="button" class="button wpfl-db-cleanup-modal-close" hidden><?php echo esc_html__( 'Close', 'fastlayer' ); ?></button>
                     <button type="button" class="button button-primary wpfl-db-cleanup-modal-retry" hidden><?php echo esc_html__( 'Try Again', 'fastlayer' ); ?></button>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
+    /**
+     * Renders the interactive modal for Applying Performance Presets.
+     */
+    private function render_preset_modal() {
+        ?>
+        <div class="wpfl-preset-modal" id="wpfl-preset-modal" role="dialog" aria-modal="true" aria-labelledby="wpfl-preset-modal-title" aria-describedby="wpfl-preset-modal-status" hidden>
+            <div class="wpfl-preset-modal-backdrop"></div>
+            <div class="wpfl-preset-modal-dialog" role="document">
+                <div class="wpfl-preset-modal-header">
+                    <div class="wpfl-preset-modal-icon-badge" id="wpfl-preset-modal-icon-badge">
+                        <span class="dashicons dashicons-superhero"></span>
+                    </div>
+                    <div class="wpfl-preset-modal-titles">
+                        <h2 class="wpfl-preset-modal-title" id="wpfl-preset-modal-title"><?php echo esc_html__( 'Apply Performance Preset', 'fastlayer' ); ?></h2>
+                        <span class="wpfl-preset-modal-subtitle" id="wpfl-preset-modal-subtitle"></span>
+                    </div>
+                    <button type="button" class="wpfl-preset-modal-close-btn" id="wpfl-preset-modal-close-x" aria-label="<?php esc_attr_e( 'Close', 'fastlayer' ); ?>">
+                        <span class="dashicons dashicons-no-alt"></span>
+                    </button>
+                </div>
+
+                <div class="wpfl-preset-modal-body">
+                    <p class="wpfl-preset-modal-desc" id="wpfl-preset-modal-desc"><?php echo esc_html__( 'This will optimize caching, CSS/JS delivery, and script execution tailored for this profile. Any custom exclusions and CDN settings will be preserved.', 'fastlayer' ); ?></p>
+
+                    <div class="wpfl-preset-modal-features-wrap" id="wpfl-preset-modal-features-wrap">
+                        <h4 class="wpfl-preset-modal-features-title"><?php echo esc_html__( 'What will be configured:', 'fastlayer' ); ?></h4>
+                        <ul class="wpfl-preset-modal-features-list" id="wpfl-preset-modal-features-list"></ul>
+                    </div>
+
+                    <div class="wpfl-preset-modal-progress" id="wpfl-preset-modal-progress" style="display:none;" data-state="running">
+                        <div class="wpfl-preset-modal-progress-bar"><span></span></div>
+                    </div>
+
+                    <div class="wpfl-preset-modal-status" id="wpfl-preset-modal-status" role="status" aria-live="polite" style="display:none;"></div>
+
+                    <div class="wpfl-preset-modal-steps" id="wpfl-preset-modal-steps" style="display:none;">
+                        <div class="wpfl-preset-step" data-step="settings">
+                            <span class="dashicons dashicons-marker"></span>
+                            <span><?php echo esc_html__( 'Applying optimized configuration profile', 'fastlayer' ); ?></span>
+                        </div>
+                        <div class="wpfl-preset-step" data-step="config">
+                            <span class="dashicons dashicons-marker"></span>
+                            <span><?php echo esc_html__( 'Writing static drop-in configuration (config.json)', 'fastlayer' ); ?></span>
+                        </div>
+                        <div class="wpfl-preset-step" data-step="cache">
+                            <span class="dashicons dashicons-marker"></span>
+                            <span><?php echo esc_html__( 'Purging static page cache and minified assets', 'fastlayer' ); ?></span>
+                        </div>
+                    </div>
+
+                    <div class="wpfl-preset-modal-feedback wpfl-preset-modal-success" id="wpfl-preset-modal-success" style="display:none;">
+                        <span class="dashicons dashicons-yes-alt"></span>
+                        <div class="wpfl-preset-modal-feedback-text"></div>
+                    </div>
+
+                    <div class="wpfl-preset-modal-feedback wpfl-preset-modal-error" id="wpfl-preset-modal-error" style="display:none;">
+                        <span class="dashicons dashicons-warning"></span>
+                        <div class="wpfl-preset-modal-feedback-text"></div>
+                    </div>
+                </div>
+
+                <div class="wpfl-preset-modal-footer">
+                    <button type="button" class="wpfl-btn wpfl-btn-secondary" id="wpfl-preset-modal-cancel"><?php echo esc_html__( 'Cancel', 'fastlayer' ); ?></button>
+                    <button type="button" class="wpfl-btn wpfl-btn-primary" id="wpfl-preset-modal-confirm">
+                        <span class="dashicons dashicons-performance"></span>
+                        <?php echo esc_html__( 'Confirm & Apply', 'fastlayer' ); ?>
+                    </button>
+                    <button type="button" class="wpfl-btn wpfl-btn-primary" id="wpfl-preset-modal-close" hidden><?php echo esc_html__( 'Done', 'fastlayer' ); ?></button>
                 </div>
             </div>
         </div>

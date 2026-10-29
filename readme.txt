@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -229,6 +229,16 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 1.2.0 =
+* Added interactive visual feedback for cache actions: animated trash chomp and dynamic vacuum suction progress for Purge Cache, and turbo-charge electric energy pulse for Warm Cache (Preload).
+* Added dedicated parallel AJAX endpoints for cache purging and background cache warming with real-time status updates.
+* Completely redesigned all sub-pages (Cache, HTML, CSS, JS, Media, CDN, Database, and Advanced) with modern SaaS card-row layouts and iOS-style toggle controls.
+* Fully overhauled CDN & ImageKit integration with step-by-step setup guide, live interactive URL preview transformer, and diagnostic cards.
+* Added compact floating sticky save toolbar with frosted backdrop blur and 15px bottom margin for seamless editing across tall settings screens.
+* Redesigned One-Click Performance Presets modal dialog with FastLayer-themed interactive buttons, success indicators, and direct close control.
+* Modernized standalone Import/Export settings view and streamlined dashboard navigation.
+* Improved accessibility with larger typography, crisp icons, and enhanced high-contrast Dark Mode across all interactive widgets.
+
 = 1.1.0 =
 * Renamed all plugin-prefixed identifiers (options, cron hooks, transients, asset handles, constants and classes) to the `fastlayer_*` naming scheme required by the WordPress.org plugin directory.
 * Added automatic migration for existing installs: settings, scheduled preload jobs, transient keys and cache drop-in ownership are carried over safely, with no manual steps required.
@@ -242,6 +252,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.2.0 =
+Major UI/UX and interactivity upgrade: adds real-time visual progress animations for cache purge and preload, completely redesigned settings sub-pages, interactive CDN & ImageKit preview, floating action bar, and performance preset enhancements.
 
 = 1.1.0 =
 This release renames the plugin's internal identifiers to meet the WordPress.org plugin directory requirements. Your settings, preload schedules and cached content are migrated automatically, so you can update normally with no manual steps.
