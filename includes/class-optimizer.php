@@ -79,6 +79,9 @@ class Optimizer {
         add_filter( 'style_loader_tag', array( $this, 'maybe_add_css_preload' ), 10, 4 );
         add_filter( 'style_loader_src', array( $this, 'enforce_google_fonts_display_swap' ), 20, 2 );
         add_filter( 'wp_resource_hints', array( $this, 'add_performance_resource_hints' ), 10, 2 );
+        add_action( 'wp_head', array( $this, 'print_font_preloads' ), 1 );
+        add_action( 'wp_head', array( $this, 'print_font_display_overrides' ), 9 );
+        add_action( 'wp_enqueue_scripts', array( $this, 'maybe_dequeue_dashicons' ), 100 );
         add_filter( 'script_loader_tag', array( $this, 'maybe_combine_js_tag' ), 1, 3 );
         add_filter( 'script_loader_tag', array( $this, 'maybe_add_defer_attribute' ), 10, 3 );
         add_filter( 'script_loader_tag', array( $this, 'maybe_add_async_attribute' ), 20, 3 );
@@ -1333,15 +1336,15 @@ class Optimizer {
             return $urls;
         }
 
-        if ( $this->is_google_fonts_display_enabled() ) {
+        $options = get_option( 'fastlayer_options', array() );
+        $enable_gfonts_preconnect = isset( $options['enable_google_fonts_preconnect'] ) ? '1' === (string) $options['enable_google_fonts_preconnect'] : $this->is_google_fonts_display_enabled();
+        if ( $enable_gfonts_preconnect ) {
             $urls[] = 'https://fonts.googleapis.com';
             $urls[] = array(
                 'href'        => 'https://fonts.gstatic.com',
                 'crossorigin' => 'anonymous',
             );
         }
-
-        $options = get_option( 'fastlayer_options', array() );
         if ( isset( $options['enable_cdn'] ) && '1' === (string) $options['enable_cdn'] && ! empty( $options['cdn_cname'] ) ) {
             $cdn_parsed = wp_parse_url( (string) $options['cdn_cname'] );
             if ( ! empty( $cdn_parsed['host'] ) ) {
@@ -2559,6 +2562,7 @@ class Optimizer {
             '#^(<style\b[^>]*>)(.*?)(</style>)$#is',
             function( $matches ) {
                 $css = $matches[2];
+                $css = $this->maybe_inject_font_display_swap( $css );
 
                 if ( $this->should_skip_inline_style_minification( $matches[0] ) ) {
                     return $matches[1] . $css . $matches[3];
@@ -2568,6 +2572,113 @@ class Optimizer {
             },
             $style_block
         );
+    }
+
+    public function maybe_inject_font_display_swap( $css ) {
+        if ( ! is_string( $css ) || '' === $css ) {
+            return $css;
+        }
+
+        $options = get_option( 'fastlayer_options', array() );
+        if ( empty( $options['enable_local_font_display_swap'] ) || '1' !== (string) $options['enable_local_font_display_swap'] ) {
+            return $css;
+        }
+
+        if ( false === stripos( $css, '@font-face' ) ) {
+            return $css;
+        }
+
+        return preg_replace_callback(
+            '/@font-face\s*\{([^}]+)\}/i',
+            function( $matches ) {
+                $content = $matches[1];
+                if ( preg_match( '/font-display\s*:/i', $content ) ) {
+                    $content = preg_replace( '/font-display\s*:\s*(auto|block|fallback|optional)/i', 'font-display: swap', $content );
+                } else {
+                    $content = rtrim( $content, '; ' ) . '; font-display: swap;';
+                }
+                return '@font-face{' . $content . '}';
+            },
+            $css
+        );
+    }
+
+    public function print_font_preloads() {
+        if ( is_admin() || is_feed() ) {
+            return;
+        }
+
+        $options = get_option( 'fastlayer_options', array() );
+        if ( empty( $options['enable_preload_fonts'] ) || '1' !== (string) $options['enable_preload_fonts'] ) {
+            return;
+        }
+
+        $raw_list = isset( $options['preload_fonts_list'] ) ? (string) $options['preload_fonts_list'] : '';
+        if ( '' === trim( $raw_list ) ) {
+            return;
+        }
+
+        $lines = preg_split( '/\r\n|\r|\n/', $raw_list );
+        $printed = array();
+
+        foreach ( $lines as $line ) {
+            $line = trim( $line );
+            if ( '' === $line || '#' === substr( $line, 0, 1 ) ) {
+                continue;
+            }
+
+            $font_url = $line;
+            if ( 0 === strpos( $line, '/' ) && 0 !== strpos( $line, '//' ) ) {
+                $font_url = home_url( $line );
+            } elseif ( false === strpos( $line, '://' ) && 0 !== strpos( $line, '//' ) ) {
+                $font_url = home_url( '/' . ltrim( $line, '/' ) );
+            }
+
+            $font_url = esc_url_raw( $font_url );
+            if ( '' === $font_url || isset( $printed[ $font_url ] ) ) {
+                continue;
+            }
+            $printed[ $font_url ] = true;
+
+            $ext = strtolower( pathinfo( (string) wp_parse_url( $font_url, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
+            $type = 'font/woff2';
+            if ( 'woff' === $ext ) {
+                $type = 'font/woff';
+            } elseif ( 'ttf' === $ext ) {
+                $type = 'font/ttf';
+            } elseif ( 'otf' === $ext ) {
+                $type = 'font/otf';
+            }
+
+            echo '<link rel="preload" href="' . esc_url( $font_url ) . '" as="font" type="' . esc_attr( $type ) . '" crossorigin="anonymous" data-wpfl-font-preload="1" />' . "\n";
+        }
+    }
+
+    public function print_font_display_overrides() {
+        if ( is_admin() || is_feed() ) {
+            return;
+        }
+
+        $options = get_option( 'fastlayer_options', array() );
+        $enable_elementor = isset( $options['enable_elementor_icon_font_swap'] ) && '1' === (string) $options['enable_elementor_icon_font_swap'];
+
+        if ( ! $enable_elementor ) {
+            return;
+        }
+
+        echo '<style id="wpfl-font-display-swap">@font-face{font-family:"Font Awesome 5 Free";font-display:swap;}@font-face{font-family:"Font Awesome 5 Brands";font-display:swap;}@font-face{font-family:"FontAwesome";font-display:swap;}@font-face{font-family:"eicons";font-display:swap;}</style>' . "\n";
+    }
+
+    public function maybe_dequeue_dashicons() {
+        if ( is_admin() || is_user_logged_in() ) {
+            return;
+        }
+
+        $options = get_option( 'fastlayer_options', array() );
+        if ( isset( $options['enable_disable_dashicons'] ) && '1' === (string) $options['enable_disable_dashicons'] ) {
+            wp_dequeue_style( 'dashicons' );
+            wp_deregister_style( 'dashicons' );
+        }
     }
 
     private function should_skip_inline_style_minification( $style_block ) {

@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -225,9 +225,28 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Screenshots ==
 
-1. FastLayer admin dashboard showing optimization features.
+1. FastLayer admin dashboard showing cache status and quick actions.
+2. Page caching, cache expiration, and automated cache preloading.
+3. HTML optimization and extra whitespace removal.
+4. CSS minification, stylesheet combination, and critical CSS.
+5. JavaScript loading modes, script deferral, and Smart JS Delay.
+6. Media optimization, WebP conversion, and lazy loading.
+7. Custom CDN asset delivery and ImageKit optimization.
+8. Ultra Pro Fonts & Typography hub with webfont preloading.
+9. Database cleanup for revisions, transients, and table optimization.
+10. Advanced cache exclusions, URL rules, and diagnostic logging.
+11. One-click settings import, export, and JSON snapshot backups.
 
 == Changelog ==
+
+= 1.3.0 =
+* Added dedicated Ultra Pro "Fonts & Typography" optimization hub with custom webfonts acceleration.
+* Added Critical Webfonts Preload Hub (`<link rel="preload" as="font">`) to eliminate Lighthouse 1,100ms+ webfont delays on mobile and desktop.
+* Added automatic `font-display: swap` injection for Elementor Font Awesome icons (Solid, Brands, Regular) and eicons (`fa-solid-900.woff2`, `fa-brands-400.woff2`).
+* Added global `font-display: swap` enforcement across all custom `@font-face` blocks in themes and plugins.
+* Added preconnect resource hints for Google Fonts (`fonts.googleapis.com` and `fonts.gstatic.com`).
+* Added 1-click quick preset buttons to instantly preload Elementor Font Awesome and Eicons.
+* Added optional Dashicons cleanup for non-logged-in public visitors.
 
 = 1.2.0 =
 * Added interactive visual feedback for cache actions: animated trash chomp and dynamic vacuum suction progress for Purge Cache, and turbo-charge electric energy pulse for Warm Cache (Preload).
@@ -252,6 +271,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.3.0 =
+Adds dedicated Fonts & Typography optimization hub, webfont preloading, and automatic font-display: swap for Elementor, Font Awesome, and custom webfonts.
 
 = 1.2.0 =
 Major UI/UX and interactivity upgrade: adds real-time visual progress animations for cache purge and preload, completely redesigned settings sub-pages, interactive CDN & ImageKit preview, floating action bar, and performance preset enhancements.

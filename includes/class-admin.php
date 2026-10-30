@@ -51,6 +51,7 @@ class Admin {
         add_submenu_page( 'wp-fastlayer', __( 'Cache', 'fastlayer' ), __( 'Cache', 'fastlayer' ), 'manage_options', 'wp-fastlayer-cache', array( $this, 'render_cache_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'HTML Optimization', 'fastlayer' ), __( 'HTML Optimization', 'fastlayer' ), 'manage_options', 'wp-fastlayer-html', array( $this, 'render_html_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'CSS Optimization', 'fastlayer' ), __( 'CSS Optimization', 'fastlayer' ), 'manage_options', 'wp-fastlayer-css', array( $this, 'render_css_page' ) );
+        add_submenu_page( 'wp-fastlayer', __( 'Fonts Optimization', 'fastlayer' ), __( 'Fonts', 'fastlayer' ), 'manage_options', 'wp-fastlayer-fonts', array( $this, 'render_fonts_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'JS Optimization', 'fastlayer' ), __( 'JS Optimization', 'fastlayer' ), 'manage_options', 'wp-fastlayer-js', array( $this, 'render_js_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'Media', 'fastlayer' ), __( 'Media', 'fastlayer' ), 'manage_options', 'wp-fastlayer-media', array( $this, 'render_media_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'CDN', 'fastlayer' ), __( 'CDN', 'fastlayer' ), 'manage_options', 'wp-fastlayer-cdn', array( $this, 'render_cdn_page' ) );
@@ -209,7 +210,7 @@ class Admin {
             'enable_cache', 'enable_preload', 'enable_minify', 'enable_minify_css', 'enable_minify_js',
             'enable_lazyload', 'enable_lazyload_iframes', 'enable_lazyload_videos', 'enable_smart_lcp_optimization', 'enable_lcp_preload', 'enable_lcp_hero_background', 'enable_lcp_debug_mode', 'enable_webp', 'enable_bulk_webp_generation', 'enable_image_delivery',
             'enable_progressive_image_loading', 'enable_lqip_placeholders',
-            'enable_css_combine', 'enable_css_remove_comments', 'enable_css_remove_unused', 'enable_smart_gutenberg_css_optimization', 'enable_google_fonts_display', 'enable_css_inline', 'enable_css_delivery',
+            'enable_css_combine', 'enable_css_remove_comments', 'enable_css_remove_unused', 'enable_smart_gutenberg_css_optimization', 'enable_google_fonts_display', 'enable_google_fonts_preconnect', 'enable_google_fonts_combine', 'enable_local_font_display_swap', 'enable_elementor_icon_font_swap', 'enable_preload_fonts', 'enable_disable_dashicons', 'enable_css_inline', 'enable_css_delivery',
             'enable_critical_css',
             'enable_html_remove_comments', 'enable_html_remove_whitespace', 'enable_html_preserve_gutenberg_comments',
             'enable_js_combine', 'enable_js_remove_comments', 'enable_js_defer', 'enable_js_async', 'enable_js_safe_mode', 'enable_js_smart_delay', 'enable_js_smart_delay_debug', 'debug_mode',
@@ -230,6 +231,13 @@ class Admin {
             'enable_css_remove_comments',
             'enable_css_remove_unused',
             'enable_google_fonts_display',
+            'enable_google_fonts_preconnect',
+            'enable_google_fonts_combine',
+            'enable_local_font_display_swap',
+            'enable_elementor_icon_font_swap',
+            'enable_preload_fonts',
+            'preload_fonts_list',
+            'enable_disable_dashicons',
             'enable_css_inline',
             'enable_css_delivery',
             'enable_critical_css',
@@ -301,6 +309,7 @@ class Admin {
         $sanitized['enable_html_preserve_gutenberg_comments'] = isset( $input['enable_html_preserve_gutenberg_comments'] ) ? '1' === (string) $input['enable_html_preserve_gutenberg_comments'] ? '1' : '0' : ( isset( $existing_options['enable_html_preserve_gutenberg_comments'] ) ? $existing_options['enable_html_preserve_gutenberg_comments'] : '1' );
         $sanitized['enable_css_remove_unused'] = isset( $input['enable_css_remove_unused'] ) ? '1' === (string) $input['enable_css_remove_unused'] ? '1' : '0' : ( isset( $existing_options['enable_css_remove_unused'] ) ? $existing_options['enable_css_remove_unused'] : '0' );
         $sanitized['enable_google_fonts_display'] = isset( $input['enable_google_fonts_display'] ) ? '1' === (string) $input['enable_google_fonts_display'] ? '1' : '0' : ( isset( $existing_options['enable_google_fonts_display'] ) ? $existing_options['enable_google_fonts_display'] : ( isset( $existing_options['enable_font_display_swap'] ) ? $existing_options['enable_font_display_swap'] : '1' ) );
+        $sanitized['preload_fonts_list'] = isset( $input['preload_fonts_list'] ) ? sanitize_textarea_field( $input['preload_fonts_list'] ) : ( isset( $existing_options['preload_fonts_list'] ) ? $existing_options['preload_fonts_list'] : '' );
         $sanitized['_version'] = FASTLAYER_VERSION;
 
         if ( $this->should_clear_cache_on_option_change( $existing_options, $sanitized, $keys_to_compare ) ) {
@@ -454,6 +463,7 @@ class Admin {
                 'wp-fastlayer-cache' => array( __( 'Cache', 'fastlayer' ), 'dashicons-image-filter' ),
                 'wp-fastlayer-html' => array( __( 'HTML', 'fastlayer' ), 'dashicons-editor-code' ),
                 'wp-fastlayer-css' => array( __( 'CSS', 'fastlayer' ), 'dashicons-admin-appearance' ),
+                'wp-fastlayer-fonts' => array( __( 'Fonts', 'fastlayer' ), 'dashicons-editor-textcolor' ),
                 'wp-fastlayer-js' => array( __( 'JS', 'fastlayer' ), 'dashicons-admin-page' ),
                 'wp-fastlayer-media' => array( __( 'Media', 'fastlayer' ), 'dashicons-format-image' ),
                 'wp-fastlayer-cdn' => array( __( 'CDN', 'fastlayer' ), 'dashicons-cloud' ),
@@ -487,7 +497,15 @@ class Admin {
     }
 
     private function render_save_bar() {
+        $settings_updated = isset( $_GET['settings-updated'] ) ? sanitize_text_field( wp_unslash( $_GET['settings-updated'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice/deep-link flag produced by the plugin's own wp_safe_redirect(); no state changes.
+
         echo '<div class="wpfl-savebar">';
+        if ( 'true' === $settings_updated ) {
+            echo '<div class="wpfl-save-success-pill" id="wpfl-save-success-pill" role="status" aria-live="polite">';
+            echo '<span class="dashicons dashicons-yes-alt" aria-hidden="true"></span>';
+            echo '<span class="wpfl-save-success-text">' . esc_html__( 'Settings saved successfully.', 'fastlayer' ) . '</span>';
+            echo '</div>';
+        }
         submit_button( __( 'Save Changes', 'fastlayer' ), 'primary', 'submit', true, array( 'class' => 'wpfl-submit-btn' ) );
         echo '</div>';
     }
@@ -521,15 +539,6 @@ class Admin {
     }
 
     private function render_settings_saved_notice() {
-        // Read-only core flag (added by options.php after a successful save). It
-        // is unslashed and sanitized before comparison; a missing parameter
-        // resolves to an empty string so the notice is simply not shown.
-        $settings_updated = isset( $_GET['settings-updated'] ) ? sanitize_text_field( wp_unslash( $_GET['settings-updated'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice/deep-link flag produced by the plugin's own wp_safe_redirect(); no state changes.
-
-        if ( 'true' === $settings_updated ) {
-            echo '<div class="notice notice-success wpfastlayer-notice is-dismissible"><p>' . esc_html__( 'Settings saved successfully.', 'fastlayer' ) . '</p></div>';
-        }
-
         if ( function_exists( 'settings_errors' ) ) {
             settings_errors( $this->option_name );
         }
@@ -3017,6 +3026,165 @@ class Admin {
                 <form id="wp-fastlayer-generate-critical-css-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
                     <input type="hidden" name="action" value="fastlayer_generate_critical_css">
                     <?php wp_nonce_field( 'fastlayer_generate_critical_css_nonce' ); ?>
+                </form>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function render_fonts_page() {
+        $options = get_option( $this->option_name, array() );
+        $preload_fonts_list = isset( $options['preload_fonts_list'] ) ? (string) $options['preload_fonts_list'] : '';
+        $font_count = ! empty( trim( $preload_fonts_list ) ) ? count( array_filter( array_map( 'trim', explode( "\n", $preload_fonts_list ) ) ) ) : 0;
+        ?>
+        <div class="wrap wpfl-wrap">
+            <?php $this->render_page_header( __( 'Fonts & Typography', 'fastlayer' ), __( 'Eliminate render-blocking webfont delays, preconnect Google Fonts, and enforce font-display: swap for Elementor & custom fonts.', 'fastlayer' ), '#' ); ?>
+
+            <div class="wpfl-tab-content">
+                <form method="post" action="options.php">
+                    <?php settings_fields( $this->option_name ); ?>
+
+                    <!-- Ultra Pro Hero Status Banner -->
+                    <div class="wpfl-fonts-hero-banner">
+                        <div class="wpfl-fonts-hero-content">
+                            <div class="wpfl-fonts-hero-badge">
+                                <span class="dashicons dashicons-editor-textcolor"></span>
+                                <span><?php esc_html_e( 'Ultra Pro Typography Engine', 'fastlayer' ); ?></span>
+                            </div>
+                            <h2><?php esc_html_e( 'Zero Webfont Latency & Instant Text Rendering', 'fastlayer' ); ?></h2>
+                            <p><?php esc_html_e( 'Webfonts often cause up to 1,100ms+ of render delay and layout shifts (CLS). FastLayer loads fonts in parallel with HTML, auto-injects font-display: swap, and preconnects font CDNs for instantaneous First Contentful Paint.', 'fastlayer' ); ?></p>
+                        </div>
+                        <div class="wpfl-fonts-hero-stats">
+                            <div class="wpfl-fonts-stat-card">
+                                <span class="wpfl-fonts-stat-val">1,100ms+</span>
+                                <span class="wpfl-fonts-stat-label"><?php esc_html_e( 'Est. Speed Savings', 'fastlayer' ); ?></span>
+                            </div>
+                            <div class="wpfl-fonts-stat-card">
+                                <span class="wpfl-fonts-stat-val"><?php echo esc_html( (string) $font_count ); ?></span>
+                                <span class="wpfl-fonts-stat-label"><?php esc_html_e( 'Preloaded Fonts', 'fastlayer' ); ?></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 1: Google Fonts Turbo-Engine -->
+                    <div class="wpfl-section">
+                        <h2>
+                            <span class="dashicons dashicons-google"></span>
+                            <?php esc_html_e( 'Google Fonts Turbo-Engine', 'fastlayer' ); ?>
+                        </h2>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_google_fonts_display', $options['enable_google_fonts_display'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php esc_html_e( 'Enforce font-display: swap on Google Fonts', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php esc_html_e( 'Appends display=swap to Google Fonts requests so the browser displays fallback text immediately while the custom webfont downloads in the background.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_google_fonts_preconnect', $options['enable_google_fonts_preconnect'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php esc_html_e( 'Preconnect to Google Fonts (fonts.gstatic.com)', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php esc_html_e( 'Performs early DNS lookups, TLS negotiation, and TCP handshakes to Google Fonts CDNs ahead of stylesheet discovery, saving 100ms–300ms on mobile devices.', 'fastlayer' ); ?></p>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 2: Elementor & Custom Webfonts Optimizer -->
+                    <div class="wpfl-section">
+                        <h2>
+                            <span class="dashicons dashicons-art"></span>
+                            <?php esc_html_e( 'Elementor & Custom Webfonts Optimizer', 'fastlayer' ); ?>
+                        </h2>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_elementor_icon_font_swap', $options['enable_elementor_icon_font_swap'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php esc_html_e( 'Enforce font-display: swap on Elementor & Font Awesome Icons', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php esc_html_e( 'Injects swap mode directly into Font Awesome Solid (fa-solid-900.woff2), Brands (fa-brands-400.woff2), and eicons to eliminate Lighthouse "Ensure text remains visible during webfont load" warnings.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_local_font_display_swap', $options['enable_local_font_display_swap'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php esc_html_e( 'Auto-Inject font-display: swap for All @font-face Rules', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php esc_html_e( 'Scans all inline style blocks and processed CSS files to guarantee that any theme or plugin @font-face declaration without font-display automatically receives font-display: swap.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-notice-box wpfl-notice-info" style="margin-top: 15px;">
+                            <span class="dashicons dashicons-info"></span>
+                            <div>
+                                <strong><?php esc_html_e( 'Pro Tip for Elementor Sites:', 'fastlayer' ); ?></strong>
+                                <span><?php esc_html_e( 'In your WordPress Admin, go to Elementor ➔ Settings ➔ Features and set "Inline Font Icons" to Active. This renders icons as lightweight inline SVGs with zero .woff2 font downloads!', 'fastlayer' ); ?></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 3: Critical Webfonts Preload Hub -->
+                    <div class="wpfl-section">
+                        <h2>
+                            <span class="dashicons dashicons-download"></span>
+                            <?php esc_html_e( 'Critical Webfonts Preload Hub (Eliminates 1,110ms Delay)', 'fastlayer' ); ?>
+                        </h2>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_preload_fonts', $options['enable_preload_fonts'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php esc_html_e( 'Enable Critical Webfont Preloading', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php esc_html_e( 'Injects <link rel="preload" as="font" crossorigin> into the document <head>. Fonts are downloaded in parallel with initial HTML, ensuring they are ready before first paint.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label for="wpfl-preload-fonts-list"><?php esc_html_e( 'Font URLs to Preload (One URL per line):', 'fastlayer' ); ?></label>
+                            <textarea id="wpfl-preload-fonts-list" name="<?php echo esc_attr( $this->option_name ); ?>[preload_fonts_list]" rows="5" class="large-text code" style="min-height: 120px; font-family: monospace; font-size: 13px;" placeholder="/wp-content/plugins/elementor/assets/lib/font-awesome/webfonts/fa-solid-900.woff2&#10;/wp-content/plugins/elementor/assets/lib/font-awesome/webfonts/fa-brands-400.woff2"><?php echo esc_textarea( $preload_fonts_list ); ?></textarea>
+                            <p class="description"><?php esc_html_e( 'Enter root-relative paths (e.g. /wp-content/...) or full URLs to your .woff2 or .woff files. Supported formats: .woff2 (recommended), .woff, .ttf, .otf.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-font-quick-actions">
+                            <span class="wpfl-font-quick-label"><strong><?php esc_html_e( '1-Click Quick Presets:', 'fastlayer' ); ?></strong></span>
+                            <div class="wpfl-font-quick-buttons">
+                                <button type="button" class="wpfl-btn wpfl-btn-secondary wpfl-btn-sm" id="wpfl-preset-elementor-fa">
+                                    <span class="dashicons dashicons-plus-alt2"></span>
+                                    <span><?php esc_html_e( '+ Elementor Font Awesome (Solid & Brands)', 'fastlayer' ); ?></span>
+                                </button>
+                                <button type="button" class="wpfl-btn wpfl-btn-secondary wpfl-btn-sm" id="wpfl-preset-elementor-eicons">
+                                    <span class="dashicons dashicons-plus-alt2"></span>
+                                    <span><?php esc_html_e( '+ Elementor Eicons', 'fastlayer' ); ?></span>
+                                </button>
+                                <button type="button" class="wpfl-btn wpfl-btn-ghost wpfl-btn-sm" id="wpfl-clear-preload-fonts">
+                                    <span class="dashicons dashicons-trash"></span>
+                                    <span><?php esc_html_e( 'Clear List', 'fastlayer' ); ?></span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 4: Font Hygiene & Asset Cleanup -->
+                    <div class="wpfl-section">
+                        <h2>
+                            <span class="dashicons dashicons-shield"></span>
+                            <?php esc_html_e( 'Font Hygiene & Unused Asset Cleanup', 'fastlayer' ); ?>
+                        </h2>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_disable_dashicons', $options['enable_disable_dashicons'] ?? 0 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php esc_html_e( 'Disable Dashicons for Public Visitors', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php esc_html_e( 'Unloads WordPress admin Dashicons CSS and font files for visitors who are not logged in. Eliminates an unnecessary HTTP request and ~30KB of unneeded styles.', 'fastlayer' ); ?></p>
+                        </div>
+                    </div>
+
+                    <?php $this->render_save_bar(); ?>
                 </form>
             </div>
         </div>

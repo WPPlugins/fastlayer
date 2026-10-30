@@ -1721,5 +1721,60 @@
                 }, 40);
             });
         }
+
+        /* -------------------------------------------------------------------------
+         * Fonts Optimization Preload Presets
+         * ---------------------------------------------------------------------- */
+        var $fontsTextarea = $('#wpfl-preload-fonts-list');
+        if ($fontsTextarea.length) {
+            var addFontsToList = function (fontsToAdd) {
+                var currentVal = $fontsTextarea.val().trim();
+                var lines = currentVal ? currentVal.split('\n').map(function (l) { return l.trim(); }).filter(Boolean) : [];
+                var added = 0;
+                fontsToAdd.forEach(function (font) {
+                    if (lines.indexOf(font) === -1) {
+                        lines.push(font);
+                        added++;
+                    }
+                });
+                $fontsTextarea.val(lines.join('\n')).trigger('change');
+                if (window.wp && window.wp.a11y && window.wp.a11y.speak) {
+                    window.wp.a11y.speak('Fonts added to preload list.');
+                }
+            };
+
+            $('#wpfl-preset-elementor-fa').on('click', function (e) {
+                e.preventDefault();
+                addFontsToList([
+                    '/wp-content/plugins/elementor/assets/lib/font-awesome/webfonts/fa-solid-900.woff2',
+                    '/wp-content/plugins/elementor/assets/lib/font-awesome/webfonts/fa-brands-400.woff2'
+                ]);
+            });
+
+            $('#wpfl-preset-elementor-eicons').on('click', function (e) {
+                e.preventDefault();
+                addFontsToList([
+                    '/wp-content/plugins/elementor/assets/lib/eicons/fonts/eicons.woff2'
+                ]);
+            });
+
+            $('#wpfl-clear-preload-fonts').on('click', function (e) {
+                e.preventDefault();
+                if (window.confirm('Clear all font preload entries?')) {
+                    $fontsTextarea.val('').trigger('change');
+                }
+            });
+        }
+
+        // Auto-dismiss save success pill next to Save button
+        var $saveSuccessPill = $('#wpfl-save-success-pill');
+        if ($saveSuccessPill.length) {
+            setTimeout(function () {
+                $saveSuccessPill.addClass('wpfl-pill-fadeout');
+                setTimeout(function () {
+                    $saveSuccessPill.remove();
+                }, 500);
+            }, 4000);
+        }
     });
 })(jQuery);
