@@ -1,1345 +1,3277 @@
+# Copyright (C) 2026 Kanha Jatthap
+# This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: FastLayer 1.1.0\n"
-"POT-Creation-Date: 2026-07-27 12:00+0000\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Project-Id-Version: FastLayer 1.5.2\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fastlayer\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"X-Generator: FastLayer\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
-
-#: includes\class-database-optimization.php
-msgid "%1$s did not remove any rows. Records before cleanup: %2$d."
-msgstr ""
-
-#: includes\class-webp.php
-msgid "%1$s hr %2$s min"
-msgstr ""
-
-#: includes\class-webp.php
-msgid "%1$s in %2$s. %3$s"
-msgstr ""
-
-#: includes\class-webp.php
-msgid "%1$s min %2$s sec"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "%converted% / %total% converted"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "%converted% converted, %failed% failed, %remaining% remaining."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "%d image(s) processed."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "%percent%% complete"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "%percent%% of eligible images already have WebP files."
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "%s failed with an unknown database error."
-msgstr ""
-
-#: includes\class-webp.php
-msgid "%s hour"
-msgstr ""
-
-#: includes\class-webp.php
-msgid "%s hours"
-msgstr ""
-
-#: includes\class-webp.php
-msgid "%s minute"
-msgstr ""
-
-#: includes\class-webp.php
-msgid "%s minutes"
-msgstr ""
-
-#: includes\class-webp.php
-msgid "%s second"
-msgstr ""
-
-#: includes\class-webp.php
-msgid "%s seconds"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "0 / 0 converted"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "0 converted, 0 failed, 0 remaining."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Accept Header Sent"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Adds an admin-only overlay with rendered width, requested transform width, and oversize ratio."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Advanced"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Advanced HTML Minify"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Advanced Rules"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "After"
-msgstr ""
-
-#: includes\class-webp.php
-msgid "All eligible media library images already have WebP files."
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "All transients removed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Already converted"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Auto drafts cleanup"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Auto Format"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Auto Format Mode"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Auto Quality"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Auto-drafts removed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Automatically compresses images to reduce file size while keeping good visual quality."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Automatically serves modern image formats like WebP or AVIF when supported."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Background Detected"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Background Rewrite Detected"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Basic HTML Minify"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Batch %page% completed: %processed% processed, %converted% converted, %failed% failed."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Batch %page% progress: %processed% / %total%"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Batch progress will appear here when conversion starts."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Before"
-msgstr ""
-
-#: includes\class-admin.php, includes\class-webp.php
-msgid "Bulk WebP generation is currently disabled. Existing generated WebP files will continue working normally."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Cache"
-msgstr ""
-
-#: includes\class-admin-bar.php
-msgid "Cache cleared successfully via FastLayer admin bar."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Cache cleared successfully!"
-msgstr ""
-
-#: includes\class-admin-bar.php
-msgid "Cache preload completed successfully via FastLayer admin bar."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Cache preload completed!"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Cache Settings"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Cache Status"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Cache-Control"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Cancel Conversion"
-msgstr ""
-
-#: includes\class-admin.php, includes\class-webp.php
-msgid "Cancelled"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Cancelling WebP conversion after the current request..."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "CDN"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "CDN CNAME"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "CDN Optimization: Active"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "CDN Settings"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Choose the ImageKit auto-format transform used in URLs. Use fm-auto if ImageKit recommends it for your configuration."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Clean Now"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Cleaning..."
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Cleanup callback not found for %s."
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Cleanup failed for %s."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Cleanup Type"
-msgstr ""
-
-#: includes\class-admin-bar.php
-msgid "Clear All Cache"
-msgstr ""
-
-#: includes\class-admin-bar.php
-msgid "Clear CSS/JS Cache"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Collapse extra whitespace in HTML output to reduce page size."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Combine CSS Files"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Combine JavaScript Files"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Combining CSS files can change CSS execution order and may affect layout or dynamic styling."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Combining JavaScript may delay or change execution order and can affect scripts, widgets, and page behavior."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Compatibility note:"
-msgstr ""
-
-#: includes\class-admin.php, includes\class-webp.php
-msgid "Completed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Configuration"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Configure WebP conversion and lazy-loading for images and media."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Connected"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Conversion paused after the current batch."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Conversion summary updated."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Converted"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Converting image %current% of %total%"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Cookies to never cache (one per line)"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Copied"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Copy Example"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Copy failed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Coverage"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Create Free Account"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "CSS"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "CSS Optimization"
-msgstr ""
-
-#: includes\class-admin-bar.php
-msgid "CSS/JS cache cleared successfully via FastLayer admin bar."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "CSS/JS cache cleared successfully!"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Current batch"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Current conversion summary"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Dashboard"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Database"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Database cleanup completed successfully."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Database cleanup completed with errors."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Database cleanup ran, but no matching records were removed."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Database optimization failed. Please try again."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Database optimized successfully!"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Database Options"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Database tables optimized"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Debug Error"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Defer JavaScript Execution"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Deferring JavaScript may prevent scripts from running at the expected time, affecting layout, sliders, or forms."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Delaying scripts until user interaction can improve performance but may impact third-party integrations and dynamic content."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Delete Attempts"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Detected Format"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Detected LCP Asset"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Detected support details:"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Download JSON Report"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Duplicate comment meta cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Duplicate comment meta rows removed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Duplicate Path Segments"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Duplicate path segments detected in rewritten URL path."
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Duplicate post meta cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Duplicate post meta rows removed"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Duplicate term meta cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Duplicate term meta rows removed"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Duplicate user meta cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Duplicate user meta rows removed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Duration: %duration%"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Eager Loading Applied"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Eligible images"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enable CDN Replacement"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enable debug logging to troubleshoot caching issues. Logs are saved in the plugin\'s logs directory."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enable Debug Mode"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enable HTML Minification"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enable ImageKit for image delivery"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enable Lazyload"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enable Runtime Width Correction (WP_DEBUG)"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enable Smart JS Delay"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enter cookie names that should prevent caching when present. One cookie per line."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enter ImageKit endpoint to generate preview URL."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enter URLs that should never be cached. One URL per line. You can use wildcards like /category/*"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enter user agent strings that should never be cached. One user agent per line."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Enter your CDN hostname, for example https://cdn.example.com. Only internal assets will be rewritten."
-msgstr ""
-
-#: includes\class-admin-bar.php, includes\class-admin.php
-msgid "Error"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Estimated time remaining: %eta%"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ETA unavailable until conversion starts."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Exclude URLs, cookies and user agents from caching for compatibility."
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Expired transients cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Expired transients removed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Extra HTML Minify Options"
-msgstr ""
-
-#: includes\class-admin.php, includes\class-webp.php
-msgid "Failed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Failed Deletions"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Failed to optimize table %s: %s"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Final ImageKit URL"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Full Uploads Path (/wp-content/uploads/...)"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "GD installed: %s, GD WebP support: %s, Imagick installed: %s, Imagick WebP support: %s."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Generate Critical CSS Sample"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Generate Responsive Image Debug Report"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Generate WebP for Existing Images"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Hide Detailed Logs"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "How it works"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "HTML"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "HTML Optimization"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "HTTP Status"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "IDs Detected"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit CDN (Images)"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit delivery and local image optimization now run in compatibility mode. Local responsive sizes and WebP variants can still be generated and served safely while ImageKit handles final delivery."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit is enabled but endpoint is missing."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit Negotiation Debug"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit optimizes and delivers those images globally."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit Origin Path Mode"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit test failed (%1$s): %2$s returned HTTP %3$d."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit test failed: %s"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit test failed: Endpoint is missing. Please enter your ImageKit URL Endpoint first."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit test failed: The endpoint format looks invalid. Use a full URL like https://ik.imagekit.io/your_endpoint"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit test successful (%1$s): %2$s (HTTP %3$d)."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "ImageKit URL Endpoint"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "In ImageKit: Dashboard -> URL Endpoint. It usually looks like this:"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Inline Critical CSS"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Inlined critical CSS can improve first paint but may alter how page styles are applied."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Invalid Endpoint"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "JavaScript Optimization"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "JS"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "JS Optimization"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Keep Gutenberg block comments like <!-- wp:paragraph --> so block markup remains intact."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Last duration"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Last run"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Last run: %time%"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Last status"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Lazyload iframes"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Lazyload videos"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Lazyloading iframes may delay third-party embeds and affect interactive content or tracking scripts."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Lazyloading images can impact how media is displayed and may affect carousels, galleries, or Elementor layouts."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Lazyloading videos can alter playback timing and may change how media is presented on pages."
-msgstr ""
-
-#: includes\class-webp.php
-msgid "Less than a second"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Live URL Preview"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Loading conversion summary..."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Local Optimization: Compatible with ImageKit"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Manage page caching and preload behavior for your site."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Max Oversize Ratio"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Media"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Media Optimization"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Minify and compress HTML output to reduce page size."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Minify and defer/async JavaScript to reduce render-blocking."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Minify HTML output by removing comments and whitespace from HTML pages."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Modern Format Delivered"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Modern Format Negotiation (fm-auto)"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "No cleanup item was selected. Enable at least one database cleanup action."
-msgstr ""
-
-#: includes\class-webp.php
-msgid "No completed run yet"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "No eligible JPEG or PNG images were found for conversion."
-msgstr ""
-
-#: includes\class-webp.php
-msgid "No history"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "No ImageKit URL available for testing."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "No images needed WebP conversion."
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "No matching records were found for the selected cleanup items. Nothing was removed."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "No WebP images were generated. Verify that JPEG/PNG attachments exist and that the server supports WebP."
-msgstr ""
-
-#: includes\class-webp.php
-msgid "No work needed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Normalized Path"
-msgstr ""
-
-#: includes\class-webp.php
-msgid "Not available"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Not Configured"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "oEmbed cache cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "oEmbed cache rows removed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Open ImageKit Dashboard"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Optimize CSS Delivery"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Optimize CSS delivery, combine files and manage critical CSS."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Optimize your database and clean up unused items safely."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Optimizing CSS delivery can affect how styles are loaded and may impact theme or page rendering."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Original URL"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Orphaned comment meta cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Orphaned comment meta rows removed"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Orphaned post meta cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Orphaned post meta rows removed"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Orphaned term meta cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Orphaned term meta rows removed"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Orphaned user meta cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Orphaned user meta rows removed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Path Validation Warning"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Pause Conversion"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Pause requested. Current batch will complete before stopping."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Paused"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Pausing after the current batch..."
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Post revisions cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Post revisions removed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Preload Applied"
-msgstr ""
-
-#: includes\class-admin-bar.php
-msgid "Preload Cache"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Preload URL"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Preparing next batch..."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Preserve Gutenberg Block Comments"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Preview unavailable for this URL and mode combination."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Preview updates automatically as you type or switch origin path mode."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Processed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Processing batch %page% of %count% - Converting image %current% of %total%"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Quick links"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Ready"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Real example: https://ik.imagekit.io/your_endpoint"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Refreshing conversion stats..."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Remaining"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Remove HTML Comments"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Remove HTML comments from the page output. This includes comments that are not critical for site rendering."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Remove HTML Whitespace"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Report contains runtime-collected rendered width, requested transform width, oversize ratio, srcset widths, and estimated mobile/desktop viewport widths."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Requested transform width is capped to this multiple of detected display width. Recommended: 1.5"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Response Content-Type"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Responsive Image Debug Report"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Resume Conversion"
-msgstr ""
-
-#: includes\class-webp.php
-msgid "Resume from remaining only. Images that already have WebP files will be skipped automatically."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Resuming conversion from the remaining images."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Resuming WebP conversion..."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Rewrite supported internal asset URLs to a CDN hostname for faster delivery."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Rewritten ImageKit URL"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Running"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Save Changes"
-msgstr ""
-
-#: includes\class-admin-bar.php
-msgid "Security check failed."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Server WebP support details:"
-msgstr ""
-
-#: includes\class-admin-bar.php, includes\class-admin.php
-msgid "Settings"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Settings saved successfully."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Show Runtime Image Debug Overlay (WP_DEBUG)"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Site transients cleanup"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Smart LCP Last Detection Report"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Spam comments cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Spam comments removed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Standard Auto Format (f-auto)"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Standard CDN remains for CSS/JS and other assets. ImageKit is applied to image URLs."
-msgstr ""
-
-#: includes\class-webp.php
-msgid "Start a conversion run to create WebP files for your existing media library."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Starting batch %page% (%processed% expected)."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Starting WebP conversion..."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Status: %status%"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Step 1: Create your free ImageKit account"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Step 2: Copy your URL Endpoint from ImageKit dashboard"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Step 3: Paste endpoint below, enable ImageKit, then save"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Step-by-step setup"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Still pending"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Successful Deletions"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Temporary Cleanup Diagnostics"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Test CDN URL"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Test validates endpoint + rewrite mode, requests a generated ImageKit URL, and shows HTTP success/failure."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "This plugin automatically rewrites image URLs on the frontend."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "This will convert existing JPEG and PNG attachments to WebP in batches. The process can resume safely if interrupted."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Total images"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Total rows removed: %d"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Transients cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Trashed posts cleanup"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Trashed posts removed"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Turn this on to serve your site images through ImageKit."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Unable to load current conversion summary."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Uploads Relative Path (/YYYY/MM/file.jpg)"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "URLs to never cache (one per line)"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Use a CDN hostname for internal assets to improve load times."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Use Full Uploads Path for standard ImageKit origins. Use Uploads Relative Path if your ImageKit endpoint already maps to uploads internally."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "User agents to never cache (one per line)"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "v"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Validation"
-msgstr ""
-
-#: includes\class-database-optimization.php
-msgid "Validation failed. Records before cleanup: %d, after cleanup: %d."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Vary Header"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "View Detailed Logs"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "View Documentation"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Waiting to start WebP conversion."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP conversion cancelled."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP conversion is currently unavailable on this server. Please enable GD with WebP support or install/configure Imagick with WebP support."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP conversion is not supported on this server."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP conversion is not supported on this server. Please enable GD WebP or Imagick."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP conversion is paused. Resume when you are ready."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP conversion is unavailable because the server does not currently support GD WebP or Imagick WebP. Enable one of those extensions to use bulk generation."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP conversion progress"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP conversion started. Processing batches in the background."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP conversion was cancelled. Partial progress has been saved."
-msgstr ""
-
-#: includes\class-webp.php
-msgid "WebP conversion will process the remaining eligible images in your media library."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP Conversion: Enabled"
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP generation completed successfully."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP generation completed."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP generation failed."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "WebP generation stopped before completion. Please review the error details and try again."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "When WP_DEBUG is enabled, oversized ImageKit image URLs are corrected before image load using actual rendered width."
-msgstr ""
-
-#: includes\class-admin.php
-msgid "Where to find this: ImageKit Dashboard -> URL Endpoint."
-msgstr ""
-
-#: includes\class-admin-bar.php, includes\class-admin.php
+"POT-Creation-Date: 2026-11-03T07:57:31+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: fastlayer\n"
+
+#. Plugin Name of the plugin
+#: wp-fastlayer.php
+#: includes/class-admin-bar.php:68
+#: includes/class-admin.php:64
+#: includes/class-admin.php:7572
 msgid "FastLayer"
 msgstr ""
 
-#: includes\class-webp.php
-msgid "FastLayer generated WebP files for uploaded image \"%s\"."
+#. Plugin URI of the plugin
+#: wp-fastlayer.php
+msgid "https://github.com/kanhajatthap/WP-FastLayer"
 msgstr ""
 
-#: includes\class-admin.php
-msgid "FastLayer navigation"
+#. Description of the plugin
+#: wp-fastlayer.php
+msgid "High-performance WordPress caching and optimization plugin."
 msgstr ""
 
-#: includes\class-admin.php
-msgid "You are not allowed to perform this action."
+#. Author of the plugin
+#: wp-fastlayer.php
+msgid "Kanha Jatthap"
 msgstr ""
 
-#: includes\class-admin.php
-msgid "You are not allowed to save WebP run data."
+#. Author URI of the plugin
+#: wp-fastlayer.php
+msgid "https://github.com/kanhajatthap"
 msgstr ""
 
-#: includes\class-admin.php
-msgid "You are not allowed to view WebP summary data."
+#: includes/class-admin-bar.php:82
+#: includes/class-admin.php:7421
+msgid "Purge This Page Cache"
 msgstr ""
 
-#: includes\class-admin-bar.php, includes\class-page-cache.php
+#: includes/class-admin-bar.php:92
+msgid "Return to Normal Optimized View"
+msgstr ""
+
+#: includes/class-admin-bar.php:103
+msgid "Test Page Without FastLayer (Bypass)"
+msgstr ""
+
+#: includes/class-admin-bar.php:114
+msgid "Test Page in Safe Mode (Live Preview)"
+msgstr ""
+
+#: includes/class-admin-bar.php:125
+msgid "Clear All Cache"
+msgstr ""
+
+#: includes/class-admin-bar.php:134
+msgid "Clear CSS/JS Cache"
+msgstr ""
+
+#: includes/class-admin-bar.php:143
+msgid "Preload Cache"
+msgstr ""
+
+#: includes/class-admin-bar.php:193
+msgid "Purge FastLayer page cache for this URL"
+msgstr ""
+
+#: includes/class-admin-bar.php:194
+msgid "Purge Cache"
+msgstr ""
+
+#: includes/class-admin-bar.php:212
+msgid "Security check failed."
+msgstr ""
+
+#: includes/class-admin-bar.php:212
+#: includes/class-admin-bar.php:216
+#: includes/class-admin.php:2906
+msgid "Error"
+msgstr ""
+
+#: includes/class-admin-bar.php:216
+#: includes/class-database-optimization.php:306
+#: includes/class-page-cache.php:1689
 msgid "You do not have permission to perform this action."
 msgstr ""
 
-#: includes\class-admin.php
-msgid "Your original images stay on your own server."
+#: includes/class-admin-bar.php:255
+msgid "Cache cleared successfully via FastLayer admin bar."
 msgstr ""
 
+#: includes/class-admin-bar.php:258
+msgid "Page cache for the selected URL was purged successfully."
+msgstr ""
+
+#: includes/class-admin-bar.php:261
+msgid "CSS/JS cache cleared successfully via FastLayer admin bar."
+msgstr ""
+
+#: includes/class-admin-bar.php:267
+msgid "Cache preload started in the background. You can keep working while pages are warmed."
+msgstr ""
+
+#: includes/class-admin-bar.php:271
+msgid "A cache preload job is already running, so a second one was not started."
+msgstr ""
+
+#: includes/class-admin-bar.php:275
+#: includes/class-admin.php:3033
+msgid "Cache preloading is disabled, so nothing was queued."
+msgstr ""
+
+#: includes/class-admin-bar.php:279
+msgid "The cache preload job could not be started. See the Cache page for details."
+msgstr ""
+
+#: includes/class-admin-bar.php:313
+#: includes/class-admin.php:211
+msgid "Settings"
+msgstr ""
+
+#: includes/class-admin.php:65
+#: includes/class-admin.php:622
+msgid "Dashboard"
+msgstr ""
+
+#: includes/class-admin.php:66
+#: includes/class-admin.php:623
+msgid "Cache"
+msgstr ""
+
+#: includes/class-admin.php:67
+msgid "Cache Analytics & Warming"
+msgstr ""
+
+#: includes/class-admin.php:67
+#: includes/class-admin.php:624
+msgid "Cache Analytics"
+msgstr ""
+
+#: includes/class-admin.php:68
+#: includes/class-admin.php:3894
+msgid "HTML & CSS Optimization"
+msgstr ""
+
+#: includes/class-admin.php:68
+#: includes/class-admin.php:625
+msgid "HTML & CSS"
+msgstr ""
+
+#: includes/class-admin.php:69
+msgid "Fonts Optimization"
+msgstr ""
+
+#: includes/class-admin.php:69
+#: includes/class-admin.php:626
+msgid "Fonts"
+msgstr ""
+
+#: includes/class-admin.php:70
+msgid "JS Optimization"
+msgstr ""
+
+#: includes/class-admin.php:71
+#: includes/class-admin.php:628
+msgid "Media"
+msgstr ""
+
+#: includes/class-admin.php:72
+#: includes/class-admin.php:629
+msgid "CDN"
+msgstr ""
+
+#: includes/class-admin.php:73
+#: includes/class-admin.php:630
+msgid "Database"
+msgstr ""
+
+#: includes/class-admin.php:74
+#: includes/class-admin.php:5240
+msgid "Script Manager & Heartbeat"
+msgstr ""
+
+#: includes/class-admin.php:74
+#: includes/class-admin.php:631
+msgid "Script Manager"
+msgstr ""
+
+#: includes/class-admin.php:76
+msgid "WooCommerce Turbo"
+msgstr ""
+
+#: includes/class-admin.php:76
+#: includes/class-admin.php:635
+msgid "WooCommerce"
+msgstr ""
+
+#: includes/class-admin.php:78
+#: includes/class-admin.php:638
+msgid "Import / Export"
+msgstr ""
+
+#: includes/class-admin.php:79
+#: includes/class-admin.php:5182
+msgid "Advanced Rules"
+msgstr ""
+
+#: includes/class-admin.php:531
+msgid "Combine CSS Files"
+msgstr ""
+
+#: includes/class-admin.php:532
+msgid "Combining CSS files can change CSS execution order and may affect layout or dynamic styling."
+msgstr ""
+
+#: includes/class-admin.php:535
+msgid "Optimize CSS Delivery"
+msgstr ""
+
+#: includes/class-admin.php:536
+msgid "Optimizing CSS delivery can affect how styles are loaded and may impact theme or page rendering."
+msgstr ""
+
+#: includes/class-admin.php:539
+msgid "Inline Critical CSS"
+msgstr ""
+
+#: includes/class-admin.php:540
+msgid "Inlined critical CSS can improve first paint but may alter how page styles are applied."
+msgstr ""
+
+#: includes/class-admin.php:543
+msgid "Combine JavaScript Files"
+msgstr ""
+
+#: includes/class-admin.php:544
+msgid "Combining JavaScript may delay or change execution order and can affect scripts, widgets, and page behavior."
+msgstr ""
+
+#: includes/class-admin.php:547
+msgid "Defer JavaScript Execution"
+msgstr ""
+
+#: includes/class-admin.php:548
+msgid "Deferring JavaScript may prevent scripts from running at the expected time, affecting layout, sliders, or forms."
+msgstr ""
+
+#: includes/class-admin.php:551
+msgid "Enable Smart JS Delay"
+msgstr ""
+
+#: includes/class-admin.php:552
+msgid "Delaying scripts until user interaction can improve performance but may impact third-party integrations and dynamic content."
+msgstr ""
+
+#: includes/class-admin.php:555
+msgid "Enable Lazyload"
+msgstr ""
+
+#: includes/class-admin.php:556
+msgid "Lazyloading images can impact how media is displayed and may affect carousels, galleries, or Elementor layouts."
+msgstr ""
+
+#: includes/class-admin.php:559
+msgid "Lazyload iframes"
+msgstr ""
+
+#: includes/class-admin.php:560
+msgid "Lazyloading iframes may delay third-party embeds and affect interactive content or tracking scripts."
+msgstr ""
+
+#: includes/class-admin.php:563
+msgid "Lazyload videos"
+msgstr ""
+
+#: includes/class-admin.php:564
+msgid "Lazyloading videos can alter playback timing and may change how media is presented on pages."
+msgstr ""
+
+#: includes/class-admin.php:627
+msgid "JS"
+msgstr ""
+
+#: includes/class-admin.php:639
+msgid "Advanced"
+msgstr ""
+
+#: includes/class-admin.php:653
+msgid "FastLayer navigation"
+msgstr ""
+
+#: includes/class-admin.php:678
+msgid "Settings saved successfully."
+msgstr ""
+
+#: includes/class-admin.php:681
+msgid "Save Changes"
+msgstr ""
+
+#: includes/class-admin.php:694
+msgid "v"
+msgstr ""
+
+#: includes/class-admin.php:703
+msgid "Interface complexity mode"
+msgstr ""
+
+#: includes/class-admin.php:704
+msgid "Beginner View: Hides complex code/regex fields for a clean, easy setup"
+msgstr ""
+
+#: includes/class-admin.php:706
+msgid "Beginner"
+msgstr ""
+
+#: includes/class-admin.php:708
+msgid "Pro View: Shows all advanced exclusion and fine-tuning controls"
+msgstr ""
+
+#: includes/class-admin.php:710
+msgid "Pro"
+msgstr ""
+
+#: includes/class-admin.php:713
+msgid "Quick Search & Command Palette (Ctrl+K)"
+msgstr ""
+
+#: includes/class-admin.php:715
+msgid "Quick Search..."
+msgstr ""
+
+#. translators: %s: relative time ago
+#: includes/class-admin.php:726
+#, php-format
+msgid "Undo Last Change (Restore snapshot from %s ago)"
+msgstr ""
+
+#: includes/class-admin.php:731
+msgid "Switch colour scheme"
+msgstr ""
+
+#: includes/class-admin.php:731
+msgid "Colour scheme"
+msgstr ""
+
+#: includes/class-admin.php:734
+msgid "Quick settings"
+msgstr ""
+
+#: includes/class-admin.php:761
+msgid "Snapshot Restored"
+msgstr ""
+
+#: includes/class-admin.php:762
+msgid "Previous FastLayer configuration snapshot restored and caches refreshed successfully!"
+msgstr ""
+
+#: includes/class-admin.php:764
+msgid "Settings Saved"
+msgstr ""
+
+#: includes/class-admin.php:765
+msgid "Your FastLayer optimization settings have been saved and synchronized."
+msgstr ""
+
+#: includes/class-admin.php:767
+msgid "All Cache Purged"
+msgstr ""
+
+#: includes/class-admin.php:768
+msgid "All cached HTML pages and minified assets were cleared successfully!"
+msgstr ""
+
+#: includes/class-admin.php:770
+msgid "CSS/JS Cache Cleared"
+msgstr ""
+
+#: includes/class-admin.php:771
+msgid "Combined and minified CSS/JS assets were refreshed successfully!"
+msgstr ""
+
+#: includes/class-admin.php:775
+msgid "Performance Preset Activated"
+msgstr ""
+
+#. translators: %s: Name of the applied performance preset.
+#: includes/class-admin.php:778
+#, php-format
+msgid "Applied \"%s\" profile and refreshed all caches."
+msgstr ""
+
+#: includes/class-admin.php:783
+msgid "Configuration Imported"
+msgstr ""
+
+#: includes/class-admin.php:784
+msgid "FastLayer settings restored from JSON snapshot and caches cleared!"
+msgstr ""
+
+#: includes/class-admin.php:798
+msgid "Dismiss notification"
+msgstr ""
+
+#. translators: %s: comma-separated list of competing optimization plugins
+#: includes/class-admin.php:862
+#, php-format
+msgid "Smart Conflict Detector: %s is also active on this site."
+msgstr ""
+
+#: includes/class-admin.php:868
+msgid "Running two page caching or CSS/JS minification plugins simultaneously can cause broken layouts, duplicate script delaying, or slower server response times. For best results, keep only FastLayer active for caching and asset optimization."
+msgstr ""
+
+#: includes/class-admin.php:874
+msgid "Manage Plugins"
+msgstr ""
+
+#: includes/class-admin.php:969
+msgid "Safe Mode (Balanced)"
+msgstr ""
+
+#: includes/class-admin.php:970
+msgid "100% Theme Compatible"
+msgstr ""
+
+#: includes/class-admin.php:971
+msgid "Page caching, preloading, Instant Click (0ms), HTML/CSS/JS minification, Safe JS Defer, Font Swap & Preconnect, Heartbeat throttling, and WebP without aggressive script delaying."
+msgstr ""
+
+#: includes/class-admin.php:973
+msgid "Page Cache + Preload + Instant Click (0ms)"
+msgstr ""
+
+#: includes/class-admin.php:974
+msgid "HTML/CSS/JS Minify + Safe JS Defer + WebP"
+msgstr ""
+
+#: includes/class-admin.php:975
+msgid "Font Swap & Preconnect + Heartbeat Control (60s)"
+msgstr ""
+
+#: includes/class-admin.php:980
+msgid "Aggressive (Recommended)"
+msgstr ""
+
+#: includes/class-admin.php:981
+msgid "★ Best for 95+ PageSpeed"
+msgstr ""
+
+#: includes/class-admin.php:982
+msgid "Golden configuration: Page Cache, Smart JS Delay (interaction trigger), Non-Blocking CSS Delivery, Auto Critical CSS, Smart LCP Preload, Typography Engine, and WooCommerce Turbo."
+msgstr ""
+
+#: includes/class-admin.php:984
+msgid "Smart JS Delay + Non-Blocking CSS + Auto Critical CSS"
+msgstr ""
+
+#: includes/class-admin.php:985
+msgid "Smart LCP Preload + Google/Elementor Font Swap"
+msgstr ""
+
+#: includes/class-admin.php:986
+msgid "WooCommerce Turbo (Disable Cart Fragments & Bloat)"
+msgstr ""
+
+#: includes/class-admin.php:991
+msgid "Extreme Turbo (Max 100/100)"
+msgstr ""
+
+#: includes/class-admin.php:992
+msgid "Maximum Acceleration"
+msgstr ""
+
+#: includes/class-admin.php:993
+msgid "All Recommended optimizations plus Smart Unused CSS Engine (RUCSS), CSS Combination, Inline Critical CSS, and Progressive LQIP Blur Image Placeholders for maximum Core Web Vitals scores."
+msgstr ""
+
+#: includes/class-admin.php:995
+msgid "Everything in Recommended Preset"
+msgstr ""
+
+#: includes/class-admin.php:996
+msgid "Smart Unused CSS Engine (RUCSS) + Combine CSS"
+msgstr ""
+
+#: includes/class-admin.php:997
+msgid "Inline Critical CSS + Progressive LQIP Blur Placeholders"
+msgstr ""
+
+#: includes/class-admin.php:1073
+msgid "You do not have permission to change optimization settings."
+msgstr ""
+
+#: includes/class-admin.php:1079
+msgid "Invalid performance preset selected."
+msgstr ""
+
+#. translators: %s: Preset name
+#: includes/class-admin.php:1101
+#, php-format
+msgid "Preset \"%s\" applied and cache refreshed successfully!"
+msgstr ""
+
+#: includes/class-admin.php:1114
+msgid "You do not have permission to submit deactivation feedback."
+msgstr ""
+
+#: includes/class-admin.php:1242
+#: includes/class-admin.php:1631
+#: includes/class-admin.php:1817
+#: includes/class-admin.php:1851
+msgid "Permission denied."
+msgstr ""
+
+#: includes/class-admin.php:1255
+#: includes/class-admin.php:6301
+msgid "Page Cache & Preload"
+msgstr ""
+
+#: includes/class-admin.php:1260
+#: includes/class-admin.php:6307
+msgid "Instant Click (0ms Nav)"
+msgstr ""
+
+#: includes/class-admin.php:1266
+#: includes/class-admin.php:6313
+msgid "CSS & Font Swap"
+msgstr ""
+
+#: includes/class-admin.php:1276
+#: includes/class-admin.php:6319
+msgid "JS Defer / Smart Delay"
+msgstr ""
+
+#: includes/class-admin.php:1283
+#: includes/class-admin.php:6325
+msgid "WebP & Lazy Loading"
+msgstr ""
+
+#: includes/class-admin.php:1289
+#: includes/class-admin.php:6331
+msgid "Auto DB Cleanup"
+msgstr ""
+
+#: includes/class-admin.php:1293
+msgid "Unknown optimization pillar."
+msgstr ""
+
+#. translators: %s: Pillar name
+#: includes/class-admin.php:1313
+#, php-format
+msgid "%s enabled and caches refreshed!"
+msgstr ""
+
+#. translators: %s: Pillar name
+#: includes/class-admin.php:1318
+#, php-format
+msgid "%s disabled and caches refreshed."
+msgstr ""
+
+#: includes/class-admin.php:1334
+msgid "You do not have permission to export FastLayer settings."
+msgstr ""
+
+#: includes/class-admin.php:1352
+msgid "Failed to prepare settings export."
+msgstr ""
+
+#: includes/class-admin.php:1380
+msgid "You do not have permission to import FastLayer settings."
+msgstr ""
+
+#: includes/class-admin.php:1643
+msgid "Google PageSpeed Insights API requires a live, publicly accessible domain. Local test environments cannot be accessed by Google servers directly."
+msgstr ""
+
+#: includes/class-admin.php:1674
+msgid "Unable to retrieve audit score from Google."
+msgstr ""
+
+#: includes/class-admin.php:1751
+msgid "You are not allowed to view the preload status."
+msgstr ""
+
+#: includes/class-admin.php:1793
+msgid "All discovered pages are fully warmed and cached in high-speed static HTML."
+msgstr ""
+
+#: includes/class-admin.php:1837
+msgid "All cache cleared successfully!"
+msgstr ""
+
+#: includes/class-admin.php:1870
+msgid "Cache preload started successfully!"
+msgstr ""
+
+#: includes/class-admin.php:1892
+msgid "ImageKit test failed: Endpoint is missing. Please enter your ImageKit URL Endpoint first."
+msgstr ""
+
+#: includes/class-admin.php:1906
+#: includes/class-admin.php:1922
+msgid "ImageKit test failed: The endpoint format looks invalid. Use a full URL like https://ik.imagekit.io/your_endpoint"
+msgstr ""
+
+#. translators: %s: WP error from remote request.
+#: includes/class-admin.php:1962
+#, php-format
+msgid "ImageKit test failed: %s"
+msgstr ""
+
+#. translators: 1: rewrite mode, 2: tested URL, 3: HTTP code.
+#: includes/class-admin.php:1979
+#, php-format
+msgid "ImageKit test successful (%1$s): %2$s (HTTP %3$d)."
+msgstr ""
+
+#. translators: 1: rewrite mode, 2: tested URL, 3: HTTP code.
+#: includes/class-admin.php:1994
+#, php-format
+msgid "ImageKit test failed (%1$s): %2$s returned HTTP %3$d."
+msgstr ""
+
+#: includes/class-admin.php:2285
+msgid "No ImageKit URL available for testing."
+msgstr ""
+
+#: includes/class-admin.php:2297
+msgid "Duplicate path segments detected in rewritten URL path."
+msgstr ""
+
+#: includes/class-admin.php:2469
+msgid "You are not allowed to perform this action."
+msgstr ""
+
+#: includes/class-admin.php:2475
+#: includes/class-admin.php:4547
+#: includes/class-webp.php:1384
+msgid "Bulk WebP generation is currently disabled. Existing generated WebP files will continue working normally."
+msgstr ""
+
+#: includes/class-admin.php:2485
+msgid "WebP conversion is not supported on this server."
+msgstr ""
+
+#: includes/class-admin.php:2503
+msgid "You are not allowed to view WebP summary data."
+msgstr ""
+
+#: includes/class-admin.php:2512
+msgid "You are not allowed to save WebP run data."
+msgstr ""
+
+#: includes/class-admin.php:2891
+msgid "Generate WebP for Existing Images"
+msgstr ""
+
+#: includes/class-admin.php:2892
+#: includes/class-admin.php:4576
+msgid "Cancel Conversion"
+msgstr ""
+
+#: includes/class-admin.php:2893
+msgid "Starting WebP conversion..."
+msgstr ""
+
+#: includes/class-admin.php:2894
+msgid "Preparing next batch..."
+msgstr ""
+
+#. translators: %current%: current image number; %total%: total number of images.
+#: includes/class-admin.php:2896
+#, php-format
+msgid "Converting image %current% of %total%"
+msgstr ""
+
+#. translators: %converted%: number of images already converted; %total%: total number of images.
+#: includes/class-admin.php:2898
+#, php-format
+msgid "%converted% / %total% converted"
+msgstr ""
+
+#: includes/class-admin.php:2899
+msgid "WebP generation completed."
+msgstr ""
+
+#: includes/class-admin.php:2900
+#: includes/class-admin.php:4365
+msgid "WebP generation completed successfully."
+msgstr ""
+
+#: includes/class-admin.php:2901
+msgid "WebP generation failed."
+msgstr ""
+
+#: includes/class-admin.php:2902
+msgid "WebP generation stopped before completion. Please review the error details and try again."
+msgstr ""
+
+#: includes/class-admin.php:2903
+#: includes/class-admin.php:4590
+msgid "Ready"
+msgstr ""
+
+#: includes/class-admin.php:2904
+#: includes/class-admin.php:3069
+msgid "Running"
+msgstr ""
+
+#: includes/class-admin.php:2905
+#: includes/class-admin.php:3070
+#: includes/class-webp.php:1447
+msgid "Completed"
+msgstr ""
+
+#: includes/class-admin.php:2907
+#: includes/class-webp.php:1449
+msgid "Cancelled"
+msgstr ""
+
+#: includes/class-admin.php:2908
+msgid "No eligible JPEG or PNG images were found for conversion."
+msgstr ""
+
+#: includes/class-admin.php:2909
+msgid "No images needed WebP conversion."
+msgstr ""
+
+#: includes/class-admin.php:2910
+msgid "Cancelling WebP conversion after the current request..."
+msgstr ""
+
+#: includes/class-admin.php:2911
+msgid "WebP conversion was cancelled. Partial progress has been saved."
+msgstr ""
+
+#: includes/class-admin.php:2912
+msgid "WebP conversion cancelled."
+msgstr ""
+
+#: includes/class-admin.php:2913
+msgid "%percent%% complete"
+msgstr ""
+
+#: includes/class-admin.php:2914
+msgid "Choose JSON file"
+msgstr ""
+
+#. translators: %converted%: converted count; %failed%: failed count; %remaining%: remaining count. These are client-side JavaScript template tokens, not PHP sprintf placeholders.
+#: includes/class-admin.php:2916
+#, php-format
+msgid "%converted% converted, %failed% failed, %remaining% remaining."
+msgstr ""
+
+#: includes/class-admin.php:2917
+msgid "Refreshing conversion stats..."
+msgstr ""
+
+#: includes/class-admin.php:2918
+#: includes/class-admin.php:4557
+msgid "Loading conversion summary..."
+msgstr ""
+
+#: includes/class-admin.php:2919
+msgid "Unable to load current conversion summary."
+msgstr ""
+
+#: includes/class-admin.php:2920
+msgid "Conversion summary updated."
+msgstr ""
+
+#: includes/class-admin.php:2921
+msgid "%percent%% of eligible images already have WebP files."
+msgstr ""
+
+#: includes/class-admin.php:2922
+msgid "Last run: %time%"
+msgstr ""
+
+#. translators: %duration%: duration of the last WebP conversion run.
+#: includes/class-admin.php:2924
+#, php-format
+msgid "Duration: %duration%"
+msgstr ""
+
+#. translators: %status%: status of the last WebP conversion run.
+#: includes/class-admin.php:2926
+#, php-format
+msgid "Status: %status%"
+msgstr ""
+
+#: includes/class-admin.php:2927
+#: includes/class-admin.php:4575
+msgid "Pause Conversion"
+msgstr ""
+
+#: includes/class-admin.php:2928
+msgid "Resume Conversion"
+msgstr ""
+
+#: includes/class-admin.php:2929
+msgid "Pausing after the current batch..."
+msgstr ""
+
+#: includes/class-admin.php:2930
+msgid "Resuming WebP conversion..."
+msgstr ""
+
+#: includes/class-admin.php:2931
+#: includes/class-admin.php:3073
+msgid "Paused"
+msgstr ""
+
+#: includes/class-admin.php:2932
+msgid "WebP conversion is paused. Resume when you are ready."
+msgstr ""
+
+#: includes/class-admin.php:2933
+msgid "WebP conversion started. Processing batches in the background."
+msgstr ""
+
+#: includes/class-admin.php:2934
+msgid "Pause requested. Current batch will complete before stopping."
+msgstr ""
+
+#: includes/class-admin.php:2935
+msgid "Conversion paused after the current batch."
+msgstr ""
+
+#: includes/class-admin.php:2936
+msgid "Resuming conversion from the remaining images."
+msgstr ""
+
+#: includes/class-admin.php:2937
+msgid "Starting batch %page% (%processed% expected)."
+msgstr ""
+
+#. translators: %page%: batch page number; %processed%: images processed; %converted%: images converted; %failed%: images that failed. These are client-side JavaScript template tokens, not PHP sprintf placeholders.
+#: includes/class-admin.php:2939
+#, php-format
+msgid "Batch %page% completed: %processed% processed, %converted% converted, %failed% failed."
+msgstr ""
+
+#: includes/class-admin.php:2940
+msgid "Batch %page% progress: %processed% / %total%"
+msgstr ""
+
+#. translators: %page%: batch page number; %count%: total number of batches; %current%: current image number; %total%: total number of images. These are client-side JavaScript template tokens, not PHP sprintf placeholders.
+#: includes/class-admin.php:2942
+#, php-format
+msgid "Processing batch %page% of %count% - Converting image %current% of %total%"
+msgstr ""
+
+#. translators: %eta%: estimated time remaining for the WebP conversion.
+#: includes/class-admin.php:2944
+#, php-format
+msgid "Estimated time remaining: %eta%"
+msgstr ""
+
+#: includes/class-admin.php:2945
+#: includes/class-admin.php:4611
+msgid "ETA unavailable until conversion starts."
+msgstr ""
+
+#: includes/class-admin.php:2946
+#: includes/class-admin.php:4612
+msgid "View Detailed Logs"
+msgstr ""
+
+#: includes/class-admin.php:2947
+msgid "Hide Detailed Logs"
+msgstr ""
+
+#: includes/class-admin.php:2948
+msgid "Cleaning..."
+msgstr ""
+
+#: includes/class-admin.php:2949
+#: includes/class-admin.php:6043
+msgid "Clean Now"
+msgstr ""
+
+#: includes/class-admin.php:2953
+#: includes/class-admin.php:6084
+msgid "Database cleanup in progress"
+msgstr ""
+
+#: includes/class-admin.php:2954
+#: includes/class-admin.php:6085
+msgid "Starting database cleanup..."
+msgstr ""
+
+#: includes/class-admin.php:2955
+msgid "Removing selected records and optimizing tables. Please keep this tab open."
+msgstr ""
+
+#: includes/class-admin.php:2956
+msgid "Refreshing database statistics..."
+msgstr ""
+
+#: includes/class-admin.php:2957
+msgid "Database cleanup complete"
+msgstr ""
+
+#: includes/class-admin.php:2958
+msgid "Database cleanup failed"
+msgstr ""
+
+#. translators: %s: number of database rows removed.
+#: includes/class-admin.php:2960
+#, php-format
+msgid "Records removed: %s"
+msgstr ""
+
+#: includes/class-admin.php:2961
+msgid "No database cleanup action was selected, so nothing was removed."
+msgstr ""
+
+#: includes/class-admin.php:2962
+msgid "All cleanup counters now reflect fresh database queries."
+msgstr ""
+
+#: includes/class-admin.php:2963
+#: includes/class-admin.php:6101
+#: includes/class-admin.php:6125
+#: includes/class-admin.php:6284
+msgid "Close"
+msgstr ""
+
+#: includes/class-admin.php:2964
+#: includes/class-admin.php:6102
+msgid "Try Again"
+msgstr ""
+
+#: includes/class-admin.php:2965
+#: includes/class-admin.php:6094
+msgid "Cleanup results"
+msgstr ""
+
+#: includes/class-admin.php:2966
+msgid "Refreshing page..."
+msgstr ""
+
+#: includes/class-admin.php:2967
+msgid "Database cleanup already running"
+msgstr ""
+
+#: includes/class-admin.php:2970
+msgid "Queued. Warming pages in the background..."
+msgstr ""
+
+#: includes/class-admin.php:2971
+msgid "Running. Warming pages in the background..."
+msgstr ""
+
+#: includes/class-admin.php:2972
+msgid "Completed."
+msgstr ""
+
+#: includes/class-admin.php:2973
+msgid "Completed with errors."
+msgstr ""
+
+#: includes/class-admin.php:2974
+msgid "Failed."
+msgstr ""
+
+#: includes/class-admin.php:2975
+msgid "No preload job has been run yet."
+msgstr ""
+
+#: includes/class-admin.php:2976
+msgid "%processed% of %total% pages processed"
+msgstr ""
+
+#. translators: %succeeded%: number of pages warmed successfully.
+#: includes/class-admin.php:2978
+#, php-format
+msgid "%succeeded% warmed"
+msgstr ""
+
+#. translators: %failed%: number of pages that failed to warm.
+#: includes/class-admin.php:2980
+#, php-format
+msgid "%failed% failed"
+msgstr ""
+
+#. translators: %url%: page URL; %reason%: reason the page could not be warmed.
+#: includes/class-admin.php:2982
+#, php-format
+msgid "%url% (%reason%)"
+msgstr ""
+
+#: includes/class-admin.php:2983
+#: includes/class-admin.php:3104
+msgid "Pages that could not be warmed"
+msgstr ""
+
+#: includes/class-admin.php:2984
+#: includes/class-admin.php:4795
+msgid "Copy Example"
+msgstr ""
+
+#: includes/class-admin.php:2985
+msgid "Copied"
+msgstr ""
+
+#: includes/class-admin.php:2986
+msgid "Copy failed"
+msgstr ""
+
+#: includes/class-admin.php:2988
+msgid "Enter ImageKit endpoint to generate preview URL."
+msgstr ""
+
+#: includes/class-admin.php:2989
+msgid "Preview unavailable for this URL and mode combination."
+msgstr ""
+
+#: includes/class-admin.php:2992
+#: includes/class-admin.php:6122
+msgid "Apply Performance Preset"
+msgstr ""
+
+#: includes/class-admin.php:2993
+#: includes/class-admin.php:6131
+msgid "This will optimize caching, CSS/JS delivery, and script execution tailored for this profile. Any custom exclusions and CDN settings will be preserved."
+msgstr ""
+
+#: includes/class-admin.php:2994
+msgid "Applying preset settings..."
+msgstr ""
+
+#: includes/class-admin.php:2995
+msgid "Purging existing page & asset caches..."
+msgstr ""
+
+#: includes/class-admin.php:2996
+msgid "Writing static drop-in configuration..."
+msgstr ""
+
+#: includes/class-admin.php:2997
+msgid "Preset Activated Successfully!"
+msgstr ""
+
+#: includes/class-admin.php:2998
+msgid "Failed to Apply Preset"
+msgstr ""
+
+#: includes/class-admin.php:2999
+#: includes/class-admin.php:6174
+msgid "Confirm & Apply"
+msgstr ""
+
+#: includes/class-admin.php:3000
+#: includes/class-admin.php:6176
+msgid "Done"
+msgstr ""
+
+#: includes/class-admin.php:3001
+#: includes/class-admin.php:6171
+#: includes/class-admin.php:6889
+msgid "Cancel"
+msgstr ""
+
+#: includes/class-admin.php:3025
+msgid "Cache preload started in the background. Progress is shown below and you can safely leave this page."
+msgstr ""
+
+#: includes/class-admin.php:3029
+msgid "A cache preload job is already running, so this request did not start a second one."
+msgstr ""
+
+#: includes/class-admin.php:3037
+msgid "The cache preload job could not be started."
+msgstr ""
+
+#: includes/class-admin.php:3068
+msgid "Queued"
+msgstr ""
+
+#: includes/class-admin.php:3071
+msgid "Completed with errors"
+msgstr ""
+
+#: includes/class-admin.php:3072
+#: includes/class-admin.php:4621
+#: includes/class-webp.php:1451
+msgid "Failed"
+msgstr ""
+
+#: includes/class-admin.php:3076
+msgid "Not started"
+msgstr ""
+
+#: includes/class-admin.php:3082
+msgid "Cache preload status:"
+msgstr ""
+
+#: includes/class-admin.php:3142
+#: includes/class-admin.php:5484
+msgid "The uploaded file is not valid JSON."
+msgstr ""
+
+#: includes/class-admin.php:3143
+#: includes/class-admin.php:5485
+msgid "The uploaded file is not a valid .json file."
+msgstr ""
+
+#: includes/class-admin.php:3144
+#: includes/class-admin.php:5486
+msgid "The settings file could not be uploaded."
+msgstr ""
+
+#: includes/class-admin.php:3145
+#: includes/class-admin.php:5487
+msgid "The settings file could not be read."
+msgstr ""
+
+#: includes/class-admin.php:3146
+#: includes/class-admin.php:5488
+msgid "The settings file does not contain valid FastLayer settings."
+msgstr ""
+
+#: includes/class-admin.php:3147
+#: includes/class-admin.php:5490
+msgid "The imported settings could not be saved."
+msgstr ""
+
+#: includes/class-admin.php:3148
+#: includes/class-admin.php:5491
+msgid "No settings file was provided."
+msgstr ""
+
+#: includes/class-admin.php:3149
+#: includes/class-admin.php:5492
+msgid "The settings file is larger than 2 MB. A FastLayer export is only a few kilobytes, so the file is probably not an export."
+msgstr ""
+
+#: includes/class-admin.php:3151
+#: includes/class-admin.php:5494
+msgid "There was an error importing the settings file."
+msgstr ""
+
+#: includes/class-admin.php:3169
+msgid "Cached Pages"
+msgstr ""
+
+#: includes/class-admin.php:3170
+msgid "Static HTML Cache"
+msgstr ""
+
+#: includes/class-admin.php:3179
+msgid "Cache Storage"
+msgstr ""
+
+#: includes/class-admin.php:3180
+msgid "Disk space used"
+msgstr ""
+
+#: includes/class-admin.php:3189
+msgid "Cache Lifetime"
+msgstr ""
+
+#: includes/class-admin.php:3190
+msgid "Auto-clears after TTL"
+msgstr ""
+
+#: includes/class-admin.php:3198
+#: includes/class-admin.php:6401
+msgid "Active"
+msgstr ""
+
+#: includes/class-admin.php:3198
+msgid "Inactive"
+msgstr ""
+
+#: includes/class-admin.php:3199
+msgid "Engine Status"
+msgstr ""
+
+#: includes/class-admin.php:3200
+msgid "Serving static hits"
+msgstr ""
+
+#: includes/class-admin.php:3200
+msgid "Bypassing cache"
+msgstr ""
+
+#: includes/class-admin.php:3211
+msgid "One-Click Performance Presets"
+msgstr ""
+
+#: includes/class-admin.php:3213
+msgid "Instantly activate tailored performance profiles. Your custom exclusions, CDN, and ImageKit endpoints remain safely untouched."
+msgstr ""
+
+#: includes/class-admin.php:3238
+msgid "Re-apply Preset"
+msgstr ""
+
+#: includes/class-admin.php:3238
+msgid "Apply Preset"
+msgstr ""
+
+#: includes/class-admin.php:3262
+msgid "Google PageSpeed Insights"
+msgstr ""
+
+#: includes/class-admin.php:3264
+msgid "Audit real-world Core Web Vitals and mobile/desktop performance directly from Google."
+msgstr ""
+
+#: includes/class-admin.php:3284
+msgid "Good Performance"
+msgstr ""
+
+#: includes/class-admin.php:3284
+msgid "Needs Optimization"
+msgstr ""
+
+#: includes/class-admin.php:3284
+msgid "No Audit Yet"
+msgstr ""
+
+#. translators: %s: date/time
+#: includes/class-admin.php:3285
+#, php-format
+msgid "Last tested: %s"
+msgstr ""
+
+#. translators: %s: date/time
+#: includes/class-admin.php:3285
+msgid "Official Google API (Free)"
+msgstr ""
+
+#: includes/class-admin.php:3313
+msgid "Run Live PageSpeed Audit"
+msgstr ""
+
+#: includes/class-admin.php:3317
+msgid "Google Insights Report"
+msgstr ""
+
+#: includes/class-admin.php:3323
+msgid "Quick Actions"
+msgstr ""
+
+#: includes/class-admin.php:3325
+msgid "Instantly purge cached files or prime page discovery."
+msgstr ""
+
+#: includes/class-admin.php:3330
+#: includes/class-admin.php:3341
+#: includes/class-admin.php:3618
+msgid "Purge All Cache"
+msgstr ""
+
+#: includes/class-admin.php:3349
+#: includes/class-admin.php:3359
+msgid "Warm Cache (Preload)"
+msgstr ""
+
+#: includes/class-admin.php:3364
+msgid "Are you sure you want to restore default safe settings? This will resolve any frontend script or styling conflicts."
+msgstr ""
+
+#: includes/class-admin.php:3369
+msgid "Restore Safe Settings"
+msgstr ""
+
+#: includes/class-admin.php:3385
+msgid "Cache Settings"
+msgstr ""
+
+#: includes/class-admin.php:3385
+msgid "Manage page caching and preload behavior for your site."
+msgstr ""
+
+#: includes/class-admin.php:3554
+msgid "Queue Starting..."
+msgstr ""
+
+#: includes/class-admin.php:3554
+msgid "Warming Pages Live..."
+msgstr ""
+
+#: includes/class-admin.php:3557
+msgid "Fully Optimized & Warm"
+msgstr ""
+
+#: includes/class-admin.php:3560
+msgid "Partially Warmed"
+msgstr ""
+
+#: includes/class-admin.php:3563
+msgid "Idle / Ready to Warm"
+msgstr ""
+
+#: includes/class-admin.php:3570
+msgid "Cache Analytics & Real-Time Warming"
+msgstr ""
+
+#: includes/class-admin.php:3570
+msgid "Real-time static cache inspection, discovered URL coverage, and background cache warming engine."
+msgstr ""
+
+#. translators: %s: percentage
+#: includes/class-admin.php:3585
+#, php-format
+msgid "%s%% Cache Coverage"
+msgstr ""
+
+#: includes/class-admin.php:3592
+msgid "Background Preload Warming In Progress"
+msgstr ""
+
+#: includes/class-admin.php:3594
+msgid "Static HTML Cache & Speed Delivery"
+msgstr ""
+
+#. translators: 1: processed count, 2: total count
+#: includes/class-admin.php:3602
+#, php-format
+msgid "Warmed %1$s of %2$s discovered URLs. Continuing smoothly in the background."
+msgstr ""
+
+#. translators: 1: cached count, 2: discovered count
+#: includes/class-admin.php:3605
+#, php-format
+msgid "%1$s of %2$s public pages are cached in high-speed static HTML ready for instant delivery."
+msgstr ""
+
+#: includes/class-admin.php:3614
+msgid "Warming in Progress..."
+msgstr ""
+
+#: includes/class-admin.php:3614
+msgid "Start Cache Warming"
+msgstr ""
+
+#: includes/class-admin.php:3620
+msgid "Refresh Metrics"
+msgstr ""
+
+#. translators: %s: pending count
+#: includes/class-admin.php:3636
+#, php-format
+msgid "%s URLs queued for warming"
+msgstr ""
+
+#. translators: %s: pending count
+#: includes/class-admin.php:3639
+#, php-format
+msgid "%s pages pending warm-up"
+msgstr ""
+
+#: includes/class-admin.php:3653
+msgid "Discovered Pages"
+msgstr ""
+
+#: includes/class-admin.php:3655
+msgid "Posts, pages, categories & sitemap"
+msgstr ""
+
+#: includes/class-admin.php:3664
+msgid "Warmed & Cached"
+msgstr ""
+
+#: includes/class-admin.php:3666
+msgid "Serving 0ms static HTML"
+msgstr ""
+
+#: includes/class-admin.php:3675
+msgid "Pending in Queue"
+msgstr ""
+
+#: includes/class-admin.php:3677
+msgid "Awaiting background preloader"
+msgstr ""
+
+#: includes/class-admin.php:3686
+msgid "Disk Cache Size"
+msgstr ""
+
+#: includes/class-admin.php:3688
+msgid "wp-content/cache/wp-fastlayer"
+msgstr ""
+
+#: includes/class-admin.php:3697
+msgid "Discovered URLs & Warming Status"
+msgstr ""
+
+#: includes/class-admin.php:3698
+msgid "Live inspection of scanned website URLs, content types, and static cache files on disk."
+msgstr ""
+
+#: includes/class-admin.php:3701
+msgid "Filter URLs by title or path..."
+msgstr ""
+
+#: includes/class-admin.php:3709
+msgid "Page / URL"
+msgstr ""
+
+#: includes/class-admin.php:3710
+msgid "Type"
+msgstr ""
+
+#: includes/class-admin.php:3711
+#: includes/class-admin.php:4981
+msgid "Cache Status"
+msgstr ""
+
+#: includes/class-admin.php:3712
+msgid "Last Updated"
+msgstr ""
+
+#: includes/class-admin.php:3713
+msgid "Link"
+msgstr ""
+
+#: includes/class-admin.php:3719
+msgid "No published pages discovered yet."
+msgstr ""
+
+#: includes/class-admin.php:3737
+msgid "Cached (0ms)"
+msgstr ""
+
+#: includes/class-admin.php:3742
+msgid "In Queue"
+msgstr ""
+
+#: includes/class-admin.php:3747
+msgid "Pending"
+msgstr ""
+
+#: includes/class-admin.php:3755
+msgid "Open page in new tab"
+msgstr ""
+
+#: includes/class-admin.php:3765
+msgid "No matching URLs found for the current search filter."
+msgstr ""
+
+#: includes/class-admin.php:3778
+msgid "Per page:"
+msgstr ""
+
+#: includes/class-admin.php:3811
+#: includes/class-admin.php:3814
+msgid "Homepage"
+msgstr ""
+
+#: includes/class-admin.php:3817
+msgid "Dynamic"
+msgstr ""
+
+#: includes/class-admin.php:3840
+msgid "Page"
+msgstr ""
+
+#: includes/class-admin.php:3840
+msgid "Post"
+msgstr ""
+
+#: includes/class-admin.php:3842
+msgid "ago"
+msgstr ""
+
+#: includes/class-admin.php:3842
+msgid "Unknown"
+msgstr ""
+
+#: includes/class-admin.php:3845
+msgid "(No title)"
+msgstr ""
+
+#: includes/class-admin.php:3875
+msgid "Category"
+msgstr ""
+
+#: includes/class-admin.php:3878
+msgid "Archive"
+msgstr ""
+
+#: includes/class-admin.php:3894
+msgid "Minify HTML output, optimize CSS delivery, combine stylesheets, and manage Critical CSS."
+msgstr ""
+
+#: includes/class-admin.php:3900
+msgid "HTML Optimization"
+msgstr ""
+
+#: includes/class-admin.php:3900
+msgid "Minify HTML output, strip unnecessary comments, and collapse whitespace to reduce document transfer size."
+msgstr ""
+
+#: includes/class-admin.php:3905
+msgid "Enable HTML Minification"
+msgstr ""
+
+#: includes/class-admin.php:3907
+msgid "Minify HTML output by removing comments and whitespace from HTML pages."
+msgstr ""
+
+#: includes/class-admin.php:3913
+msgid "Remove HTML Comments"
+msgstr ""
+
+#: includes/class-admin.php:3915
+msgid "Remove HTML comments from the page output. This includes comments that are not critical for site rendering."
+msgstr ""
+
+#: includes/class-admin.php:3921
+msgid "Remove HTML Whitespace"
+msgstr ""
+
+#: includes/class-admin.php:3923
+msgid "Collapse extra whitespace in HTML output to reduce page size."
+msgstr ""
+
+#: includes/class-admin.php:3929
+msgid "Preserve Gutenberg Block Comments"
+msgstr ""
+
+#: includes/class-admin.php:3931
+msgid "Keep Gutenberg block comments like <!-- wp:paragraph --> so block markup remains intact."
+msgstr ""
+
+#: includes/class-admin.php:4040
+msgid "Generate Critical CSS Sample"
+msgstr ""
+
+#: includes/class-admin.php:4066
+msgid "Fonts & Typography"
+msgstr ""
+
+#: includes/class-admin.php:4066
+msgid "Eliminate render-blocking webfont delays, preconnect Google Fonts, and enforce font-display: swap for Elementor & custom fonts."
+msgstr ""
+
+#: includes/class-admin.php:4077
+msgid "FastLayer Typography Engine"
+msgstr ""
+
+#: includes/class-admin.php:4079
+msgid "Zero Webfont Latency & Instant Text Rendering"
+msgstr ""
+
+#: includes/class-admin.php:4080
+msgid "Webfonts often cause up to 1,100ms+ of render delay and layout shifts (CLS). FastLayer loads fonts in parallel with HTML, auto-injects font-display: swap, and preconnects font CDNs for instantaneous First Contentful Paint."
+msgstr ""
+
+#: includes/class-admin.php:4085
+msgid "Est. Speed Savings"
+msgstr ""
+
+#: includes/class-admin.php:4089
+msgid "Preloaded Fonts"
+msgstr ""
+
+#: includes/class-admin.php:4098
+msgid "Google Fonts Turbo-Engine"
+msgstr ""
+
+#: includes/class-admin.php:4105
+msgid "Enforce font-display: swap on Google Fonts"
+msgstr ""
+
+#: includes/class-admin.php:4107
+msgid "Appends display=swap to Google Fonts requests so the browser displays fallback text immediately while the custom webfont downloads in the background."
+msgstr ""
+
+#: includes/class-admin.php:4114
+msgid "Preconnect to Google Fonts (fonts.gstatic.com)"
+msgstr ""
+
+#: includes/class-admin.php:4116
+msgid "Performs early DNS lookups, TLS negotiation, and TCP handshakes to Google Fonts CDNs ahead of stylesheet discovery, saving 100ms–300ms on mobile devices."
+msgstr ""
+
+#: includes/class-admin.php:4124
+msgid "Elementor & Custom Webfonts Optimizer"
+msgstr ""
+
+#: includes/class-admin.php:4131
+msgid "Enforce font-display: swap on Elementor & Font Awesome Icons"
+msgstr ""
+
+#: includes/class-admin.php:4133
+msgid "Injects swap mode directly into Font Awesome Solid (fa-solid-900.woff2), Brands (fa-brands-400.woff2), and eicons to eliminate Lighthouse \"Ensure text remains visible during webfont load\" warnings."
+msgstr ""
+
+#: includes/class-admin.php:4140
+msgid "Auto-Inject font-display: swap for All @font-face Rules"
+msgstr ""
+
+#: includes/class-admin.php:4142
+msgid "Scans all inline style blocks and processed CSS files to guarantee that any theme or plugin @font-face declaration without font-display automatically receives font-display: swap."
+msgstr ""
+
+#: includes/class-admin.php:4148
+msgid "Pro Tip for Elementor Sites:"
+msgstr ""
+
+#: includes/class-admin.php:4149
+msgid "In your WordPress Admin, go to Elementor ➔ Settings ➔ Features and set \"Inline Font Icons\" to Active. This renders icons as lightweight inline SVGs with zero .woff2 font downloads!"
+msgstr ""
+
+#: includes/class-admin.php:4158
+msgid "Critical Webfonts Preload Hub (Eliminates 1,110ms Delay)"
+msgstr ""
+
+#: includes/class-admin.php:4165
+msgid "Enable Critical Webfont Preloading"
+msgstr ""
+
+#: includes/class-admin.php:4167
+msgid "Injects <link rel=\"preload\" as=\"font\" crossorigin> into the document <head>. Fonts are downloaded in parallel with initial HTML, ensuring they are ready before first paint."
+msgstr ""
+
+#: includes/class-admin.php:4171
+msgid "Font URLs to Preload (One URL per line):"
+msgstr ""
+
+#: includes/class-admin.php:4173
+msgid "Enter root-relative paths (e.g. /wp-content/...) or full URLs to your .woff2 or .woff files. Supported formats: .woff2 (recommended), .woff, .ttf, .otf."
+msgstr ""
+
+#: includes/class-admin.php:4177
+msgid "1-Click Quick Presets:"
+msgstr ""
+
+#: includes/class-admin.php:4181
+msgid "+ Elementor Font Awesome (Solid & Brands)"
+msgstr ""
+
+#: includes/class-admin.php:4185
+msgid "+ Elementor Eicons"
+msgstr ""
+
+#: includes/class-admin.php:4189
+msgid "Clear List"
+msgstr ""
+
+#: includes/class-admin.php:4199
+msgid "Font Hygiene & Unused Asset Cleanup"
+msgstr ""
+
+#: includes/class-admin.php:4206
+msgid "Disable Dashicons for Public Visitors"
+msgstr ""
+
+#: includes/class-admin.php:4208
+msgid "Unloads WordPress admin Dashicons CSS and font files for visitors who are not logged in. Eliminates an unnecessary HTTP request and ~30KB of unneeded styles."
+msgstr ""
+
+#: includes/class-admin.php:4223
+msgid "JavaScript Optimization"
+msgstr ""
+
+#: includes/class-admin.php:4223
+msgid "Minify and defer/async JavaScript to reduce render-blocking."
+msgstr ""
+
+#: includes/class-admin.php:4338
+msgid "Media Optimization"
+msgstr ""
+
+#: includes/class-admin.php:4338
+msgid "Configure WebP conversion and lazy-loading for images and media."
+msgstr ""
+
+#: includes/class-admin.php:4343
+msgid "WebP conversion is currently unavailable on this server. Please enable GD with WebP support or install/configure Imagick with WebP support."
+msgstr ""
+
+#: includes/class-admin.php:4345
+msgid "Detected support details:"
+msgstr ""
+
+#. translators: 1: GD library status, 2: GD WebP support status, 3: Imagick installed status, 4: Imagick WebP support status.
+#: includes/class-admin.php:4351
+#: includes/class-admin.php:4388
+#, php-format
+msgid "GD installed: %1$s, GD WebP support: %2$s, Imagick installed: %3$s, Imagick WebP support: %4$s."
+msgstr ""
+
+#. translators: %d: number of images processed.
+#: includes/class-admin.php:4370
+#, php-format
+msgid "%d image(s) processed."
+msgstr ""
+
+#: includes/class-admin.php:4380
+msgid "WebP conversion is not supported on this server. Please enable GD WebP or Imagick."
+msgstr ""
+
+#: includes/class-admin.php:4382
+msgid "Server WebP support details:"
+msgstr ""
+
+#: includes/class-admin.php:4400
+msgid "No WebP images were generated. Verify that JPEG/PNG attachments exist and that the server supports WebP."
+msgstr ""
+
+#: includes/class-admin.php:4501
+msgid "Smart LCP Last Detection Report"
+msgstr ""
+
+#: includes/class-admin.php:4505
+msgid "Detected LCP Asset"
+msgstr ""
+
+#: includes/class-admin.php:4509
+msgid "Preload URL"
+msgstr ""
+
+#: includes/class-admin.php:4513
+msgid "Preload Applied"
+msgstr ""
+
+#: includes/class-admin.php:4517
+msgid "Eager Loading Applied"
+msgstr ""
+
+#: includes/class-admin.php:4521
+msgid "Background Detected"
+msgstr ""
+
+#: includes/class-admin.php:4525
+msgid "Final ImageKit URL"
+msgstr ""
+
+#: includes/class-admin.php:4554
+msgid "Current conversion summary"
+msgstr ""
+
+#: includes/class-admin.php:4560
+msgid "Eligible images"
+msgstr ""
+
+#: includes/class-admin.php:4561
+msgid "Already converted"
+msgstr ""
+
+#: includes/class-admin.php:4562
+msgid "Still pending"
+msgstr ""
+
+#: includes/class-admin.php:4563
+msgid "Coverage"
+msgstr ""
+
+#: includes/class-admin.php:4566
+msgid "Last run"
+msgstr ""
+
+#: includes/class-admin.php:4567
+msgid "Last duration"
+msgstr ""
+
+#: includes/class-admin.php:4568
+msgid "Last status"
+msgstr ""
+
+#: includes/class-admin.php:4580
+msgid "This will convert existing JPEG and PNG attachments to WebP in batches. The process can resume safely if interrupted."
+msgstr ""
+
+#: includes/class-admin.php:4582
+msgid "WebP conversion is unavailable because the server does not currently support GD WebP or Imagick WebP. Enable one of those extensions to use bulk generation."
+msgstr ""
+
+#: includes/class-admin.php:4591
+msgid "WebP conversion progress"
+msgstr ""
+
+#: includes/class-admin.php:4603
+msgid "0 / 0 converted"
+msgstr ""
+
+#: includes/class-admin.php:4606
+msgid "Waiting to start WebP conversion."
+msgstr ""
+
+#: includes/class-admin.php:4607
+msgid "0 converted, 0 failed, 0 remaining."
+msgstr ""
+
+#: includes/class-admin.php:4610
+msgid "Batch progress will appear here when conversion starts."
+msgstr ""
+
+#: includes/class-admin.php:4616
+msgid "Total images"
+msgstr ""
+
+#: includes/class-admin.php:4617
+msgid "Converted"
+msgstr ""
+
+#: includes/class-admin.php:4618
+msgid "Remaining"
+msgstr ""
+
+#: includes/class-admin.php:4619
+msgid "Processed"
+msgstr ""
+
+#: includes/class-admin.php:4620
+msgid "Current batch"
+msgstr ""
+
+#: includes/class-admin.php:4680
+msgid "Not Configured"
+msgstr ""
+
+#: includes/class-admin.php:4684
+msgid "Invalid Endpoint"
+msgstr ""
+
+#: includes/class-admin.php:4687
+msgid "Connected"
+msgstr ""
+
+#: includes/class-admin.php:4705
+msgid "CDN & Media Delivery"
+msgstr ""
+
+#: includes/class-admin.php:4705
+msgid "Accelerate global asset delivery and real-time image optimization with CDN and ImageKit."
+msgstr ""
+
+#: includes/class-admin.php:4715
+msgid "Global CDN Integration (Static Assets)"
+msgstr ""
+
+#: includes/class-admin.php:4722
+msgid "Enable CDN Replacement"
+msgstr ""
+
+#: includes/class-admin.php:4724
+msgid "Automatically rewrite internal CSS, JavaScript, and font URLs to your external CDN hostname for reduced server load and faster global delivery."
+msgstr ""
+
+#: includes/class-admin.php:4728
+msgid "CDN Hostname / CNAME"
+msgstr ""
+
+#: includes/class-admin.php:4730
+msgid "Enter your CDN domain, for example https://cdn.example.com. FastLayer rewrites supported internal asset URLs automatically."
+msgstr ""
+
+#: includes/class-admin.php:4739
+msgid "ImageKit CDN (Images & Next-Gen Media)"
+msgstr ""
+
+#: includes/class-admin.php:4750
+msgid "CDN Delivery: Active"
+msgstr ""
+
+#: includes/class-admin.php:4754
+msgid "Local Optimization: Compatible"
+msgstr ""
+
+#: includes/class-admin.php:4758
+msgid "Auto WebP/AVIF: Enabled"
+msgstr ""
+
+#: includes/class-admin.php:4769
+msgid "Get ImageKit Account"
+msgstr ""
+
+#: includes/class-admin.php:4770
+msgid "Sign up for a free ImageKit account (includes 20GB free monthly bandwidth)."
+msgstr ""
+
+#: includes/class-admin.php:4775
+msgid "Create Free Account"
+msgstr ""
+
+#: includes/class-admin.php:4785
+msgid "Copy URL Endpoint"
+msgstr ""
+
+#: includes/class-admin.php:4786
+msgid "Copy your unique endpoint from ImageKit Dashboard -> URL Endpoint."
+msgstr ""
+
+#: includes/class-admin.php:4804
+msgid "Test Connection"
+msgstr ""
+
+#: includes/class-admin.php:4805
+msgid "Enter endpoint below, save settings, and test connectivity."
+msgstr ""
+
+#: includes/class-admin.php:4811
+msgid "Test CDN URL"
+msgstr ""
+
+#: includes/class-admin.php:4822
+msgid "Enable ImageKit for Image Delivery"
+msgstr ""
+
+#: includes/class-admin.php:4824
+msgid "Serve all your WordPress media uploads through ImageKit edge nodes with automatic compression and next-gen format conversion."
+msgstr ""
+
+#: includes/class-admin.php:4828
+msgid "ImageKit URL Endpoint"
+msgstr ""
+
+#: includes/class-admin.php:4830
+msgid "Found in your ImageKit Dashboard under \"URL Endpoints\" (e.g. https://ik.imagekit.io/your_name)."
+msgstr ""
+
+#: includes/class-admin.php:4834
+msgid "ImageKit Origin Path Mode"
+msgstr ""
+
+#: includes/class-admin.php:4836
+msgid "Full Uploads Path (/wp-content/uploads/...) - Recommended"
+msgstr ""
+
+#: includes/class-admin.php:4837
+msgid "Uploads Relative Path (/YYYY/MM/file.jpg)"
+msgstr ""
+
+#: includes/class-admin.php:4839
+msgid "Standard WordPress origins should use \"Full Uploads Path\". Use \"Uploads Relative Path\" only if your ImageKit origin mapping already points directly to /wp-content/uploads."
+msgstr ""
+
+#: includes/class-admin.php:4846
+msgid "Live URL Transformation Preview"
+msgstr ""
+
+#: includes/class-admin.php:4847
+msgid "Real-time"
+msgstr ""
+
+#: includes/class-admin.php:4851
+msgid "Original URL"
+msgstr ""
+
+#: includes/class-admin.php:4858
+msgid "Rewritten ImageKit CDN URL"
+msgstr ""
+
+#: includes/class-admin.php:4867
+msgid "ImageKit is enabled, but the URL Endpoint is missing. Images cannot be rewritten until you provide your endpoint."
+msgstr ""
+
+#: includes/class-admin.php:4876
+msgid "Image Optimization & Transformations"
+msgstr ""
+
+#: includes/class-admin.php:4883
+msgid "Auto Quality Compression (q-auto)"
+msgstr ""
+
+#: includes/class-admin.php:4885
+msgid "Automatically optimizes image compression for minimal byte size while preserving visual quality."
+msgstr ""
+
+#: includes/class-admin.php:4892
+msgid "Auto Format Delivery (WebP / AVIF)"
+msgstr ""
+
+#: includes/class-admin.php:4894
+msgid "Delivers next-gen WebP or AVIF formats automatically based on client browser support."
+msgstr ""
+
+#: includes/class-admin.php:4898
+msgid "Auto Format Mode"
+msgstr ""
+
+#: includes/class-admin.php:4900
+msgid "Standard Auto Format (f-auto)"
+msgstr ""
+
+#: includes/class-admin.php:4901
+msgid "Modern Format Negotiation (fm-auto) - Recommended"
+msgstr ""
+
+#: includes/class-admin.php:4903
+msgid "fm-auto provides advanced format negotiation with AVIF priority when supported by the visiting browser."
+msgstr ""
+
+#: includes/class-admin.php:4907
+msgid "Max Oversize Ratio"
+msgstr ""
+
+#: includes/class-admin.php:4909
+msgid "Capped transform width multiple compared to rendered display width. Prevents loading needlessly large images. Recommended: 1.5"
+msgstr ""
+
+#: includes/class-admin.php:4917
+msgid "Diagnostics & Developer Tools"
+msgstr ""
+
+#: includes/class-admin.php:4924
+msgid "Runtime Width Correction (WP_DEBUG)"
+msgstr ""
+
+#: includes/class-admin.php:4926
+msgid "When WP_DEBUG is enabled, dynamically adjusts oversized ImageKit URLs before loading based on container dimensions."
+msgstr ""
+
+#: includes/class-admin.php:4933
+msgid "Frontend Image Inspection HUD Overlay (WP_DEBUG)"
+msgstr ""
+
+#: includes/class-admin.php:4935
+msgid "Displays an admin-only HUD over front-end images showing rendered width, transform width, and oversize factor."
+msgstr ""
+
+#: includes/class-admin.php:4940
+msgid "External Tools & Quick Actions"
+msgstr ""
+
+#: includes/class-admin.php:4945
+msgid "ImageKit Dashboard"
+msgstr ""
+
+#: includes/class-admin.php:4949
+msgid "Documentation"
+msgstr ""
+
+#: includes/class-admin.php:4953
+msgid "Test CDN Connectivity"
+msgstr ""
+
+#: includes/class-admin.php:4958
+msgid "Generate Debug Report"
+msgstr ""
+
+#: includes/class-admin.php:4968
+msgid "Live ImageKit Edge Response Details"
+msgstr ""
+
+#: includes/class-admin.php:4973
+msgid "HTTP Status"
+msgstr ""
+
+#: includes/class-admin.php:4977
+msgid "Content-Type"
+msgstr ""
+
+#: includes/class-admin.php:4985
+msgid "Modern Format Delivered"
+msgstr ""
+
+#: includes/class-admin.php:4986
+msgid "Yes (Next-Gen)"
+msgstr ""
+
+#: includes/class-admin.php:4986
+msgid "Standard"
+msgstr ""
+
+#: includes/class-admin.php:4989
+msgid "Detected Format"
+msgstr ""
+
+#: includes/class-admin.php:4993
+msgid "Cache-Control Header"
+msgstr ""
+
+#: includes/class-admin.php:4997
+msgid "Normalized Path"
+msgstr ""
+
+#: includes/class-admin.php:5002
+msgid "Path Warning"
+msgstr ""
+
+#: includes/class-admin.php:5008
+msgid "Debug Error"
+msgstr ""
+
+#: includes/class-admin.php:5020
+msgid "Responsive Image Debug JSON Report"
+msgstr ""
+
+#: includes/class-admin.php:5023
+msgid "Download JSON"
+msgstr ""
+
+#: includes/class-admin.php:5033
+msgid "How ImageKit CDN Works With FastLayer"
+msgstr ""
+
+#: includes/class-admin.php:5037
+msgid "Images Stay on Your Server"
+msgstr ""
+
+#: includes/class-admin.php:5038
+msgid "Your original images remain safely hosted on your WordPress server. Nothing is deleted or modified."
+msgstr ""
+
+#: includes/class-admin.php:5042
+msgid "Automatic Edge Rewriting"
+msgstr ""
+
+#: includes/class-admin.php:5043
+msgid "FastLayer seamlessly converts image URLs in your HTML to point to your ImageKit endpoint during page generation."
+msgstr ""
+
+#: includes/class-admin.php:5047
+msgid "Global CDN & Optimization"
+msgstr ""
+
+#: includes/class-admin.php:5048
+msgid "ImageKit pulls the image once, optimizes it, converts to WebP/AVIF on the fly, and caches it globally on edge servers."
+msgstr ""
+
+#: includes/class-admin.php:5182
+msgid "Exclude URLs, cookies and user agents from caching for compatibility."
+msgstr ""
+
+#: includes/class-admin.php:5190
+msgid "URLs to never cache (one per line)"
+msgstr ""
+
+#: includes/class-admin.php:5192
+msgid "Enter URLs that should never be cached. One URL per line. You can use wildcards like /category/*"
+msgstr ""
+
+#: includes/class-admin.php:5199
+msgid "Cookies to never cache (one per line)"
+msgstr ""
+
+#: includes/class-admin.php:5201
+msgid "Enter cookie names that should prevent caching when present. One cookie per line."
+msgstr ""
+
+#: includes/class-admin.php:5208
+msgid "User agents to never cache (one per line)"
+msgstr ""
+
+#: includes/class-admin.php:5210
+msgid "Enter user agent strings that should never be cached. One user agent per line."
+msgstr ""
+
+#: includes/class-admin.php:5220
+msgid "Enable Debug Mode"
+msgstr ""
+
+#: includes/class-admin.php:5222
+msgid "Enable debug logging to troubleshoot caching issues. When enabled, the last cache decision (hit, miss, and the exact skip reason) is recorded for the Dashboard debug panel, and diagnostic events are written to the standard WordPress debug log."
+msgstr ""
+
+#: includes/class-admin.php:5240
+msgid "Asset CleanUp style script dequeueing and WordPress Heartbeat API frequency control."
+msgstr ""
+
+#: includes/class-admin.php:5248
+msgid "WordPress Heartbeat Control"
+msgstr ""
+
+#: includes/class-admin.php:5250
+msgid "Heartbeat Behavior"
+msgstr ""
+
+#: includes/class-admin.php:5252
+msgid "Reduce Frequency (Recommended - 60s)"
+msgstr ""
+
+#: includes/class-admin.php:5253
+msgid "Disable Completely"
+msgstr ""
+
+#: includes/class-admin.php:5254
+msgid "Default WordPress Behavior (15s)"
+msgstr ""
+
+#: includes/class-admin.php:5256
+msgid "Slow down or disable WordPress background AJAX polling to dramatically reduce CPU usage on your web server."
+msgstr ""
+
+#: includes/class-admin.php:5260
+msgid "Frontend Heartbeat"
+msgstr ""
+
+#: includes/class-admin.php:5262
+msgid "Disable on Frontend (Recommended)"
+msgstr ""
+
+#: includes/class-admin.php:5263
+msgid "Follow Global Frequency"
+msgstr ""
+
+#: includes/class-admin.php:5264
+msgid "Default WordPress Behavior"
+msgstr ""
+
+#: includes/class-admin.php:5266
+msgid "Frontend visitors rarely need the Heartbeat API. Disabling it on public pages frees server resources for actual page generation."
+msgstr ""
+
+#: includes/class-admin.php:5270
+msgid "Heartbeat Interval (Seconds)"
+msgstr ""
+
+#: includes/class-admin.php:5272
+msgid "Heartbeat tick interval in seconds (default WordPress interval is 15s; 60s is recommended to save 75% server queries)."
+msgstr ""
+
+#: includes/class-admin.php:5278
+msgid "Asset CleanUp & Script Manager"
+msgstr ""
+
+#: includes/class-admin.php:5283
+msgid "Enable Asset Script Manager"
+msgstr ""
+
+#: includes/class-admin.php:5285
+msgid "Allows selective unloading of unused script and style handles."
+msgstr ""
+
+#: includes/class-admin.php:5289
+msgid "Disabled Script Handles (one per line)"
+msgstr ""
+
+#: includes/class-admin.php:5291
+msgid "Enter WordPress script handles to completely dequeue from frontend page loads."
+msgstr ""
+
+#: includes/class-admin.php:5295
+msgid "Disabled Style Handles (one per line)"
+msgstr ""
+
+#: includes/class-admin.php:5297
+msgid "Enter WordPress stylesheet handles to completely dequeue from frontend page loads."
+msgstr ""
+
+#: includes/class-admin.php:5303
+msgid "WordPress Security & Bloat Hardening"
+msgstr ""
+
+#: includes/class-admin.php:5309
+msgid "Disable XML-RPC & Pingback Headers (Recommended)"
+msgstr ""
+
+#: includes/class-admin.php:5311
+msgid "Disables XML-RPC authentication endpoints, removes the X-Pingback HTTP header, and strips the RSD link from <head> to prevent brute-force and DDoS amplification attacks."
+msgstr ""
+
+#: includes/class-admin.php:5318
+msgid "Hide WordPress Version (wp_generator)"
+msgstr ""
+
+#: includes/class-admin.php:5320
+msgid "Removes the <meta name=\"generator\"> version tag from HTML source and RSS feeds so automated scanners cannot fingerprint your WordPress version."
+msgstr ""
+
+#: includes/class-admin.php:5327
+msgid "Disable Self-Pingbacks"
+msgstr ""
+
+#: includes/class-admin.php:5329
+msgid "Prevents WordPress from sending pingback notifications and comment bloat to your own posts when linking internally."
+msgstr ""
+
+#: includes/class-admin.php:5336
+msgid "Send Safe HTTP Security Headers"
+msgstr ""
+
+#: includes/class-admin.php:5338
+msgid "Adds X-Content-Type-Options: nosniff, X-Frame-Options: SAMEORIGIN, and Referrer-Policy: strict-origin-when-cross-origin to frontend and cached responses."
+msgstr ""
+
+#: includes/class-admin.php:5345
+msgid "Permissions-Policy Header"
+msgstr ""
+
+#: includes/class-admin.php:5347
+msgid "Sends Permissions-Policy: camera=(), microphone=(), geolocation=() to prevent rogue third-party scripts from unauthorized hardware access."
+msgstr ""
+
+#: includes/class-admin.php:5354
+msgid "Block Malicious Exploit Query Strings"
+msgstr ""
+
+#: includes/class-admin.php:5356
+msgid "Intercepts and blocks common SQL injection, remote code execution (eval, base64_encode), and path traversal probing with zero server overhead before WordPress queries run."
+msgstr ""
+
+#: includes/class-admin.php:5363
+msgid "Block Author Scanning & User Enumeration"
+msgstr ""
+
+#: includes/class-admin.php:5365
+msgid "Redirects /?author=N scans to the homepage and restricts public unauthenticated REST API /wp/v2/users endpoints to prevent bot harvesting of admin usernames."
+msgstr ""
+
+#: includes/class-admin.php:5372
+msgid "Disable Application Passwords"
+msgstr ""
+
+#: includes/class-admin.php:5374
+msgid "Disables WordPress Application Passwords for sites that do not use remote REST API mobile apps, closing an unnecessary authentication attack vector."
+msgstr ""
+
+#: includes/class-admin.php:5393
+msgid "WooCommerce Turbo Engine"
+msgstr ""
+
+#: includes/class-admin.php:5393
+msgid "Accelerate WooCommerce stores, disable heavy cart fragments on non-shop pages, and optimize eCommerce assets."
+msgstr ""
+
+#: includes/class-admin.php:5398
+msgid "WooCommerce is not currently active."
+msgstr ""
+
+#: includes/class-admin.php:5398
+msgid "These optimizations will automatically take effect whenever WooCommerce is installed and activated."
+msgstr ""
+
+#: includes/class-admin.php:5406
+msgid "E-Commerce Turbo Features"
+msgstr ""
+
+#: includes/class-admin.php:5412
+msgid "Enable WooCommerce Turbo Engine"
+msgstr ""
+
+#: includes/class-admin.php:5414
+msgid "Master toggle for WooCommerce-specific speed and caching optimizations."
+msgstr ""
+
+#: includes/class-admin.php:5421
+msgid "Disable Cart Fragments on Non-Shop Pages (Huge Speedup)"
+msgstr ""
+
+#: includes/class-admin.php:5423
+msgid "By default, WooCommerce triggers an uncacheable /?wc-ajax=get_refreshed_fragments AJAX request on every single page load. Disabling it on regular blog posts and landing pages eliminates this server bottleneck."
+msgstr ""
+
+#: includes/class-admin.php:5430
+msgid "Dequeue WooCommerce Styles on Non-Shop Pages"
+msgstr ""
+
+#: includes/class-admin.php:5432
+msgid "Unloads woocommerce-general, woocommerce-layout, and smallscreen styles on pages that do not contain products or store layouts."
+msgstr ""
+
+#: includes/class-admin.php:5439
+msgid "Defer WooCommerce Scripts on Shop Pages"
+msgstr ""
+
+#: includes/class-admin.php:5441
+msgid "Adds defer attribute to heavy eCommerce scripts (add-to-cart, zoom, flexslider, photoswipe) to prevent them from blocking the initial page render."
+msgstr ""
+
+#: includes/class-admin.php:5462
+msgid "Import / Export Settings"
+msgstr ""
+
+#: includes/class-admin.php:5462
+msgid "Back up your FastLayer configuration as a JSON file, or restore it on another site."
+msgstr ""
+
+#: includes/class-admin.php:5475
+msgid "FastLayer settings imported successfully! Your configuration has been restored and the cache has been cleared."
+msgstr ""
+
+#: includes/class-admin.php:5489
+msgid "The settings file failed the SHA-256 integrity check and may be corrupted or modified."
+msgstr ""
+
+#: includes/class-admin.php:5503
+msgid "Configuration Backup & Migration Hub"
+msgstr ""
+
+#: includes/class-admin.php:5504
+msgid "Seamlessly transfer all your speed configurations, cache TTLs, minification rules, and CDN mappings between staging and production sites with zero manual setup."
+msgstr ""
+
+#: includes/class-admin.php:5507
+msgid "Options Managed"
+msgstr ""
+
+#: includes/class-admin.php:5508
+msgid "JSON Validated & Sanitized"
+msgstr ""
+
+#: includes/class-admin.php:5519
+msgid "Export Configuration"
+msgstr ""
+
+#: includes/class-admin.php:5521
+msgid "Release v"
+msgstr ""
+
+#: includes/class-admin.php:5526
+msgid "Download a structured JSON snapshot containing your entire FastLayer optimization profile — page cache rules, CSS/JS pipeline, and ImageKit endpoints."
+msgstr ""
+
+#: includes/class-admin.php:5530
+msgid "Page Cache & Preload Settings"
+msgstr ""
+
+#: includes/class-admin.php:5531
+msgid "HTML/CSS/JS Minification & Smart Delay Rules"
+msgstr ""
+
+#: includes/class-admin.php:5532
+msgid "Media, WebP & CDN Optimization Rules"
+msgstr ""
+
+#: includes/class-admin.php:5541
+msgid "Download JSON Snapshot"
+msgstr ""
+
+#: includes/class-admin.php:5548
+msgid "Format:"
+msgstr ""
+
+#: includes/class-admin.php:5557
+msgid "Import Configuration"
+msgstr ""
+
+#: includes/class-admin.php:5559
+msgid "Safe Restore"
+msgstr ""
+
+#: includes/class-admin.php:5564
+msgid "Restore your performance settings from a previously saved JSON snapshot. All values are strictly sanitized against the current plugin schema."
+msgstr ""
+
+#: includes/class-admin.php:5579
+msgid "Choose or Drag JSON File"
+msgstr ""
+
+#: includes/class-admin.php:5580
+msgid "Only .json files exported from FastLayer are accepted."
+msgstr ""
+
+#: includes/class-admin.php:5587
+msgid "Restore & Apply Snapshot"
+msgstr ""
+
+#: includes/class-admin.php:5594
+msgid "Auto-updates config.json and immediately purges stale cache upon restore."
+msgstr ""
+
+#: includes/class-admin.php:5605
+msgid "3-Step Migration Workflow"
+msgstr ""
+
+#: includes/class-admin.php:5611
+msgid "Download Snapshot"
+msgstr ""
+
+#: includes/class-admin.php:5612
+msgid "Export your configuration into a secure JSON backup with single click."
+msgstr ""
+
+#: includes/class-admin.php:5618
+msgid "Switch Site / Server"
+msgstr ""
+
+#: includes/class-admin.php:5619
+msgid "Log into target environment where FastLayer is active."
+msgstr ""
+
+#: includes/class-admin.php:5625
+msgid "Instant Restore"
+msgstr ""
+
+#: includes/class-admin.php:5626
+msgid "Select the JSON file. Settings are validated, saved, and caches auto-refreshed."
+msgstr ""
+
+#: includes/class-admin.php:5635
+msgid "Security & Reliability Guarantees"
+msgstr ""
+
+#: includes/class-admin.php:5641
+msgid "Strict Role & Capability Barrier"
+msgstr ""
+
+#: includes/class-admin.php:5642
+msgid "Only verified administrators (manage_options) can access import/export routines."
+msgstr ""
+
+#: includes/class-admin.php:5648
+msgid "Anti-CSRF Nonce Protection"
+msgstr ""
+
+#: includes/class-admin.php:5649
+msgid "All upload and download requests are strictly verified against forged attacks."
+msgstr ""
+
+#: includes/class-admin.php:5655
+msgid "Atomic Schema Validation"
+msgstr ""
+
+#: includes/class-admin.php:5656
+msgid "Every JSON key is matched against official FastLayer option definitions."
+msgstr ""
+
+#. translators: %timeout%: timeout rows; %active%: active runtime rows; %expired%: expired timeout rows; %no_timeout%: runtime rows without a timeout; %orphans%: orphaned timeout rows. These are client-side JavaScript template tokens, not PHP sprintf placeholders.
+#: includes/class-admin.php:5731
+#, php-format
+msgid "Removable candidates only. Timeout rows: %timeout%, Active runtime: %active%, Expired timeout rows: %expired%, Runtime no-timeout rows: %no_timeout%, Orphan timeout rows: %orphans%"
+msgstr ""
+
+#: includes/class-admin.php:5800
+#: includes/class-database-optimization.php:287
+msgid "Database cleanup completed successfully."
+msgstr ""
+
+#. translators: %d: number of database rows removed.
+#: includes/class-admin.php:5807
+#, php-format
+msgid "Total rows removed: %d"
+msgstr ""
+
+#: includes/class-admin.php:5816
+msgid "Database cleanup ran, but no matching records were removed."
+msgstr ""
+
+#: includes/class-admin.php:5818
+msgid "Database cleanup completed with errors."
+msgstr ""
+
+#: includes/class-admin.php:5846
+msgid "Temporary Cleanup Diagnostics"
+msgstr ""
+
+#: includes/class-admin.php:5850
+msgid "Cleanup Type"
+msgstr ""
+
+#: includes/class-admin.php:5851
+msgid "Before"
+msgstr ""
+
+#: includes/class-admin.php:5852
+msgid "IDs Detected"
+msgstr ""
+
+#: includes/class-admin.php:5853
+msgid "Delete Attempts"
+msgstr ""
+
+#: includes/class-admin.php:5854
+msgid "Successful Deletions"
+msgstr ""
+
+#: includes/class-admin.php:5855
+msgid "Failed Deletions"
+msgstr ""
+
+#: includes/class-admin.php:5856
+msgid "After"
+msgstr ""
+
+#: includes/class-admin.php:5857
+msgid "Validation"
+msgstr ""
+
+#: includes/class-admin.php:5904
+msgid "Database optimized successfully!"
+msgstr ""
+
+#: includes/class-admin.php:5910
+msgid "Database optimization failed. Please try again."
+msgstr ""
+
+#: includes/class-admin.php:5914
+msgid "Database Options"
+msgstr ""
+
+#: includes/class-admin.php:5914
+msgid "Optimize your database and clean up unused items safely."
+msgstr ""
+
+#: includes/class-admin.php:5927
+msgid "Automatic Scheduled Database Cleanup"
+msgstr ""
+
+#: includes/class-admin.php:5928
+msgid "Automatically clean up selected database bloat (or safe defaults: post revisions, auto-drafts, trashed posts, spam comments, and expired transients) in the background on a recurring schedule."
+msgstr ""
+
+#. translators: %s: human-readable time until next run
+#: includes/class-admin.php:5936
+#, php-format
+msgid "Next automated run in %s"
+msgstr ""
+
+#: includes/class-admin.php:5944
+msgid "Automatic schedule is currently disabled"
+msgstr ""
+
+#. translators: 1: relative time ago, 2: number of rows removed
+#: includes/class-admin.php:5953
+#, php-format
+msgid "Last automated run: %1$s ago (%2$d rows cleaned)"
+msgstr ""
+
+#: includes/class-admin.php:5963
+msgid "Automatic Cleanup Schedule"
+msgstr ""
+
+#: includes/class-admin.php:5965
+msgid "Disabled (Manual Cleanup Only)"
+msgstr ""
+
+#: includes/class-admin.php:5966
+msgid "Daily Automatic Cleanup"
+msgstr ""
+
+#: includes/class-admin.php:5967
+msgid "Weekly Automatic Cleanup (Recommended)"
+msgstr ""
+
+#: includes/class-admin.php:5968
+msgid "Monthly Automatic Cleanup"
+msgstr ""
+
+#: includes/class-admin.php:6134
+msgid "What will be configured:"
+msgstr ""
+
+#: includes/class-admin.php:6147
+msgid "Applying optimized configuration profile"
+msgstr ""
+
+#: includes/class-admin.php:6151
+msgid "Writing static drop-in configuration (config.json)"
+msgstr ""
+
+#: includes/class-admin.php:6155
+msgid "Purging static page cache and minified assets"
+msgstr ""
+
+#: includes/class-admin.php:6202
+msgid "Close guide"
+msgstr ""
+
+#: includes/class-admin.php:6211
+msgid "How This Option Works"
+msgstr ""
+
+#: includes/class-admin.php:6221
+msgid "Recommended Best Practice"
+msgstr ""
+
+#: includes/class-admin.php:6230
+msgid "Ready-to-Use Examples & Patterns"
+msgstr ""
+
+#: includes/class-admin.php:6240
+msgid "Compatibility & Troubleshooting Tip:"
+msgstr ""
+
+#: includes/class-admin.php:6249
+msgid "FastLayer Built-in Documentation Hub"
+msgstr ""
+
+#: includes/class-admin.php:6253
+msgid "Got It"
+msgstr ""
+
+#: includes/class-admin.php:6275
+msgid "Search any FastLayer setting (e.g., Delay JS, Exclude URL, WebP, Heartbeat) or run an action..."
+msgstr ""
+
+#: includes/class-admin.php:6278
+msgid "ESC"
+msgstr ""
+
+#: includes/class-admin.php:6282
+msgid "Navigate"
+msgstr ""
+
+#: includes/class-admin.php:6283
+msgid "Jump to Setting / Run Action"
+msgstr ""
+
+#. translators: 1: completed count, 2: total pillars
+#: includes/class-admin.php:6356
+#, php-format
+msgid "%1$d of %2$d Core Pillars Active"
+msgstr ""
+
+#: includes/class-admin.php:6361
+msgid "Your Site Optimization is in Great Shape!"
+msgstr ""
+
+#: includes/class-admin.php:6362
+msgid "Complete Your Site Optimization in 60 Seconds"
+msgstr ""
+
+#: includes/class-admin.php:6385
+msgid "Beginner Guided Health Check"
+msgstr ""
+
+#: includes/class-admin.php:6391
+msgid "Click any pillar below to toggle it live in 1 click, or use the gear icon to customize its settings tab."
+msgstr ""
+
+#: includes/class-admin.php:6401
+msgid "Enable →"
+msgstr ""
+
+#: includes/class-admin.php:6403
+msgid "Open settings tab"
+msgstr ""
+
+#: includes/class-admin.php:6809
+msgid "Quick Feedback Before You Deactivate"
+msgstr ""
+
+#: includes/class-admin.php:6810
+msgid "If you have a moment, please let us know why you are deactivating FastLayer."
+msgstr ""
+
+#: includes/class-admin.php:6813
+msgid "Close modal"
+msgstr ""
+
+#: includes/class-admin.php:6821
+msgid "Which page, theme, or plugin had a layout or script issue? (Optional)"
+msgstr ""
+
+#: includes/class-admin.php:6823
+msgid "It broke my site layout, styling, or scripts"
+msgstr ""
+
+#: includes/class-admin.php:6827
+msgid "What PageSpeed score or load-time issue did you notice? (Optional)"
+msgstr ""
+
+#: includes/class-admin.php:6829
+msgid "I did not see the speed / PageSpeed improvement I expected"
+msgstr ""
+
+#: includes/class-admin.php:6833
+msgid "Which caching or optimization plugin did you switch to? (Optional)"
+msgstr ""
+
+#: includes/class-admin.php:6835
+msgid "I switched to another optimization / caching plugin"
+msgstr ""
+
+#: includes/class-admin.php:6839
+msgid "Any note on what you are testing or troubleshooting? (Optional)"
+msgstr ""
+
+#: includes/class-admin.php:6841
+msgid "It is a temporary deactivation (debugging / testing)"
+msgstr ""
+
+#: includes/class-admin.php:6845
+msgid "Which feature or integration would make FastLayer better for you? (Optional)"
+msgstr ""
+
+#: includes/class-admin.php:6847
+msgid "It is missing a specific feature I need"
+msgstr ""
+
+#: includes/class-admin.php:6851
+msgid "Please share any thoughts or feedback so we can improve FastLayer (Optional)"
+msgstr ""
+
+#: includes/class-admin.php:6853
+msgid "Other reason"
+msgstr ""
+
+#: includes/class-admin.php:6860
+msgid "Try Safe Mode Instead of Deactivating!"
+msgstr ""
+
+#: includes/class-admin.php:6863
+msgid "Layout or script issues usually happen when JS Delay or CSS Combine conflicts with a page builder. Switching to Safe Mode keeps Page Caching & WebP active while disabling risky CSS/JS rewrites and clearing the cache."
+msgstr ""
+
+#: includes/class-admin.php:6868
+msgid "Switch to Safe Mode (Keep Active)"
+msgstr ""
+
+#: includes/class-admin.php:6870
+msgid "Open FastLayer Settings"
+msgstr ""
+
+#: includes/class-admin.php:6875
+msgid "Additional details (optional):"
+msgstr ""
+
+#: includes/class-admin.php:6876
+msgid "Share any extra details (optional)..."
+msgstr ""
+
+#: includes/class-admin.php:6882
+msgid "Clicking \"Submit & Deactivate\" sends your selected reason, optional note, site URL, and WP/PHP/plugin versions to the FastLayer team. Or click \"Skip & Deactivate\" to deactivate immediately without sending anything."
+msgstr ""
+
+#: includes/class-admin.php:6887
+msgid "Skip & Deactivate"
+msgstr ""
+
+#: includes/class-admin.php:6891
+msgid "Submit & Deactivate"
+msgstr ""
+
+#: includes/class-admin.php:7004
+msgid "Submitting..."
+msgstr ""
+
+#: includes/class-admin.php:7058
+msgid "Safe Mode activated and cache cleared! FastLayer remains active in Safe Mode."
+msgstr ""
+
+#: includes/class-admin.php:7089
+msgid "FastLayer — Page Optimization"
+msgstr ""
+
+#: includes/class-admin.php:7316
+msgid "Per-Page Controls"
+msgstr ""
+
+#: includes/class-admin.php:7319
+msgid "Cache Bypassed"
+msgstr ""
+
+#: includes/class-admin.php:7321
+#: includes/class-admin.php:7607
+msgid "Optimized"
+msgstr ""
+
+#: includes/class-admin.php:7328
+msgid "Disable Cache"
+msgstr ""
+
+#: includes/class-admin.php:7329
+msgid "Do not cache this page"
+msgstr ""
+
+#: includes/class-admin.php:7339
+msgid "Disable Image Lazyload"
+msgstr ""
+
+#: includes/class-admin.php:7340
+msgid "Load all images & media eagerly"
+msgstr ""
+
+#: includes/class-admin.php:7350
+msgid "Disable VPI"
+msgstr ""
+
+#: includes/class-admin.php:7351
+msgid "Skip Viewport Images & Smart LCP"
+msgstr ""
+
+#: includes/class-admin.php:7361
+msgid "Disable JS Defer / Delay"
+msgstr ""
+
+#: includes/class-admin.php:7362
+msgid "Keep scripts un-delayed on this page"
+msgstr ""
+
+#: includes/class-admin.php:7373
+msgid "Viewport Images"
+msgstr ""
+
+#: includes/class-admin.php:7374
+msgid "Desktop / LCP"
+msgstr ""
+
+#: includes/class-admin.php:7383
+msgid "Above-the-fold images to preload & exclude from lazyload (one URL or /path per line)."
+msgstr ""
+
+#: includes/class-admin.php:7388
+msgid "Viewport Images - Mobile"
+msgstr ""
+
+#: includes/class-admin.php:7389
+msgid "Mobile ≤767px"
+msgstr ""
+
+#: includes/class-admin.php:7398
+msgid "Mobile viewport images to preload on screens ≤767px (one URL or /path per line)."
+msgstr ""
+
+#: includes/class-admin.php:7605
+msgid "Cache Off"
+msgstr ""
+
+#: includes/class-admin.php:7611
+msgid "No Lazyload"
+msgstr ""
+
+#: includes/class-admin.php:7614
+msgid "No VPI"
+msgstr ""
+
+#. translators: %d: number of configured Viewport Images on this post/page
+#: includes/class-admin.php:7617
+#, php-format
+msgid "VPI: %d"
+msgstr ""
+
+#: includes/class-admin.php:7620
+msgid "No JS Defer"
+msgstr ""
+
+#: includes/class-database-optimization.php:50
+msgid "Once Weekly (FastLayer)"
+msgstr ""
+
+#: includes/class-database-optimization.php:57
+msgid "Once Monthly (FastLayer)"
+msgstr ""
+
+#: includes/class-database-optimization.php:178
+#: includes/class-database-optimization.php:244
+msgid "A database cleanup is already running. Please wait for it to finish before starting another one."
+msgstr ""
+
+#: includes/class-database-optimization.php:257
+msgid "No cleanup item was selected. Enable at least one database cleanup action before clicking Clean Now."
+msgstr ""
+
+#: includes/class-database-optimization.php:281
+msgid "Database cleanup could not be completed."
+msgstr ""
+
+#: includes/class-database-optimization.php:317
+msgid "Security check failed. Please reload the page and try again."
+msgstr ""
+
+#: includes/class-database-optimization.php:418
+msgid "Post revisions removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:424
+msgid "Trashed posts removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:430
+msgid "Spam comments removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:436
+msgid "Auto-drafts removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:442
+msgid "All transients removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:448
+msgid "Expired transients removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:454
+msgid "Duplicate post meta rows removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:460
+msgid "Duplicate comment meta rows removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:466
+msgid "Duplicate user meta rows removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:472
+msgid "Duplicate term meta rows removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:478
+msgid "oEmbed cache rows removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:484
+msgid "Orphaned post meta rows removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:490
+msgid "Orphaned user meta rows removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:496
+msgid "Orphaned term meta rows removed"
+msgstr ""
+
+#: includes/class-database-optimization.php:502
+msgid "Orphaned comment meta rows removed"
+msgstr ""
+
+#. translators: %s: database cleanup action key.
+#: includes/class-database-optimization.php:526
+#, php-format
+msgid "Cleanup callback not found for %s."
+msgstr ""
+
+#. translators: %s: database cleanup action label.
+#: includes/class-database-optimization.php:568
+#, php-format
+msgid "Cleanup failed for %s."
+msgstr ""
+
+#. translators: 1: database cleanup action label, 2: record count before cleanup.
+#: includes/class-database-optimization.php:594
+#, php-format
+msgid "%1$s did not remove any rows. Records before cleanup: %2$d."
+msgstr ""
+
+#. translators: 1: record count before cleanup, 2: record count after cleanup.
+#: includes/class-database-optimization.php:596
+#, php-format
+msgid "Validation failed. Records before cleanup: %1$d, after cleanup: %2$d."
+msgstr ""
+
+#: includes/class-database-optimization.php:637
+msgid "Database tables optimized"
+msgstr ""
+
+#: includes/class-database-optimization.php:653
+msgid "No cleanup item was selected. Enable at least one database cleanup action."
+msgstr ""
+
+#. translators: 1: database table name, 2: MySQL error message.
+#: includes/class-database-optimization.php:718
+#, php-format
+msgid "Failed to optimize table %1$s: %2$s"
+msgstr ""
+
+#: includes/class-database-optimization.php:1094
+msgid "Auto drafts cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1099
+msgid "Post revisions cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1172
+msgid "Trashed posts cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1245
+msgid "Spam comments cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1270
+msgid "Transient values cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1271
+msgid "Transients cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1438
+msgid "Duplicate post meta cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1443
+msgid "Duplicate comment meta cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1448
+msgid "Duplicate user meta cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1453
+msgid "Duplicate term meta cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1469
+msgid "Expired transient values cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1470
+msgid "Expired transients cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1491
+msgid "oEmbed cache cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1496
+msgid "Orphaned post meta cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1501
+msgid "Orphaned user meta cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1506
+msgid "Orphaned term meta cleanup"
+msgstr ""
+
+#: includes/class-database-optimization.php:1511
+msgid "Orphaned comment meta cleanup"
+msgstr ""
+
+#. translators: %s: database cleanup operation name.
+#: includes/class-database-optimization.php:1537
+#, php-format
+msgid "%s failed with an unknown database error."
+msgstr ""
+
+#: includes/class-optimizer.php:3761
+msgid "Forbidden - Malicious request pattern blocked by FastLayer."
+msgstr ""
+
+#: includes/class-optimizer.php:3761
+msgid "Forbidden"
+msgstr ""
+
+#: includes/class-page-cache.php:1462
+msgid "The preload job is queued and will run in the background."
+msgstr ""
+
+#: includes/class-page-cache.php:1542
+msgid "No warmable pages were found, so the preload job stopped without doing anything."
+msgstr ""
+
+#. translators: 1: processed pages, 2: total pages.
+#: includes/class-page-cache.php:1668
+#, php-format
+msgid "Warmed %1$d of %2$d pages so far, then paused because the site is busy serving visitors. Continuing shortly."
+msgstr ""
+
+#. translators: 1: processed pages, 2: total pages.
+#: includes/class-page-cache.php:1674
+#, php-format
+msgid "Warmed %1$d of %2$d pages so far. Continuing in the background."
+msgstr ""
+
+#: includes/class-page-cache.php:1769
+msgid "A previous preload job stopped before it finished and was replaced by a new one."
+msgstr ""
+
+#. translators: 1: processed pages, 2: total pages, 3: minutes the job ran.
+#: includes/class-page-cache.php:2361
+#, php-format
+msgid "Preload stopped after running for %3$d minutes, having warmed %1$d of %2$d pages. The pages that are left stay queued for the next preload run."
+msgstr ""
+
+#. translators: 1: number of warmed pages, 2: number of failed pages.
+#: includes/class-page-cache.php:2406
+#, php-format
+msgid "Preload finished. %1$d pages were warmed and %2$d could not be warmed."
+msgstr ""
+
+#: includes/class-page-cache.php:2412
+msgid "Preload finished without warming any pages. See the errors below."
+msgstr ""
+
+#. translators: %d: number of warmed pages.
+#: includes/class-page-cache.php:2417
+#, php-format
+msgid "Preload finished. %d pages were warmed."
+msgstr ""
+
+#. translators: %s: File name of the uploaded image, for example "photo.jpg".
+#: includes/class-webp.php:1054
+#, php-format
+msgid "FastLayer generated WebP files for uploaded image \"%s\"."
+msgstr ""
+
+#. translators: %1$s: uploads path, %2$s: nginx http context config, %3$s: nginx server block config
+#: includes/class-webp.php:1168
+#, php-format
+msgid "<strong>FastLayer WebP Delivery:</strong> Your server appears to be nginx (or another server that does not process .htaccess). nginx serves existing static images directly and never reaches WordPress, so direct image requests need two small server-level rules. Your generated WebP files live in %1$s. Paste the two blocks below exactly where indicated &mdash; the <code>map</code> block goes in the <code>http</code> context and the <code>location</code> block goes in your <code>server</code> block. Placing the <code>map</code> block inside <code>server</code> will stop nginx from starting. The <code>location</code> block must be placed <strong>above</strong> any existing <code>jpg</code>/<code>jpeg</code>/<code>png</code> location block, because nginx only ever runs the first location that matches. Step 1 of 2:%2$s Step 2 of 2:%3$s"
+msgstr ""
+
+#: includes/class-webp.php:1176
+msgid "Dismiss"
+msgstr ""
+
+#: includes/class-webp.php:1184
+msgid "Insufficient permissions."
+msgstr ""
+
+#: includes/class-webp.php:1377
+msgid "No completed run yet"
+msgstr ""
+
+#: includes/class-webp.php:1378
+msgid "Not available"
+msgstr ""
+
+#: includes/class-webp.php:1379
+#: includes/class-webp.php:1455
+msgid "No history"
+msgstr ""
+
+#: includes/class-webp.php:1380
+msgid "Start a conversion run to create WebP files for your existing media library."
+msgstr ""
+
+#: includes/class-webp.php:1424
+msgid "Resume from remaining only. Images that already have WebP files will be skipped automatically."
+msgstr ""
+
+#. translators: %1$s is the last run status, %2$s is the last run duration, %3$s is the resume message.
+#: includes/class-webp.php:1428
+#, php-format
+msgid "%1$s in %2$s. %3$s"
+msgstr ""
+
+#: includes/class-webp.php:1436
+msgid "WebP conversion will process the remaining eligible images in your media library."
+msgstr ""
+
+#: includes/class-webp.php:1438
+msgid "All eligible media library images already have WebP files."
+msgstr ""
+
+#: includes/class-webp.php:1453
+msgid "No work needed"
+msgstr ""
+
+#: includes/class-webp.php:1462
+msgid "Less than a second"
+msgstr ""
+
+#. translators: %s: number of seconds.
+#: includes/class-webp.php:1467
+#, php-format
+msgid "%s second"
+msgid_plural "%s seconds"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: number of minutes.
+#: includes/class-webp.php:1475
+#, php-format
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: number of minutes, 2: number of seconds.
+#: includes/class-webp.php:1480
+#, php-format
+msgid "%1$s min %2$s sec"
+msgstr ""
+
+#. translators: %s: number of hours.
+#: includes/class-webp.php:1491
+#, php-format
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: number of hours, 2: number of minutes.
+#: includes/class-webp.php:1496
+#, php-format
+msgid "%1$s hr %2$s min"
+msgstr ""

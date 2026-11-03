@@ -1,6 +1,6 @@
 <?php
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
-    exit;
+	exit;
 }
 
 // Directory removal uses the WordPress filesystem API (not rmdir() directly)
@@ -8,96 +8,105 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 global $wp_filesystem;
 $fastlayer_base_dir = function_exists( 'get_home_path' ) ? get_home_path() : ( defined( 'ABSPATH' ) ? constant( 'ABSPATH' ) : '' );
 if ( ! function_exists( 'WP_Filesystem' ) ) {
-    $fastlayer_filesystem_file = trailingslashit( $fastlayer_base_dir ) . 'wp-admin/includes/file.php';
-    if ( file_exists( $fastlayer_filesystem_file ) ) {
-        require_once $fastlayer_filesystem_file;
-    }
+	$fastlayer_filesystem_file = trailingslashit( $fastlayer_base_dir ) . 'wp-admin/includes/file.php';
+	if ( file_exists( $fastlayer_filesystem_file ) ) {
+		require_once $fastlayer_filesystem_file;
+	}
 }
 $fastlayer_filesystem = false;
 if ( function_exists( 'WP_Filesystem' ) && WP_Filesystem() && $wp_filesystem instanceof WP_Filesystem_Base ) {
-    $fastlayer_filesystem = $wp_filesystem;
+	$fastlayer_filesystem = $wp_filesystem;
 }
 
 // Remove stored plugin settings (currently used and legacy naming rows). On
 // multisite every site keeps its own options row, so the rows are removed for
 // each site rather than only for the site the uninstall happens to run under.
 $fastlayer_option_names = array(
-    'fastlayer_options',
-    'wp_fastlayer_options',
-    'fastlayer_webp_last_run',
-    'wp_fastlayer_webp_last_run',
-    'fastlayer_image_runtime_debug_samples',
-    'wp_fastlayer_image_runtime_debug_samples',
-    'fastlayer_preload_state',
-    'wp_fastlayer_preload_state',
-    'fastlayer_preload_lock',
-    'wp_fastlayer_preload_lock',
-    'fastlayer_preload_batch_lock',
-    'wp_fastlayer_preload_batch_lock',
+	'fastlayer_options',
+	'wp_fastlayer_options',
+	'fastlayer_webp_last_run',
+	'wp_fastlayer_webp_last_run',
+	'fastlayer_image_runtime_debug_samples',
+	'wp_fastlayer_image_runtime_debug_samples',
+	'fastlayer_preload_state',
+	'wp_fastlayer_preload_state',
+	'fastlayer_preload_lock',
+	'wp_fastlayer_preload_lock',
+	'fastlayer_preload_batch_lock',
+	'wp_fastlayer_preload_batch_lock',
+	'fastlayer_dropin_version',
+	'fastlayer_deactivation_feedback_log',
+	'fastlayer_options_backup',
+	'fastlayer_db_last_scheduled_run',
 );
-$fastlayer_site_ids = array( 0 );
+$fastlayer_site_ids     = array( 0 );
 if ( function_exists( 'is_multisite' ) && is_multisite() && function_exists( 'get_sites' ) ) {
-    $fastlayer_site_ids = array();
-    foreach ( get_sites( array( 'number' => 0 ) ) as $fastlayer_site ) {
-        $fastlayer_site_id = isset( $fastlayer_site->blog_id ) ? (int) $fastlayer_site->blog_id : 0;
-        if ( $fastlayer_site_id > 0 ) {
-            $fastlayer_site_ids[] = $fastlayer_site_id;
-        }
-    }
+	$fastlayer_site_ids = array();
+	foreach ( get_sites( array( 'number' => 0 ) ) as $fastlayer_site ) {
+		$fastlayer_site_id = isset( $fastlayer_site->blog_id ) ? (int) $fastlayer_site->blog_id : 0;
+		if ( $fastlayer_site_id > 0 ) {
+			$fastlayer_site_ids[] = $fastlayer_site_id;
+		}
+	}
 }
 foreach ( $fastlayer_site_ids as $fastlayer_site_id ) {
-    $fastlayer_switched = false;
-    if ( $fastlayer_site_id > 0 ) {
-        switch_to_blog( $fastlayer_site_id );
-        $fastlayer_switched = true;
-    }
-    foreach ( $fastlayer_option_names as $fastlayer_option_name ) {
-        delete_option( $fastlayer_option_name );
-    }
-    if ( $fastlayer_switched ) {
-        restore_current_blog();
-    }
+	$fastlayer_switched = false;
+	if ( $fastlayer_site_id > 0 ) {
+		switch_to_blog( $fastlayer_site_id );
+		$fastlayer_switched = true;
+	}
+	foreach ( $fastlayer_option_names as $fastlayer_option_name ) {
+		delete_option( $fastlayer_option_name );
+	}
+	if ( function_exists( 'delete_post_meta_by_key' ) ) {
+		delete_post_meta_by_key( '_fastlayer_page_settings' );
+	}
+	if ( $fastlayer_switched ) {
+		restore_current_blog();
+	}
 }
 
 // Remove stored transients the plugin uses for notices and debug diagnostics.
 // Transients are per site too, so run the removal under each site as well.
 $fastlayer_transient_prefixes = array(
-    'fastlayer_write_failures',
-    'fastlayer_cache_debug_trace',
-    'fastlayer_cache_debug_test_result',
-    'fastlayer_imagekit_test_notice',
-    'fastlayer_dismissed_nginx_webp_notice',
-    'fastlayer_image_debug_report_payload',
-    'fastlayer_lcp_last_report',
-    'fastlayer_webp_summary',
-    'fastlayer_webp_upload_notice_',
-    'fastlayer_bulk_webp_batch',
+	'fastlayer_write_failures',
+	'fastlayer_cache_debug_trace',
+	'fastlayer_cache_debug_test_result',
+	'fastlayer_imagekit_test_notice',
+	'fastlayer_dismissed_nginx_webp_notice',
+	'fastlayer_image_debug_report_payload',
+	'fastlayer_lcp_last_report',
+	'fastlayer_webp_summary',
+	'fastlayer_webp_upload_notice_',
+	'fastlayer_bulk_webp_batch',
+	'fastlayer_activation_redirect',
 );
 foreach ( $fastlayer_site_ids as $fastlayer_site_id ) {
-    $fastlayer_switched = false;
-    if ( $fastlayer_site_id > 0 ) {
-        switch_to_blog( $fastlayer_site_id );
-        $fastlayer_switched = true;
-    }
-    foreach ( $fastlayer_transient_prefixes as $fastlayer_transient_prefix ) {
-        foreach ( array( '_transient_', '_transient_timeout_' ) as $fastlayer_transient_key_prefix ) {
-            delete_option( $fastlayer_transient_key_prefix . $fastlayer_transient_prefix );
-        }
-        foreach ( array( '_transient_', '_transient_timeout_' ) as $fastlayer_transient_key_prefix ) {
-            delete_option( $fastlayer_transient_key_prefix . 'wp_' . $fastlayer_transient_prefix );
-        }
-    }
-    if ( $fastlayer_switched ) {
-        restore_current_blog();
-    }
+	$fastlayer_switched = false;
+	if ( $fastlayer_site_id > 0 ) {
+		switch_to_blog( $fastlayer_site_id );
+		$fastlayer_switched = true;
+	}
+	foreach ( $fastlayer_transient_prefixes as $fastlayer_transient_prefix ) {
+		foreach ( array( '_transient_', '_transient_timeout_' ) as $fastlayer_transient_key_prefix ) {
+			delete_option( $fastlayer_transient_key_prefix . $fastlayer_transient_prefix );
+		}
+		foreach ( array( '_transient_', '_transient_timeout_' ) as $fastlayer_transient_key_prefix ) {
+			delete_option( $fastlayer_transient_key_prefix . 'wp_' . $fastlayer_transient_prefix );
+		}
+	}
+	if ( $fastlayer_switched ) {
+		restore_current_blog();
+	}
 }
 
 // Clear scheduled (current and legacy) preload events.
 if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
-    wp_clear_scheduled_hook( 'fastlayer_preload_cache' );
-    wp_clear_scheduled_hook( 'wp_fastlayer_preload_cache' );
-    wp_clear_scheduled_hook( 'fastlayer_preload_batch' );
-    wp_clear_scheduled_hook( 'wp_fastlayer_preload_batch' );
+	wp_clear_scheduled_hook( 'fastlayer_preload_cache' );
+	wp_clear_scheduled_hook( 'wp_fastlayer_preload_cache' );
+	wp_clear_scheduled_hook( 'fastlayer_preload_batch' );
+	wp_clear_scheduled_hook( 'wp_fastlayer_preload_batch' );
+	wp_clear_scheduled_hook( 'fastlayer_scheduled_db_cleanup' );
 }
 
 // Remove generated cache files. The multisite layout nests per-site configs
@@ -105,63 +114,75 @@ if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
 // the top level (otherwise the directory would not be empty and rmdir fails).
 $fastlayer_cache_dir = WP_CONTENT_DIR . '/cache/wp-fastlayer/';
 if ( is_dir( $fastlayer_cache_dir ) ) {
-    $fastlayer_cache_iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator( $fastlayer_cache_dir, RecursiveDirectoryIterator::SKIP_DOTS ),
-        RecursiveIteratorIterator::CHILD_FIRST
-    );
-    foreach ( $fastlayer_cache_iterator as $fastlayer_cache_item ) {
-        if ( $fastlayer_cache_item->isDir() ) {
-            if ( $fastlayer_filesystem ) {
-                $fastlayer_filesystem->rmdir( $fastlayer_cache_item->getPathname() );
-            }
-            continue;
-        }
-        wp_delete_file( $fastlayer_cache_item->getPathname() );
-    }
-    if ( $fastlayer_filesystem ) {
-        $fastlayer_filesystem->rmdir( $fastlayer_cache_dir );
-    }
+	$fastlayer_cache_iterator = new RecursiveIteratorIterator(
+		new RecursiveDirectoryIterator( $fastlayer_cache_dir, RecursiveDirectoryIterator::SKIP_DOTS ),
+		RecursiveIteratorIterator::CHILD_FIRST
+	);
+	foreach ( $fastlayer_cache_iterator as $fastlayer_cache_item ) {
+		if ( $fastlayer_cache_item->isDir() ) {
+			if ( $fastlayer_filesystem ) {
+				$fastlayer_filesystem->rmdir( $fastlayer_cache_item->getPathname() );
+			}
+			continue;
+		}
+		wp_delete_file( $fastlayer_cache_item->getPathname() );
+	}
+	if ( $fastlayer_filesystem ) {
+		$fastlayer_filesystem->rmdir( $fastlayer_cache_dir );
+	}
 }
 
 // Remove generated minified assets.
 $fastlayer_min_dir = wp_upload_dir()['basedir'] . '/wp-fastlayer-min/';
 if ( is_dir( $fastlayer_min_dir ) && $fastlayer_filesystem ) {
-    $fastlayer_filesystem->delete( $fastlayer_min_dir, true );
+	$fastlayer_filesystem->delete( $fastlayer_min_dir, true );
 }
 
 // Remove preload artifacts (plugin-generated files under uploads).
 $fastlayer_preload_dir = wp_upload_dir()['basedir'] . '/wp-fastlayer-preload/';
 if ( is_dir( $fastlayer_preload_dir ) && $fastlayer_filesystem ) {
-    $fastlayer_filesystem->delete( $fastlayer_preload_dir, true );
+	$fastlayer_filesystem->delete( $fastlayer_preload_dir, true );
 }
 
 // Remove advanced-cache.php drop-in only if it belongs to WP FastLayer.
 // Match the bundled file, the ownership marker, or a drop-in that declares
 // FastLayer's cache functions (drop-ins installed under the legacy naming
 // included). A foreign drop-in is never touched.
-$fastlayer_adv_cache = WP_CONTENT_DIR . '/advanced-cache.php';
-$fastlayer_plugin_adv_cache = dirname( __FILE__ ) . '/advanced-cache.php';
-$fastlayer_is_ours = false;
+$fastlayer_adv_cache        = WP_CONTENT_DIR . '/advanced-cache.php';
+$fastlayer_plugin_adv_cache = __DIR__ . '/advanced-cache.php';
+$fastlayer_is_ours          = false;
 if ( file_exists( $fastlayer_adv_cache ) ) {
-    if ( file_exists( $fastlayer_plugin_adv_cache ) && md5_file( $fastlayer_adv_cache ) === md5_file( $fastlayer_plugin_adv_cache ) ) {
-        $fastlayer_is_ours = true;
-    } else {
-        $fastlayer_adv_cache_head = (string) @file_get_contents( $fastlayer_adv_cache );
-        $fastlayer_is_ours = ( false !== strpos( $fastlayer_adv_cache_head, 'wp-fastlayer:advanced-cache-dropin' ) )
-            || ( false !== strpos( $fastlayer_adv_cache_head, 'function fastlayer_should_skip_cache' ) )
-            || ( false !== strpos( $fastlayer_adv_cache_head, 'function wp_fastlayer_should_skip_cache' ) );
-    }
+	if ( file_exists( $fastlayer_plugin_adv_cache ) && md5_file( $fastlayer_adv_cache ) === md5_file( $fastlayer_plugin_adv_cache ) ) {
+		$fastlayer_is_ours = true;
+	} else {
+		$fastlayer_adv_cache_head = (string) @file_get_contents( $fastlayer_adv_cache );
+		$fastlayer_is_ours        = ( false !== strpos( $fastlayer_adv_cache_head, 'wp-fastlayer:advanced-cache-dropin' ) )
+			|| ( false !== strpos( $fastlayer_adv_cache_head, 'function fastlayer_should_skip_cache' ) )
+			|| ( false !== strpos( $fastlayer_adv_cache_head, 'function wp_fastlayer_should_skip_cache' ) );
+	}
 }
 if ( $fastlayer_is_ours ) {
-    wp_delete_file( $fastlayer_adv_cache );
+	wp_delete_file( $fastlayer_adv_cache );
 }
 
 // Remove the WP_CACHE constant from wp-config.php, but only the exact
 // definition that FastLayer inserted itself. A WP_CACHE define belonging to
 // WordPress core, a manual edit, or another caching plugin is left untouched.
+//
+// WordPress includes uninstall.php directly and never loads the plugin's main
+// file, so the autoloader is not registered here and class_exists() would
+// always be false. The class file is therefore required explicitly; without it
+// this removal silently never ran and the owned define stayed behind forever.
+if ( ! class_exists( 'FastLayer\\Bootstrap' ) ) {
+	$fastlayer_bootstrap_file = __DIR__ . '/includes/class-bootstrap.php';
+	if ( file_exists( $fastlayer_bootstrap_file ) ) {
+		require_once $fastlayer_bootstrap_file;
+	}
+}
+
 // If the Bootstrap class is somehow unavailable we do not touch wp-config.php.
 if ( class_exists( 'FastLayer\\Bootstrap' ) ) {
-    \FastLayer\Bootstrap::remove_wp_cache_constant();
+	\FastLayer\Bootstrap::remove_wp_cache_constant();
 }
 
 // Clear FastLayer's WebP rewrite directives from the site-root .htaccess. Only
@@ -177,49 +198,49 @@ if ( class_exists( 'FastLayer\\Bootstrap' ) ) {
 // their ownership cannot be established reliably, and they are inert without
 // the rewrite rule.
 if ( ! function_exists( 'insert_with_markers' ) ) {
-    $fastlayer_htaccess_misc_include = trailingslashit( $fastlayer_base_dir ) . 'wp-admin/includes/misc.php';
-    if ( file_exists( $fastlayer_htaccess_misc_include ) ) {
-        require_once $fastlayer_htaccess_misc_include;
-    }
+	$fastlayer_htaccess_misc_include = trailingslashit( $fastlayer_base_dir ) . 'wp-admin/includes/misc.php';
+	if ( file_exists( $fastlayer_htaccess_misc_include ) ) {
+		require_once $fastlayer_htaccess_misc_include;
+	}
 }
 if ( $fastlayer_filesystem && function_exists( 'get_home_path' ) && function_exists( 'insert_with_markers' ) ) {
-    $fastlayer_root_htaccess = trailingslashit( get_home_path() ) . '.htaccess';
-    if ( file_exists( $fastlayer_root_htaccess ) && wp_is_writable( $fastlayer_root_htaccess ) ) {
-        $fastlayer_root_htaccess_contents = $fastlayer_filesystem->get_contents( $fastlayer_root_htaccess );
-        if ( is_string( $fastlayer_root_htaccess_contents ) && false !== strpos( $fastlayer_root_htaccess_contents, '# BEGIN WP FastLayer WebP' ) ) {
-            insert_with_markers( $fastlayer_root_htaccess, 'WP FastLayer WebP', array() );
-        }
-    }
+	$fastlayer_root_htaccess = trailingslashit( get_home_path() ) . '.htaccess';
+	if ( file_exists( $fastlayer_root_htaccess ) && wp_is_writable( $fastlayer_root_htaccess ) ) {
+		$fastlayer_root_htaccess_contents = $fastlayer_filesystem->get_contents( $fastlayer_root_htaccess );
+		if ( is_string( $fastlayer_root_htaccess_contents ) && false !== strpos( $fastlayer_root_htaccess_contents, '# BEGIN WP FastLayer WebP' ) ) {
+			insert_with_markers( $fastlayer_root_htaccess, 'WP FastLayer WebP', array() );
+		}
+	}
 }
 
 // Remove plugin logs (legacy location in uploads).
 $fastlayer_upload_dir = wp_upload_dir();
-$fastlayer_log_dir = trailingslashit( $fastlayer_upload_dir['basedir'] ) . 'wp-fastlayer-logs/';
+$fastlayer_log_dir    = trailingslashit( $fastlayer_upload_dir['basedir'] ) . 'wp-fastlayer-logs/';
 if ( is_dir( $fastlayer_log_dir ) ) {
-    $fastlayer_log_file = $fastlayer_log_dir . 'performance.log';
-    if ( file_exists( $fastlayer_log_file ) ) {
-        wp_delete_file( $fastlayer_log_file );
-    }
-    // The access-protection files are generated, so remove them too, otherwise
-    // the directory is no longer empty and the removal below would fail.
-    foreach ( array( '.htaccess', 'index.php' ) as $fastlayer_protection_file ) {
-        if ( file_exists( $fastlayer_log_dir . $fastlayer_protection_file ) ) {
-            wp_delete_file( $fastlayer_log_dir . $fastlayer_protection_file );
-        }
-    }
-    if ( $fastlayer_filesystem ) {
-        $fastlayer_filesystem->rmdir( $fastlayer_log_dir );
-    }
+	$fastlayer_log_file = $fastlayer_log_dir . 'performance.log';
+	if ( file_exists( $fastlayer_log_file ) ) {
+		wp_delete_file( $fastlayer_log_file );
+	}
+	// The access-protection files are generated, so remove them too, otherwise
+	// the directory is no longer empty and the removal below would fail.
+	foreach ( array( '.htaccess', 'index.php' ) as $fastlayer_protection_file ) {
+		if ( file_exists( $fastlayer_log_dir . $fastlayer_protection_file ) ) {
+			wp_delete_file( $fastlayer_log_dir . $fastlayer_protection_file );
+		}
+	}
+	if ( $fastlayer_filesystem ) {
+		$fastlayer_filesystem->rmdir( $fastlayer_log_dir );
+	}
 }
 
 // Remove old plugin logs from plugin directory (legacy).
-$fastlayer_old_log_dir = dirname( __FILE__ ) . '/logs/';
+$fastlayer_old_log_dir = __DIR__ . '/logs/';
 if ( is_dir( $fastlayer_old_log_dir ) ) {
-    $fastlayer_old_log_file = $fastlayer_old_log_dir . 'performance.log';
-    if ( file_exists( $fastlayer_old_log_file ) ) {
-        wp_delete_file( $fastlayer_old_log_file );
-    }
-    if ( $fastlayer_filesystem ) {
-        $fastlayer_filesystem->rmdir( $fastlayer_old_log_dir );
-    }
+	$fastlayer_old_log_file = $fastlayer_old_log_dir . 'performance.log';
+	if ( file_exists( $fastlayer_old_log_file ) ) {
+		wp_delete_file( $fastlayer_old_log_file );
+	}
+	if ( $fastlayer_filesystem ) {
+		$fastlayer_filesystem->rmdir( $fastlayer_old_log_dir );
+	}
 }

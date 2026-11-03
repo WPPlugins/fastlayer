@@ -222,8 +222,8 @@
                 $dbCleanupModalResults.prop('hidden', true);
                 $dbCleanupModalResultList.empty();
                 $dbCleanupModalErrors.prop('hidden', true).empty();
-                $dbCleanupModalClose.prop('hidden', true);
-                $dbCleanupModalRetry.prop('hidden', true);
+                $dbCleanupModalClose.prop('hidden', true).attr('hidden', 'hidden').removeClass('is-success-done');
+                $dbCleanupModalRetry.prop('hidden', true).attr('hidden', 'hidden');
                 $dbCleanupModal.prop('hidden', false).addClass('is-open');
                 $('body').addClass('wpfl-db-cleanup-modal-open');
             };
@@ -277,13 +277,23 @@
 
                 $dbCleanupModalResultList.empty();
 
-                entries.forEach(function (entry) {
-                    if (!entry || !entry.label) {
-                        return;
-                    }
-
-                    $('<li>').text((entry.label + ': ' + formatCleanupCount(entry.count))).appendTo($dbCleanupModalResultList);
+                var activeEntries = entries.filter(function (entry) {
+                    return entry && entry.label && Number(entry.count) > 0;
                 });
+
+                if (!activeEntries.length) {
+                    var $emptyItem = $('<li class="wpfl-db-result-item wpfl-db-result-item--empty">');
+                    $('<span class="wpfl-db-result-label">').text(settings.db_cleanup_modal_already_clean || 'Database is already clean — no removable rows found').appendTo($emptyItem);
+                    $('<span class="wpfl-db-result-count">').text('0').appendTo($emptyItem);
+                    $emptyItem.appendTo($dbCleanupModalResultList);
+                } else {
+                    activeEntries.forEach(function (entry) {
+                        var $li = $('<li class="wpfl-db-result-item">');
+                        $('<span class="wpfl-db-result-label">').text(entry.label).appendTo($li);
+                        $('<span class="wpfl-db-result-count">').text(formatCleanupCount(entry.count)).appendTo($li);
+                        $li.appendTo($dbCleanupModalResultList);
+                    });
+                }
 
                 $dbCleanupModalResults.prop('hidden', false);
             };
@@ -339,8 +349,8 @@
 
                 renderResultList(result);
                 setModalStatus(settings.db_cleanup_modal_stats_refreshed || 'All cleanup counters now reflect fresh database queries.');
-                $dbCleanupModalClose.prop('hidden', false);
-                $dbCleanupModalRetry.prop('hidden', true);
+                $dbCleanupModalClose.prop('hidden', false).removeAttr('hidden').addClass('is-success-done').text(settings.db_cleanup_modal_done || 'Done');
+                $dbCleanupModalRetry.prop('hidden', true).attr('hidden', 'hidden');
                 finishRunning();
             };
 
@@ -351,8 +361,8 @@
                 setModalState('error');
                 renderErrors(data.message || fallbackMessage, data.errors);
                 setModalStatus(data.message || settings.db_cleanup_modal_error_title || 'Database cleanup failed');
-                $dbCleanupModalClose.prop('hidden', false);
-                $dbCleanupModalRetry.prop('hidden', false);
+                $dbCleanupModalClose.prop('hidden', false).removeAttr('hidden').removeClass('is-success-done').text(settings.db_cleanup_modal_close || 'Close');
+                $dbCleanupModalRetry.prop('hidden', false).removeAttr('hidden');
                 finishRunning();
             };
 
@@ -1299,6 +1309,12 @@
                                     $btn.data('is-active', '0').html('<span class="dashicons dashicons-performance"></span> Apply Preset');
                                 }
                             });
+                            if (typeof window.wpflUpdateHealthCard === 'function' && response.data && response.data.health) {
+                                window.wpflUpdateHealthCard(response.data.health);
+                            }
+                            if (response.data && response.data.preload_started && typeof window.wpflStartWarmupPolling === 'function') {
+                                window.wpflStartWarmupPolling();
+                            }
                         } else {
                             $presetModalProgress.attr('data-state', 'error');
                             $presetModalStatus.prop('hidden', true).hide();
@@ -1776,5 +1792,2985 @@
                 }, 500);
             }, 4000);
         }
+
+        /* -------------------------------------------------------------------------
+         * WP Rocket-Style Option Details & Examples Modal Hub
+         * ---------------------------------------------------------------------- */
+        var OPTION_GUIDES = {
+            /* ===================== CACHE TAB ===================== */
+            enable_cache: {
+                title: 'Enable Page Caching',
+                category: 'Page Cache',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Generates ultra-fast static HTML snapshots of your WordPress pages and serves them directly via the advanced-cache.php drop-in before WordPress core, plugins, or MySQL queries run. This cuts Time to First Byte (TTFB) by up to 90%.',
+                recommendation: 'Keep this enabled at all times on production websites. Logged-in administrators, WooCommerce cart/checkout pages, and POST requests are automatically bypassed for safety.',
+                examples: [
+                    {
+                        label: 'How Cached Requests Are Served (Response Header / HTML Footer)',
+                        code: '<!-- Cached by WP FastLayer (Static Drop-in Engine) -->\nCache-Control: public, max-age=36000'
+                    },
+                    {
+                        label: 'Bypass Cache Temporarily on Any URL for Testing',
+                        code: 'https://yourdomain.com/sample-page/?nocache=1'
+                    }
+                ],
+                tip: 'If you update theme templates via FTP, click "Purge All Cache" in the top admin bar or Dashboard so visitors immediately see the new layout.'
+            },
+            cache_expiration: {
+                title: 'Cache Expiration (Hours)',
+                category: 'Page Cache',
+                impact: 'Safe · Configurable',
+                impactType: 'safe',
+                overview: 'Defines the Time-To-Live (TTL) in hours for cached HTML files. Once a cached page is older than this limit, FastLayer automatically regenerates a fresh copy on the next visit.',
+                recommendation: 'Set to 10–24 hours for dynamic blogs or WooCommerce stores with nonces, or 48–168 hours for static business/portfolio websites.',
+                examples: [
+                    {
+                        label: 'Recommended TTL Values by Site Type',
+                        code: '10   /* Default: Ideal for sites with contact forms & WordPress nonces */\n24   /* Recommended: Daily refresh for blogs, news & eCommerce stores */\n168  /* 7 Days: Best for static company or brochure websites */'
+                    }
+                ],
+                tip: 'WordPress security nonces expire after 12–24 hours. If your pages have public AJAX forms without dynamic nonce refresh, keep Cache Expiration at 10 or 12 hours.'
+            },
+            enable_preload: {
+                title: 'Enable Cache Preloading',
+                category: 'Page Cache',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Automatically crawls your public URLs and XML sitemaps in lightweight background batches whenever the cache is purged, ensuring the very first human visitor always receives an instant cached HIT.',
+                recommendation: 'Enable this so visitors and Googlebot never experience a slow "cold cache" first load after you publish a post or clear cache.',
+                examples: [
+                    {
+                        label: 'Preload Discovery Order',
+                        code: '1. Homepage (/)\n2. XML Sitemaps (wp-sitemap.xml / sitemap_index.xml)\n3. Published Posts, Pages & Public Custom Post Types'
+                    }
+                ],
+                tip: 'Preloading runs in throttled background batches via WP-Cron so it will not spike CPU usage on shared hosting.'
+            },
+            enable_instant_click: {
+                title: 'Enable Instant Click (0ms Navigation)',
+                category: 'Speculative Loading',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Detects when a visitor hovers over an internal link (for 65ms+) or touches a link on mobile, and silently prefetches that destination page in the background before they finish clicking.',
+                recommendation: 'Enable on all sites. By the time the user clicks the mouse button, the HTML is already in the browser cache—making navigation feel instantaneous (0ms perceived load).',
+                examples: [
+                    {
+                        label: 'Automatically Protected / Ignored Links',
+                        code: '/wp-admin/*\n/wp-login.php\n/cart/*\n/checkout/*\n?add-to-cart=*\n?logout=*'
+                    }
+                ],
+                tip: 'Instant Click automatically respects the visitor\'s "Save-Data" browser header and skips external domains or action links.'
+            },
+
+            /* ===================== HTML TAB ===================== */
+            enable_minify: {
+                title: 'Enable HTML Minification',
+                category: 'HTML Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Compresses the final HTML document before it is saved to the page cache, stripping unnecessary characters while keeping `<pre>`, `<textarea>`, and `<script>` blocks intact.',
+                recommendation: 'Safe to enable on 99.9% of WordPress themes and page builders (Elementor, Divi, Bricks, Gutenberg).',
+                examples: [
+                    {
+                        label: 'Before vs. After HTML Minification',
+                        code: '<!-- Before (184 bytes) -->\n<div class="hero-section">\n    <h1>Welcome to Our Site</h1>\n</div>\n\n<!-- After (58 bytes) -->\n<div class="hero-section"><h1>Welcome to Our Site</h1></div>'
+                    }
+                ],
+                tip: 'HTML minification runs only once when the page is cached, meaning zero extra CPU overhead on subsequent cached visits.'
+            },
+            enable_html_remove_comments: {
+                title: 'Remove HTML Comments',
+                category: 'HTML Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'safe',
+                overview: 'Strips developer comments (`<!-- ... -->`) left behind by themes, page builders, and plugins while preserving conditional IE comments and essential parser markers.',
+                recommendation: 'Enable alongside HTML Minification to shave several kilobytes off bloated page builder templates.',
+                examples: [
+                    {
+                        label: 'Comments Removed Automatically',
+                        code: '<!-- Start Header Section -->\n<!-- Elementor Widget: Heading -->\n<!-- /Yoast SEO plugin -->'
+                    }
+                ],
+                tip: 'If your site relies on Gutenberg block comment delimiters at runtime, keep "Preserve Gutenberg Block Comments" enabled below.'
+            },
+            enable_html_remove_whitespace: {
+                title: 'Remove HTML Whitespace',
+                category: 'HTML Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'safe',
+                overview: 'Collapses multiple consecutive spaces, tabs, and line breaks between HTML tags into a single space or clean tag boundary.',
+                recommendation: 'Enable for smaller HTML payload size and faster GZIP/Brotli compression ratios.',
+                examples: [
+                    {
+                        label: 'Protected Tags (Whitespace Never Altered Inside These)',
+                        code: '<pre>...</pre>\n<code>...</code>\n<textarea>...</textarea>\n<script>...</script>'
+                    }
+                ],
+                tip: 'Inline `<code>` and `<pre>` blocks are automatically isolated before whitespace collapsing so code snippets never lose formatting.'
+            },
+            enable_html_preserve_gutenberg_comments: {
+                title: 'Preserve Gutenberg Block Comments',
+                category: 'HTML Optimization',
+                impact: 'Safe · Compatibility',
+                impactType: 'safe',
+                overview: 'Retains WordPress block editor markers (`<!-- wp:... -->`) when HTML comment removal is active.',
+                recommendation: 'Enable if you use Full Site Editing (FSE) block themes or third-party block plugins that parse block comments on the frontend.',
+                examples: [
+                    {
+                        label: 'Preserved Block Comment Syntax',
+                        code: '<!-- wp:paragraph -->\n<p>Your block content stays intact.</p>\n<!-- /wp:paragraph -->'
+                    }
+                ],
+                tip: 'Most classic and Elementor sites do not need Gutenberg comments on the frontend, so leaving this off saves extra bytes.'
+            },
+
+            /* ===================== CSS TAB ===================== */
+            enable_minify_css: {
+                title: 'Minify CSS Files',
+                category: 'CSS Optimization',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Strips whitespace, line breaks, and unnecessary syntax from local CSS stylesheets, rewriting relative `url(...)` paths accurately and storing the optimized version in `wp-content/cache/wp-fastlayer/min/`.',
+                recommendation: 'Recommended for all sites. Directly fixes Lighthouse "Minify CSS" audit warnings.',
+                examples: [
+                    {
+                        label: 'Before vs. After CSS Minification',
+                        code: '/* Before */\n.site-header {\n    padding: 20px 0px;\n    background-color: #ffffff;\n}\n\n/* After */\n.site-header{padding:20px 0;background-color:#fff}'
+                    }
+                ],
+                tip: 'If a specific plugin stylesheet already uses non-standard CSS hacks and breaks when minified, add its path under "Excluded CSS Files" below.'
+            },
+            enable_css_delivery: {
+                title: 'Optimize CSS Delivery',
+                category: 'CSS Optimization',
+                impact: 'High Impact · Core Web Vitals',
+                impactType: 'recommended',
+                overview: 'Eliminates render-blocking stylesheets by transforming `<link rel="stylesheet">` tags to load asynchronously via `preload` / `media="print" onload="this.media=\'all\'"` with a `<noscript>` fallback.',
+                recommendation: 'Enable alongside Auto Critical CSS or Inline Critical CSS to eliminate the "Eliminate render-blocking resources" warning in Google PageSpeed Insights.',
+                examples: [
+                    {
+                        label: 'How Non-Blocking CSS Delivery Rewrites Your Stylesheets',
+                        code: '<link rel="preload" as="style" href="/wp-content/themes/theme/style.css">\n<link rel="stylesheet" href="/wp-content/themes/theme/style.css" media="print" onload="this.media=\'all\'">\n<noscript><link rel="stylesheet" href="/wp-content/themes/theme/style.css"></noscript>'
+                    }
+                ],
+                tip: 'If you notice a brief Flash of Unstyled Content (FOUC) on first load, enable "Auto Critical CSS Generator" or exclude your main header stylesheet in "Excluded CSS Files".'
+            },
+            enable_css_remove_unused: {
+                title: 'Remove Unused CSS',
+                category: 'CSS Optimization',
+                impact: 'High Impact · Advanced',
+                impactType: 'advanced',
+                overview: 'Reduces unused CSS payload reported by Lighthouse by prioritizing critical styles and deferring or pruning non-essential rules.',
+                recommendation: 'Enable when Critical CSS is configured or pair with the Smart Unused CSS Engine (RUCSS) below.',
+                examples: [
+                    {
+                        label: 'Typical Unused CSS Sources in WordPress',
+                        code: '/wp-includes/css/dist/block-library/style.min.css\n/wp-content/plugins/elementor/assets/lib/font-awesome/css/all.min.css\n/wp-content/plugins/woocommerce/assets/css/woocommerce.css'
+                    }
+                ],
+                tip: 'Always test interactive popups, mobile menus, and sliders in an Incognito window after enabling Unused CSS removal.'
+            },
+            enable_smart_gutenberg_css_optimization: {
+                title: 'Smart Gutenberg CSS Optimization',
+                category: 'CSS Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Automatically detects whether a page actually contains Gutenberg blocks. On pages built purely with Elementor, classic editor, or custom templates, it unloads WordPress core `wp-block-library` CSS (~110KB).',
+                recommendation: 'Keep enabled on all sites—especially Elementor and WooCommerce sites where Gutenberg block styles are wasted bandwidth.',
+                examples: [
+                    {
+                        label: 'Stylesheets Automatically Unloaded When No Blocks Are Present',
+                        code: 'wp-block-library\nwp-block-library-theme\nwc-blocks-style\nglobal-styles'
+                    }
+                ],
+                tip: 'If a page uses even a single core Gutenberg block, FastLayer automatically keeps the block library CSS active for that page.'
+            },
+            enable_google_fonts_display: {
+                title: 'Optimize Google Fonts Display',
+                category: 'Fonts & CSS',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Automatically appends `&display=swap` to Google Fonts stylesheet URLs (`fonts.googleapis.com/css` and `css2`) so browsers render readable system text immediately while custom fonts download.',
+                recommendation: 'Enable on every site using Google Fonts. Icon fonts like Material Icons are intelligently skipped so icon ligatures never flash raw text.',
+                examples: [
+                    {
+                        label: 'Automatic URL Transformation',
+                        code: '/* Before */\nhttps://fonts.googleapis.com/css2?family=Inter:wght@400;600;700\n\n/* After */\nhttps://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap'
+                    }
+                ],
+                tip: 'Fixes the PageSpeed audit "Ensure text remains visible during webfont load" with zero visual regressions.'
+            },
+            enable_css_combine: {
+                title: 'Combine CSS Files',
+                category: 'CSS Optimization',
+                impact: 'Advanced · HTTP/1.1 & Small Sites',
+                impactType: 'advanced',
+                overview: 'Merges multiple local CSS files with matching `media` attributes into a single combined stylesheet to reduce the total number of HTTP requests.',
+                recommendation: 'On modern HTTP/2 and HTTP/3 servers, individual minified files often load fast in parallel. Enable Combine CSS if your site loads 20+ small plugin stylesheets and you want fewer requests.',
+                examples: [
+                    {
+                        label: 'Exclude Dynamic Plugin CSS If Combining',
+                        code: '/wp-content/uploads/elementor/css/(.*).css\n/wp-content/plugins/revslider/(.*).css'
+                    }
+                ],
+                tip: 'If combining CSS changes cascade priority on a complex theme, leave Combine CSS off and keep Minify CSS + Optimize CSS Delivery enabled.'
+            },
+            enable_css_remove_comments: {
+                title: 'Remove CSS Comments',
+                category: 'CSS Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'safe',
+                overview: 'Removes `/* ... */` multi-line comments and license headers from processed CSS files to further shrink transfer size.',
+                recommendation: 'Keep enabled whenever Minify CSS is active.',
+                examples: [
+                    {
+                        label: 'Stripped CSS Comment Block',
+                        code: '/*! Theme Name: Custom | Author: Studio */ /* Removed during minification */'
+                    }
+                ],
+                tip: 'Completely safe for all browsers; CSS comments have no runtime effect on styling.'
+            },
+            enable_css_inline: {
+                title: 'Inline Critical CSS',
+                category: 'CSS Optimization',
+                impact: 'High Impact · FCP & LCP',
+                impactType: 'recommended',
+                overview: 'Inlines essential above-the-fold styles directly into `<head>` so the browser can paint the header, navigation, and hero section without waiting for external CSS files.',
+                recommendation: 'Enable together with Optimize CSS Delivery to achieve sub-second First Contentful Paint (FCP).',
+                examples: [
+                    {
+                        label: 'Generated Head Output',
+                        code: '<style id="fastlayer-critical-css">header,.site-header,.hero{display:flex;...}</style>'
+                    }
+                ],
+                tip: 'Pair with "Auto Critical CSS Generator" or paste your own rules in "Custom Critical CSS" below.'
+            },
+            enable_critical_css: {
+                title: 'Enable Critical CSS',
+                category: 'CSS Optimization',
+                impact: 'High Impact · Core Web Vitals',
+                impactType: 'recommended',
+                overview: 'Activates the Critical CSS injection pipeline so custom or auto-generated above-the-fold CSS is embedded at the top of `<head>`.',
+                recommendation: 'Enable when using Optimize CSS Delivery or Remove Unused CSS.',
+                examples: [
+                    {
+                        label: 'Minimal Above-the-Fold Critical CSS Skeleton',
+                        code: ':root{--primary:#4f46e5}body{margin:0;font-family:system-ui,sans-serif}.site-header{display:flex;align-items:center;justify-content:space-between}'
+                    }
+                ],
+                tip: 'Use the "Generate Critical CSS Sample" button below to automatically extract your homepage\'s foundational header and hero rules.'
+            },
+            enable_auto_critical_css: {
+                title: 'Auto Critical CSS Generator (Lighthouse 100)',
+                category: 'CSS Optimization',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Automatically extracts `:root` variables, `@font-face` declarations, header/navigation rules, and hero layout selectors from your active stylesheets whenever custom critical CSS is empty.',
+                recommendation: 'Enable if you want zero-configuration Critical CSS without manually writing or copying CSS rules.',
+                examples: [
+                    {
+                        label: 'Selectors Automatically Prioritized by the Generator',
+                        code: ':root, html, body\nheader, .site-header, nav, .navbar\n.hero, #hero, .banner, .custom-logo\nh1, h2, .entry-title, .elementor-top-section'
+                    }
+                ],
+                tip: 'If you also paste custom rules into "Custom Critical CSS", your custom rules take priority.'
+            },
+            enable_rucss: {
+                title: 'Smart Unused CSS Engine (RUCSS)',
+                category: 'CSS Optimization',
+                impact: 'High Impact · Advanced',
+                impactType: 'advanced',
+                overview: 'Scans the rendered HTML DOM of each page (classes, IDs, tag names, and attributes) and conservatively prunes CSS rules whose selectors do not appear anywhere in the document.',
+                recommendation: 'Enable to fix the "Reduce unused CSS" audit in Google PageSpeed Insights. FastLayer\'s RUCSS engine is conservative by design—it automatically preserves `@media`, `@keyframes`, `@font-face`, and pseudo-states.',
+                examples: [
+                    {
+                        label: 'Dynamic Classes to Preserve in RUCSS Exclusions Below',
+                        code: '.is-active\n.is-open\n.elementor-sticky--active\n.swiper-slide-active'
+                    }
+                ],
+                tip: 'If a mobile menu or modal class is added dynamically by JavaScript after click, add its class prefix into "RUCSS Exclusions" right below.'
+            },
+            rucss_exclusions: {
+                title: 'RUCSS Exclusions (Preserve Dynamic Selectors)',
+                category: 'CSS Optimization',
+                impact: 'Compatibility · Exclusions',
+                impactType: 'safe',
+                overview: 'Specifies CSS class names, IDs, or selector fragments (one per line) that should NEVER be removed by the Smart Unused CSS Engine (RUCSS), even if they are not present in the initial server-rendered HTML.',
+                recommendation: 'Add classes that are injected dynamically by JavaScript on user interaction—such as mobile drawer open states, sticky headers, popups, carousels, and tooltips.',
+                examples: [
+                    {
+                        label: 'Common JavaScript State Classes (Mobile Menus & Modals)',
+                        code: '.is-active\n.is-open\n.menu-open\n.modal-open\n.show\n.active'
+                    },
+                    {
+                        label: 'Elementor Sticky, Popup & Motion Classes',
+                        code: '.elementor-sticky--active\n.elementor-sticky--effects\n.dialog-widget\n.e-animated\n.swiper-pagination-bullet-active'
+                    },
+                    {
+                        label: 'WooCommerce Dynamic Cart & Notice Selectors',
+                        code: '.woocommerce-message\n.woocommerce-error\n.added_to_cart\n.wc-block-components-notice-banner'
+                    }
+                ],
+                tip: 'You can enter partial keywords like `swiper-` or `popup`—any CSS rule containing that fragment will be safely preserved.'
+            },
+            critical_css_custom: {
+                title: 'Custom Critical CSS',
+                category: 'CSS Optimization',
+                impact: 'Advanced · Custom Input',
+                impactType: 'safe',
+                overview: 'Allows you to provide exact CSS rules to be inlined inside `<head>` for immediate above-the-fold rendering before external stylesheets finish loading.',
+                recommendation: 'Click "Generate Critical CSS Sample" below to auto-populate from your homepage, or click "+ Insert into Field" on the starter snippet below.',
+                examples: [
+                    {
+                        label: 'Universal Above-the-Fold Critical CSS Starter',
+                        code: '*,*::before,*::after{box-sizing:border-box}body{margin:0;overflow-x:hidden}.site-header,header{position:relative;z-index:50}img,svg,video{max-width:100%;height:auto}'
+                    }
+                ],
+                tip: 'Keep Custom Critical CSS under 30KB so your HTML document remains lightweight.'
+            },
+            exclude_css_files: {
+                title: 'Excluded CSS Files',
+                category: 'CSS Optimization',
+                impact: 'Compatibility · Exclusions',
+                impactType: 'safe',
+                overview: 'Prevents matching CSS stylesheets from being minified, combined, or asynchronously deferred. Supports partial URL paths, filenames, domain names, and `(.*).css` wildcard patterns (one per line).',
+                recommendation: 'Exclude any stylesheet that causes layout shift (CLS) when deferred, or third-party stylesheets that are already minified and dynamically generated.',
+                examples: [
+                    {
+                        label: 'Exclude Elementor Post & Global Dynamic CSS',
+                        code: '/wp-content/uploads/elementor/css/(.*).css\n/wp-content/plugins/elementor/assets/css/frontend.min.css'
+                    },
+                    {
+                        label: 'Exclude Active Theme Main Stylesheet (Prevents Header FOUC)',
+                        code: '/wp-content/themes/(.*)/style.css\n/wp-content/themes/astra/assets/css/(.*).css\n/wp-content/themes/generatepress/assets/css/(.*).css'
+                    },
+                    {
+                        label: 'Exclude WooCommerce & Slider Revolution Stylesheets',
+                        code: '/wp-content/plugins/woocommerce/assets/css/(.*).css\n/wp-content/plugins/revslider/public/assets/css/(.*).css\ndashicons.min.css'
+                    }
+                ],
+                tip: 'Click "+ Insert into Field" on any example above to add those exclusions directly into your textarea!'
+            },
+
+            /* ===================== FONTS TAB ===================== */
+            enable_google_fonts_preconnect: {
+                title: 'Preconnect to Google Fonts (fonts.gstatic.com)',
+                category: 'Fonts & Typography',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Injects `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>` and `https://fonts.googleapis.com` at the top of `<head>` so the browser completes DNS lookup, TCP handshake, and TLS negotiation before parsing CSS.',
+                recommendation: 'Keep enabled whenever your theme or page builder loads fonts from Google Fonts. Saves 100ms–300ms on mobile 4G connections.',
+                examples: [
+                    {
+                        label: 'Injected Resource Hints in <head>',
+                        code: '<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+                    }
+                ],
+                tip: 'Google PageSpeed Insights specifically checks for `crossorigin` on `fonts.gstatic.com`—FastLayer includes it automatically.'
+            },
+            enable_elementor_icon_font_swap: {
+                title: 'Enforce font-display: swap on Elementor & Font Awesome Icons',
+                category: 'Fonts & Typography',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Rewrites `@font-face` declarations inside Elementor\'s `fontawesome.min.css`, `solid.min.css`, `brands.min.css`, and `eicons.min.css` from `font-display: auto/block` to `font-display: swap`.',
+                recommendation: 'Essential for all Elementor websites to pass Lighthouse\'s "Ensure text remains visible during webfont load" audit.',
+                examples: [
+                    {
+                        label: 'Icon Fonts Automatically Patched by FastLayer',
+                        code: 'fa-solid-900.woff2   (Font Awesome Solid)\nfa-brands-400.woff2  (Font Awesome Brands)\nfa-regular-400.woff2 (Font Awesome Regular)\neicons.woff2         (Elementor Core Icons)'
+                    }
+                ],
+                tip: 'For even better performance in Elementor, enable Elementor -> Settings -> Features -> "Inline Font Icons".'
+            },
+            enable_local_font_display_swap: {
+                title: 'Auto-Inject font-display: swap for All @font-face Rules',
+                category: 'Fonts & Typography',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Scans all inline `<style>` blocks and local CSS files on your site, automatically adding `font-display: swap;` to any custom `@font-face` rule that is missing a `font-display` property.',
+                recommendation: 'Enable on all sites using self-hosted custom fonts (`.woff2` / `.ttf` uploaded to Elementor Custom Fonts or theme folders).',
+                examples: [
+                    {
+                        label: 'Automatic @font-face Enhancement',
+                        code: '@font-face {\n  font-family: "Plus Jakarta Sans";\n  src: url("/wp-content/uploads/fonts/jakarta.woff2") format("woff2");\n  font-display: swap; /* <-- Injected automatically by FastLayer */\n}'
+                    }
+                ],
+                tip: 'Prevents the "Flash of Invisible Text" (FOIT) where browsers hide headings for up to 3 seconds on slow mobile connections.'
+            },
+            enable_preload_fonts: {
+                title: 'Enable Critical Webfont Preloading',
+                category: 'Fonts & Typography',
+                impact: 'High Impact · Core Web Vitals',
+                impactType: 'recommended',
+                overview: 'Outputs `<link rel="preload" as="font" type="font/woff2" crossorigin>` tags in `<head>` for every font URL listed in the box below, forcing the browser to download critical fonts immediately alongside the HTML.',
+                recommendation: 'Enable and preload your primary heading/body `.woff2` font files (1 to 3 fonts maximum) to eliminate font discovery latency.',
+                examples: [
+                    {
+                        label: 'Generated Preload Tag in Document <head>',
+                        code: '<link rel="preload" href="/wp-content/plugins/elementor/assets/lib/font-awesome/webfonts/fa-solid-900.woff2" as="font" type="font/woff2" crossorigin>'
+                    }
+                ],
+                tip: 'Only preload fonts that are actually used above the fold. Preloading more than 4 font files can compete with your LCP hero image for bandwidth.'
+            },
+            preload_fonts_list: {
+                title: 'Font URLs to Preload (One URL per line)',
+                category: 'Fonts & Typography',
+                impact: 'High Impact · Custom Input',
+                impactType: 'recommended',
+                overview: 'List the root-relative paths or full URLs of your critical above-the-fold `.woff2` (or `.woff` / `.ttf`) font files, one per line. FastLayer validates each URL and injects proper `as="font" crossorigin` preload tags.',
+                recommendation: 'Copy the `.woff2` URLs flagged under "Preload key requests" or "Critical Request Chains" in your Google PageSpeed Insights report.',
+                examples: [
+                    {
+                        label: 'Elementor Font Awesome & Eicons Webfonts',
+                        code: '/wp-content/plugins/elementor/assets/lib/font-awesome/webfonts/fa-solid-900.woff2\n/wp-content/plugins/elementor/assets/lib/font-awesome/webfonts/fa-brands-400.woff2\n/wp-content/plugins/elementor/assets/lib/eicons/fonts/eicons.woff2'
+                    },
+                    {
+                        label: 'Self-Hosted Theme / Custom Uploaded Fonts (.woff2)',
+                        code: '/wp-content/uploads/2026/01/Inter-Regular.woff2\n/wp-content/uploads/2026/01/Inter-Bold.woff2'
+                    }
+                ],
+                tip: 'Always prefer `.woff2` files over `.ttf` or `.otf`—WOFF2 is 30%+ smaller and supported by all modern browsers.'
+            },
+            enable_disable_dashicons: {
+                title: 'Disable Dashicons for Public Visitors',
+                category: 'Fonts & Typography',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Dequeues `dashicons.min.css` (~35KB CSS + embedded font) on the public frontend for logged-out visitors while keeping it active inside `/wp-admin/` and whenever the WordPress admin bar is visible.',
+                recommendation: 'Enable unless your theme or a frontend membership plugin explicitly uses `dashicons-*` icons on public pages.',
+                examples: [
+                    {
+                        label: 'Asset Removed for Logged-Out Visitors',
+                        code: '/wp-includes/css/dashicons.min.css (Saves 1 HTTP request & ~35KB)'
+                    }
+                ],
+                tip: 'If a star-rating or social share widget disappears when logged out, simply toggle this option off.'
+            },
+
+            /* ===================== JS TAB ===================== */
+            enable_minify_js: {
+                title: 'Minify JavaScript Files',
+                category: 'JavaScript Optimization',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Strips comments, unnecessary whitespace, and formatting from local `.js` files, caching the compressed scripts in `wp-content/cache/wp-fastlayer/min/` for faster download and parsing.',
+                recommendation: 'Enable on all sites. Already-minified files (`*.min.js`) are handled safely with zero double-minification corruption.',
+                examples: [
+                    {
+                        label: 'Before vs. After JS Minification',
+                        code: '// Before\nfunction initHeaderMenu( el ) {\n    if ( ! el ) {\n        return false;\n    }\n    el.classList.add( "is-ready" );\n}\n\n// After\nfunction initHeaderMenu(el){if(!el){return false;}el.classList.add("is-ready");}'
+                    }
+                ],
+                tip: 'If a custom script fails after minification due to missing semicolons, add its path in "Excluded JavaScript Files" below.'
+            },
+            exclude_js_files: {
+                title: 'Excluded JavaScript Files (From Minify & Combine)',
+                category: 'JavaScript Optimization',
+                impact: 'Compatibility · Exclusions',
+                impactType: 'safe',
+                overview: 'Scripts matching these URLs, paths, or `(.*).js` wildcards (one per line) will bypass JavaScript minification and combination entirely.',
+                recommendation: 'Use this if a specific plugin script (such as a complex payment gateway SDK, map widget, or custom animation bundle) shows a console syntax error when minified.',
+                examples: [
+                    {
+                        label: 'Exclude Core jQuery & WordPress Interactivity Scripts',
+                        code: '/wp-includes/js/jquery/jquery.min.js\n/wp-includes/js/jquery/jquery-migrate.min.js\n/wp-includes/js/dist/(.*).js'
+                    },
+                    {
+                        label: 'Exclude WooCommerce Checkout & Payment Gateway SDKs',
+                        code: 'js.stripe.com\npaypal.com\ncheckout.razorpay.com\n/wp-content/plugins/woocommerce/assets/js/frontend/checkout.min.js'
+                    },
+                    {
+                        label: 'Exclude Page Builder & Slider Scripts',
+                        code: '/wp-content/plugins/elementor/assets/js/(.*).js\n/wp-content/plugins/revslider/public/assets/js/(.*).js'
+                    }
+                ],
+                tip: 'Click "+ Insert into Field" on any card above to append those exclusions directly into the box!'
+            },
+            enable_js_combine: {
+                title: 'Combine JavaScript Files',
+                category: 'JavaScript Optimization',
+                impact: 'Advanced · Caution',
+                impactType: 'advanced',
+                overview: 'Concatenates multiple local JavaScript files into a single combined bundle to reduce HTTP requests.',
+                recommendation: 'Keep disabled when "Defer JavaScript Loading" or "Smart JS Delay" is active. Modern HTTP/2 & HTTP/3 servers load smaller modular scripts faster and more reliably in parallel.',
+                examples: [
+                    {
+                        label: 'Best Practice Configuration',
+                        code: 'Minify JavaScript Files:   ON\nCombine JavaScript Files:  OFF (Recommended for HTTP/2 + HTTP/3)\nDefer JavaScript Loading:  ON\nEnable Smart JS Delay:     ON'
+                    }
+                ],
+                tip: 'FastLayer automatically disables JS Combine when Defer JS is enabled to prevent dependency order conflicts.'
+            },
+            enable_js_remove_comments: {
+                title: 'Remove JavaScript Comments',
+                category: 'JavaScript Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'safe',
+                overview: 'Strips single-line (`//`) and multi-line (`/* ... */`) developer comments from JavaScript files during minification.',
+                recommendation: 'Enable alongside Minify JavaScript Files to reduce script size.',
+                examples: [
+                    {
+                        label: 'Removed Comment Syntax',
+                        code: '/* Preserve runtime code, strip developer notes & banners */'
+                    }
+                ],
+                tip: 'URLs containing `http://` or `https://` inside strings are safely protected and never mistaken for `//` comments.'
+            },
+            enable_js_defer: {
+                title: 'Defer JavaScript Loading',
+                category: 'JavaScript Optimization',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Adds the `defer` attribute to eligible `<script>` tags so the browser downloads scripts in parallel without pausing HTML parsing, then executes them in exact order right before `DOMContentLoaded`.',
+                recommendation: 'Strongly recommended for virtually all WordPress sites. Directly resolves the "Eliminate render-blocking resources" Lighthouse warning for JavaScript.',
+                examples: [
+                    {
+                        label: 'How Defer Rewrites Render-Blocking Script Tags',
+                        code: '<!-- Before (Blocks HTML Parser) -->\n<script src="/wp-content/themes/theme/assets/main.js"></script>\n\n<!-- After (Non-Blocking, Preserves Execution Order) -->\n<script src="/wp-content/themes/theme/assets/main.js" defer></script>'
+                    }
+                ],
+                tip: 'If an inline script on your page calls `jQuery(...)` immediately before deferred scripts run, add `jquery.min.js` to "Excluded JavaScript Files (Defer)" below or enable "Safe Mode".'
+            },
+            enable_js_async: {
+                title: 'Load JavaScript Asynchronously',
+                category: 'JavaScript Optimization',
+                impact: 'Advanced · Optional',
+                impactType: 'advanced',
+                overview: 'Applies `async` loading to eligible standalone scripts so they execute as soon as they finish downloading.',
+                recommendation: 'For most WordPress themes, "Defer JavaScript Loading" + "Smart JS Delay" is safer than `async` because `defer` guarantees scripts execute in dependency order (e.g., jQuery before plugins).',
+                examples: [
+                    {
+                        label: 'Defer vs. Async Behavior',
+                        code: 'defer -> Downloads in parallel, executes in exact DOM order after HTML parse.\nasync -> Downloads in parallel, executes immediately whenever download finishes.'
+                    }
+                ],
+                tip: 'Leave Async OFF if you already use Defer JavaScript Loading + Smart JS Delay.'
+            },
+            exclude_js_defer: {
+                title: 'Excluded JavaScript Files (From Defer / Async)',
+                category: 'JavaScript Optimization',
+                impact: 'Compatibility · Exclusions',
+                impactType: 'safe',
+                overview: 'Scripts matching these URLs, filenames, or keywords (one per line) will NOT receive `defer` or `async` attributes, ensuring they execute synchronously in their original position.',
+                recommendation: 'Exclude `jquery.min.js` if your theme outputs unguarded inline jQuery scripts inside `<body>`, or exclude above-the-fold hero sliders that must initialize before first paint.',
+                examples: [
+                    {
+                        label: 'Core jQuery & jQuery Migrate (Fixes "jQuery is not defined" Errors)',
+                        code: '/wp-includes/js/jquery/jquery.min.js\n/wp-includes/js/jquery/jquery-migrate.min.js\njquery.js'
+                    },
+                    {
+                        label: 'WordPress Core Hooks & i18n Dependencies (Required by WooCommerce/Blocks)',
+                        code: '/wp-includes/js/dist/hooks.min.js\n/wp-includes/js/dist/i18n.min.js\n/wp-includes/js/plupload/'
+                    },
+                    {
+                        label: 'Above-the-Fold Hero Sliders & Critical Captcha Scripts',
+                        code: 'revslider\nrs6.min.js\nrbtools.min.js\nrecaptcha\nturnstile'
+                    }
+                ],
+                tip: 'Click "+ Insert into Field" on any example above to add those compatibility exclusions with 1 click!'
+            },
+            enable_js_safe_mode: {
+                title: 'JavaScript Safe Mode',
+                category: 'JavaScript Optimization',
+                impact: 'Safe · Compatibility',
+                impactType: 'safe',
+                overview: 'Protects core jQuery, WordPress `/wp-includes/` scripts, and essential internal dependencies from being deferred or delayed, while still optimizing non-critical third-party scripts.',
+                recommendation: 'Enable Safe Mode if you use legacy themes or plugins that break when jQuery or internal scripts are deferred.',
+                examples: [
+                    {
+                        label: 'Automatically Protected in Safe Mode',
+                        code: 'jquery-core (jquery.min.js)\njquery-migrate\nwp-hooks / wp-i18n / wp-api-fetch\nInternal theme initialization scripts'
+                    }
+                ],
+                tip: 'For maximum PageSpeed scores (95–100), try keeping Safe Mode OFF and using targeted exclusions in "Smart Delay Exclusions" instead.'
+            },
+            enable_js_smart_delay: {
+                title: 'Enable Smart JS Delay (Interaction Trigger)',
+                category: 'JavaScript Optimization',
+                impact: 'Maximum Speed · Recommended',
+                impactType: 'recommended',
+                overview: 'Delays non-critical JavaScript (analytics, pixels, chat widgets, social embeds, and below-the-fold scripts) until the first user interaction (`mousemove`, `scroll`, `touchstart`, `keydown`, `click`) or until the fallback timeout expires.',
+                recommendation: 'This is the #1 setting for slashing Total Blocking Time (TBT) to 0ms and jumping from a 65 to 98+ Mobile PageSpeed score. Elementor core, WooCommerce cart/checkout, and navigation menus remain automatically protected.',
+                examples: [
+                    {
+                        label: 'How Smart JS Delay Holds & Restores Non-Critical Scripts',
+                        code: '<!-- Initial HTML Load (0ms Main-Thread Blocking) -->\n<script type="fastlayer-delay-script" data-fastlayer-src="https://www.googletagmanager.com/gtag/js"></script>\n\n<!-- Restored Instantly on First Scroll / Touch / Mouse Move -->\n<script src="https://www.googletagmanager.com/gtag/js"></script>'
+                    }
+                ],
+                tip: 'If a header mobile menu, hero slider, or dark-mode toggle needs two clicks to open on mobile, add its script keyword to "Smart Delay Exclusions" below!'
+            },
+            smart_js_delay_timeout: {
+                title: 'Smart Delay Timeout Fallback (ms)',
+                category: 'JavaScript Optimization',
+                impact: 'Safe · Configurable',
+                impactType: 'safe',
+                overview: 'Specifies the maximum time in milliseconds to wait before automatically executing delayed scripts even if the visitor has not scrolled, touched, or moved the mouse yet.',
+                recommendation: '6000ms (6 seconds) is the sweet spot: Lighthouse finishes measuring Total Blocking Time (TBT), and analytics/chat widgets still load automatically for idle readers.',
+                examples: [
+                    {
+                        label: 'Recommended Timeout Values',
+                        code: '5000  /* 5 Seconds: Fast fallback for analytics-heavy marketing sites */\n6000  /* 6 Seconds (Default): Optimal balance for Lighthouse 100 & UX */\n8000  /* 8 Seconds: Maximum TBT protection on heavy 3rd-party pages */'
+                    }
+                ],
+                tip: 'Keep the timeout between 4000ms and 8000ms so analytics tags still record visits from users who land on a page and read without scrolling immediately.'
+            },
+            smart_js_delay_exclusions: {
+                title: 'Smart Delay Exclusions (Never Delay These Scripts)',
+                category: 'JavaScript Optimization',
+                impact: 'Compatibility · Exclusions',
+                impactType: 'safe',
+                overview: 'One pattern per line. Any script matching a URL keyword, script handle (`handle:keyword`), inline script content, or regex (`regex:/pattern/i`) will execute immediately on page load instead of waiting for user interaction.',
+                recommendation: 'Add exclusions here for any script that controls above-the-fold visual elements: mobile hamburger menus, hero carousels (Swiper/Slick/Revolution Slider), Lottie animations, or cookie consent banners.',
+                examples: [
+                    {
+                        label: 'Elementor, Swiper & Above-the-Fold Sliders',
+                        code: 'elementor-frontend\nswiper\nslick\nrevslider\nlottie'
+                    },
+                    {
+                        label: 'Theme Navigation Menus & Header Search (Astra, GeneratePress, Kadence, Flatsome)',
+                        code: 'handle:astra-theme-js\nhandle:generate-menu\nhandle:kadence-navigation\nflatsome\nmobile-menu'
+                    },
+                    {
+                        label: 'Analytics, GTM, Cookie Consent & Payment Gateways (Regex & Keywords)',
+                        code: 'regex:/gtag|googletagmanager|analytics/i\ncomplianz\ncookieyes\nstripe\nrazorpay'
+                    }
+                ],
+                tip: 'Click "+ Insert into Field" on any example card above to instantly add those patterns to your Smart Delay Exclusions!'
+            },
+            enable_js_smart_delay_debug: {
+                title: 'Smart JS Delay Debug Mode',
+                category: 'JavaScript Optimization',
+                impact: 'Developer Tool · Diagnostics',
+                impactType: 'advanced',
+                overview: 'Outputs detailed `[WP FastLayer Delay]` logs in your browser\'s DevTools Console showing every script that was delayed, which exclusions matched, and the exact millisecond when scripts were restored.',
+                recommendation: 'Enable temporarily while tuning "Smart Delay Exclusions", then turn off once your site is verified.',
+                examples: [
+                    {
+                        label: 'Sample Browser Console Output (F12 -> Console)',
+                        code: '[WP FastLayer Delay] Delayed 14 scripts. Waiting for interaction or 6000ms timeout.\n[WP FastLayer Delay] Excluded script (matched "swiper"): /assets/js/swiper.min.js\n[WP FastLayer Delay] Triggered by "scroll" at 412ms -> Restoring 14 scripts sequentially.'
+                    }
+                ],
+                tip: 'Open Chrome DevTools (`F12` -> Console) and filter by `FastLayer` to see exactly which script handle to exclude if a widget is delayed.'
+            },
+
+            /* ===================== MEDIA TAB ===================== */
+            enable_webp: {
+                title: 'Convert Images to WebP Format',
+                category: 'Media Optimization',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Automatically generates next-gen `.webp` copies of JPEG and PNG images upon upload (using GD or Imagick) and serves them transparently via `<picture>` tags or `.htaccess` content negotiation.',
+                recommendation: 'Enable on all sites (unless ImageKit CDN is already handling format conversion). WebP reduces image weight by 35%–70% with virtually identical visual quality.',
+                examples: [
+                    {
+                        label: 'Automatic WebP Path Mapping',
+                        code: 'Original: /wp-content/uploads/2026/10/hero-banner.jpg (420 KB)\nWebP:     /wp-content/uploads/2026/10/hero-banner.webp (98 KB — 76% smaller)'
+                    }
+                ],
+                tip: 'After enabling, scroll down to "Bulk WebP Generation" to convert your existing Media Library images in safe background batches.'
+            },
+            enable_image_delivery: {
+                title: 'Improve Image Delivery',
+                category: 'Media Optimization',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Optimizes front-end `<img>` tags by adding missing `width` and `height` attributes (preventing Cumulative Layout Shift / CLS), `decoding="async"`, and responsive WebP `srcset` delivery.',
+                recommendation: 'Keep enabled on all sites to pass Lighthouse "Use efficient image formats" and "Image elements have explicit width and height" audits.',
+                examples: [
+                    {
+                        label: 'Enhanced Image Markup Output',
+                        code: '<img src="hero.webp" width="1200" height="630" decoding="async" srcset="hero-768x403.webp 768w, hero.webp 1200w" sizes="(max-width: 1200px) 100vw, 1200px">'
+                    }
+                ],
+                tip: 'Explicit `width` and `height` attributes allow the browser to reserve the exact aspect-ratio box before the image loads, eliminating layout jumps.'
+            },
+            webp_quality: {
+                title: 'WebP Quality (50–100)',
+                category: 'Media Optimization',
+                impact: 'Safe · Configurable',
+                impactType: 'safe',
+                overview: 'Controls the compression quality factor (50 to 100) used when generating local `.webp` image files via PHP GD or Imagick.',
+                recommendation: '75–82 is the industry standard sweet spot. Quality 80 delivers visually lossless images at less than half the file size of quality 95.',
+                examples: [
+                    {
+                        label: 'Recommended Quality Settings by Use Case',
+                        code: '75  /* Maximum speed for blogs, news & high-volume eCommerce catalogs */\n80  /* Default: Best balance of crisp detail and small file size */\n88  /* Photography portfolios & high-detail product zoom galleries */'
+                    }
+                ],
+                tip: 'PageSpeed Insights tests images against a quality-85 benchmark—setting WebP Quality to 80 guarantees you pass Google\'s compression audit.'
+            },
+            enable_progressive_image_loading: {
+                title: 'Enable Progressive Image Loading',
+                category: 'Media Optimization',
+                impact: 'Visual Polish · Optional',
+                impactType: 'safe',
+                overview: 'Displays ultra-lightweight blurred Low-Quality Image Placeholders (LQIP) that smoothly fade into the full-resolution image once downloaded, similar to Medium and Apple product pages.',
+                recommendation: 'Enable if you want a premium blur-up reveal transition as visitors scroll down image-heavy pages.',
+                examples: [
+                    {
+                        label: 'LQIP Blur-Up Transition Flow',
+                        code: '1. Instant (<1KB) blurred WebP preview renders immediately.\n2. Full-res WebP downloads in the background as viewport approaches.\n3. Smooth 250ms CSS opacity fade swaps preview -> crisp image.'
+                    }
+                ],
+                tip: 'Your primary above-the-fold LCP image is automatically excluded from LQIP placeholders so it paints at 100% sharpness immediately.'
+            },
+            enable_lqip_placeholders: {
+                title: 'Generate LQIP Placeholders',
+                category: 'Media Optimization',
+                impact: 'Safe · Recommended with LQIP',
+                impactType: 'safe',
+                overview: 'Generates tiny (20px–80px wide, <1KB) WebP thumbnail placeholders during image uploads and bulk WebP conversion runs.',
+                recommendation: 'Keep enabled if you use Progressive Image Loading.',
+                examples: [
+                    {
+                        label: 'Generated Placeholder File Size',
+                        code: 'hero-banner-lqip.webp -> 40x21px, Quality 25 (~480 bytes)'
+                    }
+                ],
+                tip: 'Placeholders take virtually zero disk space (<1KB per image).'
+            },
+            lqip_width: {
+                title: 'LQIP Width (Pixels)',
+                category: 'Media Optimization',
+                impact: 'Safe · Configurable',
+                impactType: 'safe',
+                overview: 'Sets the horizontal pixel width of generated Low-Quality Image Placeholders (between 20px and 80px).',
+                recommendation: '40px is recommended—small enough to stay under 500 bytes while preserving accurate color gradients.',
+                examples: [
+                    {
+                        label: 'Recommended LQIP Widths',
+                        code: '30  /* Ultra-compact (<350 bytes) */\n40  /* Default: Crisp color silhouettes */\n60  /* Higher detail preview for large hero cards */'
+                    }
+                ],
+                tip: 'Changes apply to newly uploaded or bulk-regenerated images.'
+            },
+            lqip_quality: {
+                title: 'LQIP Quality (1–50)',
+                category: 'Media Optimization',
+                impact: 'Safe · Configurable',
+                impactType: 'safe',
+                overview: 'Sets the WebP compression quality (1 to 50) for LQIP preview thumbnails.',
+                recommendation: 'Keep at 20–25. Since a CSS Gaussian blur is applied over the placeholder, higher quality numbers only add bytes without changing visual appearance.',
+                examples: [
+                    {
+                        label: 'Recommended Setting',
+                        code: '25 /* Default optimal LQIP compression quality */'
+                    }
+                ],
+                tip: 'Lower values keep inline or preloaded placeholders tiny.'
+            },
+            lqip_blur_intensity: {
+                title: 'Placeholder Blur Strength (px)',
+                category: 'Media Optimization',
+                impact: 'Safe · Visual Tuning',
+                impactType: 'safe',
+                overview: 'Controls the CSS `filter: blur(Npx)` radius applied to the low-resolution placeholder before the full image finishes loading.',
+                recommendation: '16–24px produces a smooth, artifact-free frosted glass effect.',
+                examples: [
+                    {
+                        label: 'CSS Filter Applied During Load',
+                        code: 'filter: blur(20px); transform: scale(1.05);'
+                    }
+                ],
+                tip: 'Set to `0` if you prefer a pixelated retro-reveal without Gaussian blur.'
+            },
+            lqip_fade_duration: {
+                title: 'Placeholder Fade Duration (ms)',
+                category: 'Media Optimization',
+                impact: 'Safe · Visual Tuning',
+                impactType: 'safe',
+                overview: 'Defines the CSS transition time in milliseconds (0ms to 1000ms) when cross-fading from the blurred LQIP preview to the final crisp image.',
+                recommendation: '200ms–300ms feels snappy and responsive without making the page feel slow.',
+                examples: [
+                    {
+                        label: 'Recommended Fade Timings',
+                        code: '150 /* Snappy instant feel */\n250 /* Default smooth cross-fade */\n400 /* Soft magazine-style reveal */'
+                    }
+                ],
+                tip: 'Set to `0` for an instant swap with no fade animation.'
+            },
+            enable_smart_lcp_optimization: {
+                title: 'Enable Smart LCP Optimization',
+                category: 'Core Web Vitals · LCP',
+                impact: 'Maximum Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Automatically analyzes the top of each page\'s HTML to detect your primary Largest Contentful Paint (LCP) image (such as a featured post image, WooCommerce product photo, or hero banner), strips `loading="lazy"`, and adds `fetchpriority="high" loading="eager" decoding="async"`.',
+                recommendation: 'Always keep this enabled! Lazy-loading the main above-the-fold image is the #1 cause of poor LCP scores (>2.5s) in WordPress.',
+                examples: [
+                    {
+                        label: 'How Smart LCP Rewrites Your Primary Above-the-Fold Image',
+                        code: '<!-- Before (Hurts LCP Score by Delaying Hero Image) -->\n<img src="hero.webp" loading="lazy" class="wp-post-image">\n\n<!-- After (Prioritized by Browser Network Scheduler) -->\n<img src="hero.webp" loading="eager" fetchpriority="high" decoding="async" class="wp-post-image">'
+                    }
+                ],
+                tip: 'Logos, avatars, and tiny icons (<100px) are automatically ignored so only the true large hero/featured image gets `fetchpriority="high"`.'
+            },
+            enable_lcp_preload: {
+                title: 'Enable LCP Preload Hint',
+                category: 'Core Web Vitals · LCP',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Injects a `<link rel="preload" as="image" fetchpriority="high">` tag into `<head>` for the single detected primary LCP image (including responsive `imagesrcset` and `imagesizes` when available).',
+                recommendation: 'Enable alongside Smart LCP Optimization so the browser starts downloading the hero image before it even reaches `<body>`.',
+                examples: [
+                    {
+                        label: 'Injected Head Preload Hint',
+                        code: '<link rel="preload" as="image" href="https://yourdomain.com/wp-content/uploads/hero.webp" fetchpriority="high">'
+                    }
+                ],
+                tip: 'FastLayer guarantees at most ONE LCP image preload per page so bandwidth is never diluted.'
+            },
+            enable_lcp_hero_background: {
+                title: 'Enable Hero Background LCP Support',
+                category: 'Core Web Vitals · LCP',
+                impact: 'High Impact · Elementor & Builders',
+                impactType: 'recommended',
+                overview: 'Detects CSS `background-image: url(...)` on top-of-page hero containers and Elementor sections when no large `<img>` element is present above the fold, and preloads that background image in `<head>`.',
+                recommendation: 'Essential for Elementor, Divi, and Gutenberg Cover blocks where the hero banner is set as a section background image instead of an `<img>` widget.',
+                examples: [
+                    {
+                        label: 'Detected Hero Background Patterns',
+                        code: '<section class="elementor-top-section" style="background-image: url(\'https://yourdomain.com/uploads/hero-bg.webp\')">'
+                    }
+                ],
+                tip: 'Background images hidden inside CSS files are normally discovered very late by the browser; preloading them in `<head>` often cuts LCP by 800ms–1,500ms!'
+            },
+            enable_lcp_debug_mode: {
+                title: 'Smart LCP Debug Mode',
+                category: 'Core Web Vitals · Diagnostics',
+                impact: 'Developer Tool · Diagnostics',
+                impactType: 'advanced',
+                overview: 'Records the last detected LCP image URL, preload status, and ImageKit rewrite details into the "Smart LCP Last Detection Report" table on this screen and logs `[WP FastLayer LCP]` entries.',
+                recommendation: 'Enable briefly to verify which image FastLayer selected as your homepage LCP element, then turn off.',
+                examples: [
+                    {
+                        label: 'Diagnostic Fields Recorded',
+                        code: 'Detected LCP Asset: /wp-content/uploads/2026/10/hero.webp\nPreload Applied:    yes\nEager Applied:      yes'
+                    }
+                ],
+                tip: 'After enabling, visit your homepage once in an Incognito window and refresh this Media settings tab to see the full detection report table.'
+            },
+            enable_bulk_webp_generation: {
+                title: 'Enable Bulk WebP Generation',
+                category: 'Media Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'safe',
+                overview: 'Enables the batch WebP converter tool on this screen so you can convert all existing JPEG/PNG attachments in your WordPress Media Library into `.webp` files.',
+                recommendation: 'Keep enabled if you serve images from your local server. You can turn this off if you use ImageKit CDN (which converts images to WebP/AVIF on the fly at the edge).',
+                examples: [
+                    {
+                        label: 'Safe Resumable Batch Architecture',
+                        code: 'Processes 20 attachments per AJAX batch -> Saves progress automatically -> Can be paused or resumed anytime.'
+                    }
+                ],
+                tip: 'Original `.jpg` and `.png` files are never deleted—FastLayer creates sibling `.webp` files right next to them.'
+            },
+            enable_lazyload: {
+                title: 'Enable Lazy Loading for Images',
+                category: 'Media Optimization',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Defers loading of offscreen below-the-fold images until the visitor scrolls near them, drastically reducing initial page weight and network contention.',
+                recommendation: 'Enable on all sites. When combined with "Smart LCP Optimization", below-the-fold images lazy-load while your top hero image loads eagerly at high priority.',
+                examples: [
+                    {
+                        label: 'How To Exclude a Specific Image from Lazy Load (Class or Attribute)',
+                        code: '<!-- Add class "no-lazy", "skip-lazy", or loading="eager" -->\n<img src="banner.jpg" class="no-lazy" alt="Instant Load Banner">'
+                    }
+                ],
+                tip: 'FastLayer automatically skips lazy-loading on images that have `no-lazy`, `skip-lazy`, `eager`, or `data-no-lazy` attributes.'
+            },
+            enable_lazyload_iframes: {
+                title: 'Enable Lazy Loading for Iframes',
+                category: 'Media Optimization',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Delays loading of heavy embedded `<iframe>` elements (YouTube videos, Vimeo players, Google Maps, Calendly embeds) until they scroll into view.',
+                recommendation: 'Strongly recommended if any page embeds YouTube or Google Maps—a single YouTube iframe normally pulls in 800KB+ of third-party JS before the user even presses play.',
+                examples: [
+                    {
+                        label: 'Embedded Iframes Automatically Optimized',
+                        code: '<iframe src="https://www.youtube.com/embed/..." loading="lazy"></iframe>\n<iframe src="https://www.google.com/maps/embed?..." loading="lazy"></iframe>'
+                    }
+                ],
+                tip: 'Replaces heavy initial iframe network requests with native/intersection lazy loading.'
+            },
+            enable_lazyload_videos: {
+                title: 'Enable Lazy Loading for Videos',
+                category: 'Media Optimization',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Optimizes HTML5 `<video>` tags by setting `preload="none"` and deferring video stream fetching until the video enters the viewport.',
+                recommendation: 'Enable on pages with below-the-fold product demo or background `<video>` elements.',
+                examples: [
+                    {
+                        label: 'Optimized HTML5 Video Tag',
+                        code: '<video preload="none" playsinline muted loop data-fastlayer-lazy-video="1">...</video>'
+                    }
+                ],
+                tip: 'Saves megabytes of initial cellular data for mobile visitors.'
+            },
+
+            /* ===================== CDN TAB ===================== */
+            enable_cdn: {
+                title: 'Enable CDN Replacement (Static Assets)',
+                category: 'CDN & Edge Delivery',
+                impact: 'High Impact · Global Speed',
+                impactType: 'recommended',
+                overview: 'Rewrites internal static asset URLs (`/wp-content/themes/`, `/wp-content/plugins/`, `/wp-includes/` CSS, JS, and fonts) to load from your Pull Zone CDN hostname entered below.',
+                recommendation: 'Enable if you have configured a Pull CDN such as BunnyCDN, CloudFront, KeyCDN, or a custom CDN CNAME.',
+                examples: [
+                    {
+                        label: 'Static Asset URL Rewrite Example',
+                        code: 'Original:  https://yourdomain.com/wp-content/themes/astra/style.min.css\nRewritten: https://cdn.yourdomain.com/wp-content/themes/astra/style.min.css'
+                    }
+                ],
+                tip: 'If you use Cloudflare full-domain proxy (Orange Cloud on your root domain), you do not need a separate CDN CNAME here unless you use a dedicated static subdomain.'
+            },
+            cdn_cname: {
+                title: 'CDN Hostname / CNAME',
+                category: 'CDN & Edge Delivery',
+                impact: 'Custom Input · CDN Endpoint',
+                impactType: 'safe',
+                overview: 'The full base URL (including `https://`) of your Pull Zone CDN hostname that mirrors your WordPress installation.',
+                recommendation: 'Enter a clean root URL without a trailing slash (e.g., `https://cdn.yourdomain.com` or `https://yourzone.b-cdn.net`).',
+                examples: [
+                    {
+                        label: 'Custom CNAME Subdomain',
+                        code: 'https://cdn.yourdomain.com'
+                    },
+                    {
+                        label: 'BunnyCDN Pull Zone Hostname',
+                        code: 'https://fastlayer-zone.b-cdn.net'
+                    },
+                    {
+                        label: 'Amazon CloudFront Distribution URL',
+                        code: 'https://d111111abcdef8.cloudfront.net'
+                    }
+                ],
+                tip: 'Click "+ Insert into Field" on a template above, replace with your real hostname, and verify that opening a CSS file on that hostname returns HTTP 200.'
+            },
+            enable_imagekit_cdn: {
+                title: 'Enable ImageKit for Image Delivery',
+                category: 'ImageKit Real-Time CDN',
+                impact: 'Maximum Media Speed · Recommended',
+                impactType: 'recommended',
+                overview: 'Routes all WordPress media images (`<img>`, `srcset`, LCP preloads, and CSS backgrounds) through ImageKit\'s global edge network with real-time AVIF/WebP conversion, `q-auto` compression, and responsive width resizing.',
+                recommendation: 'Highly recommended! ImageKit\'s free tier includes 20GB/month of global edge bandwidth and offloads 100% of image resizing and AVIF/WebP encoding from your WordPress server.',
+                examples: [
+                    {
+                        label: 'Automatic Real-Time ImageKit Transformation URL',
+                        code: 'Original:  https://yourdomain.com/wp-content/uploads/2026/10/product.jpg\nImageKit:  https://ik.imagekit.io/your_id/wp-content/uploads/2026/10/product.jpg?tr=w-800,q-auto,f-auto'
+                    }
+                ],
+                tip: 'When ImageKit CDN is active, FastLayer automatically coordinates local WebP rules so images are never double-processed.'
+            },
+            imagekit_endpoint: {
+                title: 'ImageKit URL Endpoint',
+                category: 'ImageKit Real-Time CDN',
+                impact: 'Required for ImageKit',
+                impactType: 'recommended',
+                overview: 'Your unique ImageKit URL Endpoint found in your ImageKit Dashboard under Developer Options / URL Endpoints.',
+                recommendation: 'Sign up at imagekit.io, connect your WordPress site domain (`https://yourdomain.com`) as a Web Folder Origin, and paste your endpoint URL here.',
+                examples: [
+                    {
+                        label: 'Standard ImageKit Endpoint Format',
+                        code: 'https://ik.imagekit.io/your_endpoint_id'
+                    }
+                ],
+                tip: 'After saving your endpoint, click the "Test CDN URL" button on this screen to verify a live HTTP 200 connection with ImageKit edge servers.'
+            },
+            imagekit_origin_path_mode: {
+                title: 'ImageKit Origin Path Mode',
+                category: 'ImageKit Real-Time CDN',
+                impact: 'Configuration · Origin Mapping',
+                impactType: 'safe',
+                overview: 'Controls whether FastLayer includes `/wp-content/uploads/` in the rewritten ImageKit URL path or strips it to a relative `/YYYY/MM/file.jpg` path.',
+                recommendation: 'Choose "Full Uploads Path (/wp-content/uploads/...) - Recommended" if your ImageKit Origin Base URL is set to your root domain (`https://yourdomain.com`). Choose "Uploads Relative Path" only if your ImageKit Origin Base URL includes `/wp-content/uploads`.',
+                examples: [
+                    {
+                        label: 'Mode 1: Full Uploads Path (When ImageKit Origin = https://yourdomain.com)',
+                        code: 'https://ik.imagekit.io/your_id/wp-content/uploads/2026/10/photo.jpg'
+                    },
+                    {
+                        label: 'Mode 2: Uploads Relative Path (When ImageKit Origin = https://yourdomain.com/wp-content/uploads)',
+                        code: 'https://ik.imagekit.io/your_id/2026/10/photo.jpg'
+                    }
+                ],
+                tip: 'Check the "Live URL Transformation Preview" box right below this dropdown—it updates in real time as you switch modes!'
+            },
+            imagekit_auto_quality: {
+                title: 'Auto Quality Compression (q-auto)',
+                category: 'ImageKit Transformations',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Appends ImageKit\'s `q-auto` transformation parameter so ImageKit analyzes each image\'s visual complexity and compresses it to the smallest possible byte size without visible artifacts.',
+                recommendation: 'Keep enabled at all times when using ImageKit.',
+                examples: [
+                    {
+                        label: 'Transformation Parameter Added',
+                        code: '?tr=q-auto,f-auto'
+                    }
+                ],
+                tip: 'Reduces image weight by an additional 25%–40% even on images that were already compressed before upload.'
+            },
+            imagekit_auto_format: {
+                title: 'Auto Format Delivery (WebP / AVIF)',
+                category: 'ImageKit Transformations',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Instructs ImageKit edge servers to inspect the visitor\'s `Accept` HTTP request header and automatically deliver AVIF (to Chrome/Firefox/Edge/iOS 16+), WebP, or optimized JPEG fallback.',
+                recommendation: 'Keep enabled at all times when using ImageKit.',
+                examples: [
+                    {
+                        label: 'Automatic Edge Format Negotiation',
+                        code: 'Chrome / Firefox / Modern Safari -> Served as image/avif (Smallest)\nOlder WebP Browsers              -> Served as image/webp\nLegacy Clients                   -> Served as optimized JPEG/PNG'
+                    }
+                ],
+                tip: 'Requires zero extra storage on your WordPress hosting server.'
+            },
+            imagekit_auto_format_mode: {
+                title: 'Auto Format Mode (f-auto vs. fm-auto)',
+                category: 'ImageKit Transformations',
+                impact: 'Safe · Configurable',
+                impactType: 'recommended',
+                overview: 'Selects the ImageKit transformation syntax used for automatic format conversion (`f-auto` or `fm-auto`).',
+                recommendation: 'Both `f-auto` and `fm-auto` negotiate modern formats; keep the default or select `fm-auto` for modern AVIF-first negotiation.',
+                examples: [
+                    {
+                        label: 'URL Query Syntax Comparison',
+                        code: 'Standard: ?tr=w-800,q-auto,f-auto\nModern:   ?tr=w-800,q-auto,fm-auto'
+                    }
+                ],
+                tip: 'Watch the Live URL Preview box above to see the exact query string generated.'
+            },
+            imagekit_max_oversize_ratio: {
+                title: 'Max Oversize Ratio (1.0 – 3.0)',
+                category: 'ImageKit Transformations',
+                impact: 'Bandwidth Saver · Recommended',
+                impactType: 'safe',
+                overview: 'Caps the maximum image width requested compared to the container\'s rendered CSS display width (accounting for Retina/HiDPI screens without allowing 4000px images inside 300px cards).',
+                recommendation: '1.5 is ideal: sharp on Retina/mobile screens while preventing Lighthouse "Properly size images" warnings.',
+                examples: [
+                    {
+                        label: 'How Max Oversize Ratio Calculates Optimal Width',
+                        code: 'Rendered Card Width: 400px × 1.5 Ratio = Requests tr=w-600 (Instead of 2400px original!)'
+                    }
+                ],
+                tip: 'Set to `1.2` for aggressive mobile data savings, or `2.0` for ultra-crisp 2x Retina photography sites.'
+            },
+            imagekit_runtime_correction: {
+                title: 'Runtime Width Correction (WP_DEBUG)',
+                category: 'ImageKit Diagnostics',
+                impact: 'Developer Tool · Optional',
+                impactType: 'advanced',
+                overview: 'When `WP_DEBUG` is enabled, measures actual DOM container widths in the browser and dynamically refines ImageKit `tr=w-*` transformation widths.',
+                recommendation: 'Keep enabled for automatic responsive sizing protection during development.',
+                examples: [
+                    {
+                        label: 'Dynamic Width Clamping',
+                        code: 'Container measured at 320px -> Rewrites tr=w-1200 to tr=w-480'
+                    }
+                ],
+                tip: 'Works alongside the Frontend Image Inspection HUD Overlay below.'
+            },
+            imagekit_debug_overlay: {
+                title: 'Frontend Image Inspection HUD Overlay (WP_DEBUG)',
+                category: 'ImageKit Diagnostics',
+                impact: 'Developer Tool · Diagnostics',
+                impactType: 'advanced',
+                overview: 'Renders a live visual badge overlay on top of every image on the frontend (visible only when `WP_DEBUG` is true) displaying rendered size, intrinsic size, format, and oversize ratio.',
+                recommendation: 'Keep OFF on live sites unless actively inspecting image dimensions.',
+                examples: [
+                    {
+                        label: 'HUD Badge Displayed Over Frontend Images',
+                        code: '[IK: 400x260px | tr=w-600 | Ratio: 1.5x | AVIF]'
+                    }
+                ],
+                tip: 'Turn this off once you finish auditing your responsive image breakpoints.'
+            },
+
+            /* ===================== ADVANCED TAB ===================== */
+            exclude_urls: {
+                title: 'Never Cache URLs (One per line)',
+                category: 'Advanced Cache Rules',
+                impact: 'Compatibility · Exclusions',
+                impactType: 'safe',
+                overview: 'Any page whose URL path matches one of these entries (supports exact paths, prefixes, and `*` wildcards, one per line) will completely bypass both page caching and static drop-in serving.',
+                recommendation: 'WooCommerce `/cart/`, `/checkout/`, and `/my-account/` are already excluded automatically. Add custom membership dashboards, dynamic quote calculators, or private client portals here.',
+                examples: [
+                    {
+                        label: 'Exclude Membership, Account & Portal Pages',
+                        code: '/members-area/*\n/my-profile/*\n/dashboard/*\n/student-portal/*'
+                    },
+                    {
+                        label: 'Exclude Custom Checkout, Donation & Dynamic Quote Pages',
+                        code: '/custom-checkout/\n/donate/*\n/instant-quote/\n/thank-you/*'
+                    },
+                    {
+                        label: 'Exclude Specific Blog Category or Search Landing Paths',
+                        code: '/category/live-updates/*\n/events/today/'
+                    }
+                ],
+                tip: 'Click "+ Insert into Field" on any example above to add those URL patterns directly into the box!'
+            },
+            exclude_cookies: {
+                title: 'Never Cache Cookies (One per line)',
+                category: 'Advanced Cache Rules',
+                impact: 'Compatibility · Exclusions',
+                impactType: 'safe',
+                overview: 'If a visitor\'s browser sends an HTTP `Cookie` header matching any cookie name or partial prefix listed here (one per line), FastLayer skips serving or storing a cached page for that request.',
+                recommendation: 'WordPress login cookies (`wordpress_logged_in_*`) and WooCommerce active session cookies (`woocommerce_items_in_cart`, `wp_woocommerce_session_*`) are already protected automatically. Add custom membership, currency-switcher, or geo-location cookies here.',
+                examples: [
+                    {
+                        label: 'Multi-Currency & Multilingual Switcher Cookies (WPML, Polylang, CURCY)',
+                        code: 'wcml_client_currency\npll_language\nwmc_current_currency\naelia_cs_selected_currency'
+                    },
+                    {
+                        label: 'Membership & LMS Plugin Session Cookies (MemberPress, LearnDash, Restrict Content)',
+                        code: 'mplk\nmepr_Shown_Popup\nwp-postpass_\nedd_items_in_cart'
+                    }
+                ],
+                tip: 'Do NOT add analytics cookies like `_ga` or `_fbp` here—those cookies exist on every visitor and would disable caching site-wide!'
+            },
+            exclude_user_agents: {
+                title: 'Never Cache User Agents (One per line)',
+                category: 'Advanced Cache Rules',
+                impact: 'Compatibility · Exclusions',
+                impactType: 'safe',
+                overview: 'Requests whose `User-Agent` HTTP header contains any string listed here (case-insensitive substring match, one per line) will bypass page caching and receive a fresh dynamic response.',
+                recommendation: 'Leave empty for most sites unless you need to bypass cache for a specific custom mobile app webview, uptime monitor, or internal crawler.',
+                examples: [
+                    {
+                        label: 'Exclude Custom Mobile App WebViews or Specific Bots',
+                        code: 'MyCustomAppWebView\nStatusCake\nUptimeRobot'
+                    }
+                ],
+                tip: 'Do not exclude `Googlebot` or `Mozilla`—search engines should always receive your fastest cached pages!'
+            },
+            debug_mode: {
+                title: 'Enable Debug Mode',
+                category: 'Advanced Diagnostics',
+                impact: 'Developer Tool · Diagnostics',
+                impactType: 'advanced',
+                overview: 'Enables cache decision tracing (recording the last hit/miss/skip reason for the Cache tab debug table) and writes diagnostic events to `wp-content/debug.log` when `WP_DEBUG_LOG` is active.',
+                recommendation: 'Keep disabled in normal production operation because tracing writes a transient update on front-end requests. Enable only when diagnosing why a page is not caching.',
+                examples: [
+                    {
+                        label: 'What Debug Mode Records in the Cache Tab Diagnostic Panel',
+                        code: 'Last cache hook:  template_redirect\nLast URL:         https://yourdomain.com/shop/\nLast skip reason: none\nLast save result: saved (42.8 KB)'
+                    }
+                ],
+                tip: 'Remember to turn Debug Mode back OFF once you finish troubleshooting so front-end requests don\'t write debug transients.'
+            },
+
+            /* ===================== SCRIPT MANAGER & HEARTBEAT TAB ===================== */
+            heartbeat_control: {
+                title: 'Heartbeat Behavior (Global)',
+                category: 'Heartbeat API Control',
+                impact: 'Server CPU Saver · Recommended',
+                impactType: 'recommended',
+                overview: 'Controls the WordPress Heartbeat API (`admin-ajax.php` background polling), which by default sends a POST request every 15 seconds from every open browser tab—often causing high CPU usage and `508 Resource Limit` errors on shared hosts.',
+                recommendation: 'Choose "Reduce Frequency (Recommended - 60s)" so post auto-saves and edit locks continue working in `/wp-admin/` while cutting server AJAX requests by 75%.',
+                examples: [
+                    {
+                        label: 'CPU Request Reduction Comparison',
+                        code: 'Default WordPress (15s) -> 240 admin-ajax.php POST requests per hour per tab\nFastLayer Reduced (60s) ->  60 admin-ajax.php POST requests per hour (75% less CPU!)'
+                    }
+                ],
+                tip: 'Avoid selecting "Disable Completely" if multiple authors edit posts simultaneously or if you use Elementor\'s live editor.'
+            },
+            heartbeat_frontend_behavior: {
+                title: 'Frontend Heartbeat Behavior',
+                category: 'Heartbeat API Control',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Controls whether the WordPress Heartbeat API script (`heartbeat.min.js`) is allowed to run on public front-end pages.',
+                recommendation: 'Keep set to "Disable on Frontend (Recommended)". Public visitors reading your pages have zero need to poll `/wp-admin/admin-ajax.php`.',
+                examples: [
+                    {
+                        label: 'Script Unloaded on Public Pages',
+                        code: '/wp-includes/js/heartbeat.min.js (Eliminates background admin-ajax polling)'
+                    }
+                ],
+                tip: 'If a front-end auction or live-bidding plugin specifically requires Heartbeat on public pages, switch this to "Follow Global Frequency".'
+            },
+            heartbeat_frequency: {
+                title: 'Heartbeat Interval (Seconds)',
+                category: 'Heartbeat API Control',
+                impact: 'Safe · Configurable',
+                impactType: 'safe',
+                overview: 'Sets the exact polling interval in seconds (between 15 and 120 seconds) when Heartbeat Behavior is set to "Reduce Frequency".',
+                recommendation: '60 seconds is recommended by almost all managed WordPress hosts (WP Engine, Kinsta, Cloudways, SiteGround).',
+                examples: [
+                    {
+                        label: 'Recommended Interval Values',
+                        code: '60   /* Recommended: Ideal balance for post autosave & low CPU usage */\n90   /* High-traffic shared hosting servers */\n120  /* Maximum throttling (1 tick every 2 minutes) */'
+                    }
+                ],
+                tip: 'This setting takes effect whenever Heartbeat Behavior is set to "Reduce Frequency".'
+            },
+            enable_script_manager: {
+                title: 'Enable Asset Script Manager',
+                category: 'Asset CleanUp & Dequeue',
+                impact: 'Advanced · Bloat Removal',
+                impactType: 'advanced',
+                overview: 'Activates FastLayer\'s lightweight Asset CleanUp engine, allowing you to completely dequeue unused WordPress script and stylesheet handles across the public frontend.',
+                recommendation: 'Enable if you want to strip unneeded plugin scripts/styles (like `wp-embed` or unused block/plugin assets) listed in the two boxes below.',
+                examples: [
+                    {
+                        label: 'How to Find Any Plugin\'s Handle Name in Browser View-Source',
+                        code: '<!-- Look at the id="..." attribute on <link> or <script> tags: -->\n<link rel="stylesheet" id="contact-form-7-css" ...>  --> Handle is: contact-form-7\n<script id="wp-embed-js" ...></script>               --> Handle is: wp-embed'
+                    }
+                ],
+                tip: 'Strip the trailing `-js` or `-css` from the HTML `id` attribute when entering a handle name below.'
+            },
+            disabled_scripts_list: {
+                title: 'Disabled Script Handles (One per line)',
+                category: 'Asset CleanUp & Dequeue',
+                impact: 'Advanced · Custom Input',
+                impactType: 'advanced',
+                overview: 'Calls `wp_dequeue_script()` and `wp_deregister_script()` on the public frontend for every WordPress script handle entered here (one handle per line).',
+                recommendation: 'Only add handles for scripts you are certain are not needed across your public pages (e.g., `wp-embed` or `comment-reply` if comments are disabled).',
+                examples: [
+                    {
+                        label: 'Safe WordPress Core Bloat Handles (Embeds & Comments)',
+                        code: 'wp-embed\ncomment-reply'
+                    },
+                    {
+                        label: 'Common Plugin Script Handles (Use Only If Not Needed Site-Wide)',
+                        code: 'contact-form-7\nwoocommerce-general'
+                    }
+                ],
+                tip: 'Inspect your page source (`Ctrl+U`), find `<script id="example-handle-js">`, remove the `-js` suffix, and enter `example-handle`.'
+            },
+            disabled_styles_list: {
+                title: 'Disabled Style Handles (One per line)',
+                category: 'Asset CleanUp & Dequeue',
+                impact: 'Advanced · Custom Input',
+                impactType: 'advanced',
+                overview: 'Calls `wp_dequeue_style()` and `wp_deregister_style()` on the public frontend for every WordPress stylesheet handle entered here (one handle per line).',
+                recommendation: 'Great for unloading `classic-theme-styles` or unused plugin stylesheets that load on every page.',
+                examples: [
+                    {
+                        label: 'Common Unused Core Stylesheet Handles',
+                        code: 'classic-theme-styles\nwp-block-library-theme'
+                    },
+                    {
+                        label: 'Example Third-Party Plugin Style Handles',
+                        code: 'contact-form-7\nyaap-font-awesome'
+                    }
+                ],
+                tip: 'Inspect your page source (`Ctrl+U`), find `<link rel="stylesheet" id="example-style-css">`, remove the `-css` suffix, and enter `example-style`.'
+            },
+
+            /* ===================== WOOCOMMERCE TAB ===================== */
+            enable_woocommerce_turbo: {
+                title: 'Enable WooCommerce Turbo Engine',
+                category: 'WooCommerce Optimization',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Master switch that activates FastLayer\'s eCommerce optimization suite—stripping WooCommerce bloat from non-shop pages while keeping Cart, Checkout, and My Account 100% dynamic and accurate.',
+                recommendation: 'Keep enabled on every site running WooCommerce.',
+                examples: [
+                    {
+                        label: 'What WooCommerce Turbo Protects Automatically',
+                        code: '• Never caches /cart/, /checkout/, or /my-account/\n• Bypasses cache when woocommerce_items_in_cart cookie is active\n• Preserves woocommerce_recently_viewed product tracking'
+                    }
+                ],
+                tip: 'Even if WooCommerce is not installed yet, keeping this enabled ensures your store is optimized the moment you activate WooCommerce.'
+            },
+            wc_disable_cart_fragments: {
+                title: 'Disable Cart Fragments on Non-Shop Pages',
+                category: 'WooCommerce Optimization',
+                impact: 'Huge Speedup · Recommended',
+                impactType: 'recommended',
+                overview: 'Dequeues `wc-cart-fragments` on regular blog posts, homepage, and landing pages where no WooCommerce cart widget is needed, while keeping it active on Shop, Product, Cart, and Checkout pages.',
+                recommendation: 'Strongly recommended! By default, WooCommerce fires an uncacheable `/?wc-ajax=get_refreshed_fragments` request on every page view, adding 400ms–1,200ms of server wait time.',
+                examples: [
+                    {
+                        label: 'Uncacheable Request Eliminated on Non-Shop Pages',
+                        code: 'POST /?wc-ajax=get_refreshed_fragments (Saved ~650ms TTFB & MySQL load)'
+                    }
+                ],
+                tip: 'Cart fragments automatically remain active on all WooCommerce shop, category, product, cart, and checkout pages.'
+            },
+            wc_dequeue_styles_non_shop: {
+                title: 'Dequeue WooCommerce Styles on Non-Shop Pages',
+                category: 'WooCommerce Optimization',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Unloads `woocommerce-general.css`, `woocommerce-layout.css`, `woocommerce-smallscreen.css`, and `wc-blocks-style.css` on standard pages and blog posts that do not display products.',
+                recommendation: 'Enable so your blog articles, About page, and Contact page don\'t download 120KB+ of unused eCommerce CSS.',
+                examples: [
+                    {
+                        label: 'Stylesheets Unloaded on Non-Store Pages',
+                        code: 'woocommerce-general\nwoocommerce-layout\nwoocommerce-smallscreen\nwc-blocks-style'
+                    }
+                ],
+                tip: 'If you embed a `[products]` shortcode on a custom landing page and notice unstyled product cards, disable this toggle.'
+            },
+            wc_defer_scripts: {
+                title: 'Defer WooCommerce Scripts on Shop Pages',
+                category: 'WooCommerce Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Adds the `defer` attribute to front-end WooCommerce scripts (`wc-add-to-cart`, `zoom`, `flexslider`, `photoswipe`, `woocommerce`) so product images and prices paint immediately without script blocking.',
+                recommendation: 'Keep enabled for faster Largest Contentful Paint (LCP) on single product pages and category archives.',
+                examples: [
+                    {
+                        label: 'Deferred WooCommerce Script Handles',
+                        code: 'wc-add-to-cart\nwc-single-product\nzoom / flexslider / photoswipe-ui-default\nwoocommerce'
+                    }
+                ],
+                tip: 'Checkout payment scripts on `/checkout/` are automatically kept in safe execution order.'
+            },
+
+            /* ===================== DATABASE TAB ===================== */
+            db_clean_post_revisions: {
+                title: 'Clean Post Revisions',
+                category: 'Database Optimization',
+                impact: 'Safe · Space Saver',
+                impactType: 'safe',
+                overview: 'Deletes historical `revision` rows from `wp_posts` created every time you edited and updated a post or page. Your currently published posts and pages are never touched.',
+                recommendation: 'Safe to clean periodically—especially on sites where 50+ revisions accumulate per article.',
+                examples: [
+                    {
+                        label: 'Database Query Target',
+                        code: 'DELETE FROM wp_posts WHERE post_type = "revision" (Published posts remain 100% untouched)'
+                    }
+                ],
+                tip: 'Finish any active editing sessions before cleaning revisions if you might want to revert a draft you edited today.'
+            },
+            db_clean_trashed_posts: {
+                title: 'Clean Trashed Posts',
+                category: 'Database Optimization',
+                impact: 'Safe · Cleanup',
+                impactType: 'safe',
+                overview: 'Permanently empties posts, pages, and custom post types currently sitting in the WordPress Trash (`post_status = "trash"`).',
+                recommendation: 'Enable whenever you want to free up database rows from deleted content.',
+                examples: [
+                    {
+                        label: 'Records Removed',
+                        code: 'Posts & Pages with post_status = "trash" (Equivalent to clicking "Empty Trash")'
+                    }
+                ],
+                tip: 'Double-check your Posts -> Trash folder first if you recently trashed something by mistake.'
+            },
+            db_clean_spam_comments: {
+                title: 'Clean Spam Comments',
+                category: 'Database Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Permanently removes comments marked as Spam (`comment_approved = "spam"`) and trashed comments from `wp_comments` and their associated metadata.',
+                recommendation: 'Always safe and recommended—spam comments bloat `wp_comments` and slow down comment queries.',
+                examples: [
+                    {
+                        label: 'Records Removed',
+                        code: 'wp_comments WHERE comment_approved IN ("spam", "trash")'
+                    }
+                ],
+                tip: 'Approved and pending moderation comments are never affected.'
+            },
+            db_clean_auto_drafts: {
+                title: 'Clean Auto Drafts',
+                category: 'Database Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Removes temporary `auto-draft` rows automatically created by WordPress whenever you click "Add New Post" and close the tab without saving.',
+                recommendation: 'Safe to clean anytime. Saved Drafts (`post_status = "draft"`) are completely preserved.',
+                examples: [
+                    {
+                        label: 'Auto-Draft vs. Saved Draft',
+                        code: 'post_status = "auto-draft" -> Removed (Abandoned blank editor sessions)\npost_status = "draft"      -> Kept Safe (Your actual unpublished drafts)'
+                    }
+                ],
+                tip: 'Make sure no author is currently typing in an unsaved "Add New" screen while running this cleanup.'
+            },
+            db_clean_all_transients: {
+                title: 'Clean All Transients',
+                category: 'Database Optimization',
+                impact: 'Safe · Cache Reset',
+                impactType: 'safe',
+                overview: 'Removes temporary cached option rows (`_transient_*` and `_site_transient_*`) stored in `wp_options`. WordPress and plugins regenerate needed transients automatically.',
+                recommendation: 'Use this when `wp_options` has grown large or after uninstalling plugins that left behind stale transient caches.',
+                examples: [
+                    {
+                        label: 'Option Rows Cleaned',
+                        code: '_transient_*\n_transient_timeout_*\n_site_transient_*'
+                    }
+                ],
+                tip: 'Active FastLayer background batch locks are automatically protected during transient cleanup.'
+            },
+            db_clean_expired_transients: {
+                title: 'Clean Expired Transients',
+                category: 'Database Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Deletes only transient rows in `wp_options` whose expiration timestamp has already passed (`_transient_timeout_* < NOW()`), plus orphaned timeout rows.',
+                recommendation: '100% safe to run at any time—removes dead cache rows without invalidating active plugin transients.',
+                examples: [
+                    {
+                        label: 'Targeted Cleanup Logic',
+                        code: 'Removes _transient_* where timeout < UNIX_TIMESTAMP() + orphan timeout rows'
+                    }
+                ],
+                tip: 'Reduces `wp_options` table bloat and speeds up autoloaded option queries.'
+            },
+            db_clean_oembed_cache: {
+                title: 'Clean oEmbed Cache in Post Metadata',
+                category: 'Database Optimization',
+                impact: 'Safe · Space Saver',
+                impactType: 'safe',
+                overview: 'Clears cached `_oembed_*` and `_oembed_time_*` rows stored in `wp_postmeta` for embedded YouTube, Twitter/X, Vimeo, and Spotify links.',
+                recommendation: 'Enable if you want WordPress to refresh stale embed previews or shrink a bloated `wp_postmeta` table.',
+                examples: [
+                    {
+                        label: 'Postmeta Keys Cleaned',
+                        code: '_oembed_*\n_oembed_time_*'
+                    }
+                ],
+                tip: 'WordPress automatically re-fetches active oEmbed HTML the next time a post with an embed is viewed.'
+            },
+            db_clean_duplicated_postmeta: {
+                title: 'Clean Duplicated Posts Metadata',
+                category: 'Database Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Finds identical `(post_id, meta_key, meta_value)` rows in `wp_postmeta` and removes the redundant duplicates while keeping one original row intact.',
+                recommendation: 'Safe and highly effective on WooCommerce and page-builder sites where import tools often duplicate postmeta rows.',
+                examples: [
+                    {
+                        label: 'Deduplication Guarantee',
+                        code: 'Keeps MIN(meta_id) for each identical (post_id, meta_key, meta_value) group; deletes exact clones.'
+                    }
+                ],
+                tip: 'Shrinking `wp_postmeta` directly speeds up WooCommerce product filtering and admin post searches.'
+            },
+            db_clean_duplicated_commentmeta: {
+                title: 'Clean Duplicated Comments Metadata',
+                category: 'Database Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'safe',
+                overview: 'Removes exact duplicate `(comment_id, meta_key, meta_value)` records in `wp_commentmeta` while preserving the primary record.',
+                recommendation: 'Safe to enable alongside other metadata cleanups.',
+                examples: [
+                    {
+                        label: 'Deduplication Guarantee',
+                        code: 'Keeps 1 unique row per (comment_id, meta_key, meta_value) in wp_commentmeta'
+                    }
+                ],
+                tip: 'Helps keep WooCommerce order notes and review metadata lean.'
+            },
+            db_clean_duplicated_usermeta: {
+                title: 'Clean Duplicated User Metadata',
+                category: 'Database Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'safe',
+                overview: 'Removes exact duplicate `(user_id, meta_key, meta_value)` rows in `wp_usermeta` while keeping the original entry.',
+                recommendation: 'Safe to run—especially helpful on membership or WooCommerce stores with thousands of customer accounts.',
+                examples: [
+                    {
+                        label: 'Deduplication Guarantee',
+                        code: 'Keeps 1 unique row per (user_id, meta_key, meta_value) in wp_usermeta'
+                    }
+                ],
+                tip: 'Improves login and customer profile query performance.'
+            },
+            db_clean_duplicated_termmeta: {
+                title: 'Clean Duplicated Term Metadata',
+                category: 'Database Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'safe',
+                overview: 'Removes exact duplicate `(term_id, meta_key, meta_value)` rows in `wp_termmeta` (categories, tags, and WooCommerce product attributes).',
+                recommendation: 'Safe to enable at any time.',
+                examples: [
+                    {
+                        label: 'Deduplication Guarantee',
+                        code: 'Keeps 1 unique row per (term_id, meta_key, meta_value) in wp_termmeta'
+                    }
+                ],
+                tip: 'Keeps category and product attribute queries fast.'
+            },
+            db_clean_orphaned_postmeta: {
+                title: 'Clean Orphaned Posts Metadata',
+                category: 'Database Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Removes rows in `wp_postmeta` whose `post_id` no longer exists in `wp_posts` (left behind when posts, products, or attachments were deleted improperly).',
+                recommendation: 'Always safe and recommended—orphaned postmeta rows are unreachable dead weight in your database.',
+                examples: [
+                    {
+                        label: 'Orphan Detection Logic',
+                        code: 'DELETE pm FROM wp_postmeta pm LEFT JOIN wp_posts p ON p.ID = pm.post_id WHERE p.ID IS NULL'
+                    }
+                ],
+                tip: 'Often reclaims megabytes of wasted space on older WordPress installations.'
+            },
+            db_clean_orphaned_usermeta: {
+                title: 'Clean Orphan User Metadata',
+                category: 'Database Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Removes rows in `wp_usermeta` whose `user_id` no longer exists in `wp_users`.',
+                recommendation: 'Safe to enable whenever cleaning your database.',
+                examples: [
+                    {
+                        label: 'Orphan Detection Logic',
+                        code: 'Removes wp_usermeta rows where user_id does not exist in wp_users'
+                    }
+                ],
+                tip: 'Cleans up leftover metadata from deleted spam user registrations.'
+            },
+            db_clean_orphaned_termmeta: {
+                title: 'Clean Orphan Term Metadata',
+                category: 'Database Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Removes rows in `wp_termmeta` whose `term_id` no longer exists in `wp_terms`.',
+                recommendation: 'Safe to enable at any time.',
+                examples: [
+                    {
+                        label: 'Orphan Detection Logic',
+                        code: 'Removes wp_termmeta rows where term_id does not exist in wp_terms'
+                    }
+                ],
+                tip: 'Cleans up metadata from deleted product categories and tags.'
+            },
+            db_clean_orphaned_commentmeta: {
+                title: 'Clean Orphaned Comments Metadata',
+                category: 'Database Optimization',
+                impact: 'Safe · Recommended',
+                impactType: 'recommended',
+                overview: 'Removes rows in `wp_commentmeta` whose `comment_id` no longer exists in `wp_comments` (often left behind by deleted spam comments).',
+                recommendation: 'Safe and recommended—especially after cleaning thousands of spam comments.',
+                examples: [
+                    {
+                        label: 'Orphan Detection Logic',
+                        code: 'Removes wp_commentmeta rows where comment_id does not exist in wp_comments'
+                    }
+                ],
+                tip: 'Run together with "Clean Spam Comments" for a completely clean comment table.'
+            }
+        };
+
+        var $guideModal = $('#wpfl-option-guide-modal');
+        var $lastGuideTrigger = null;
+        var activeGuideFieldEl = null;
+
+        function extractOptionKeyFromField($container) {
+            var $named = $container.find('input[name^="fastlayer_options["], select[name^="fastlayer_options["], textarea[name^="fastlayer_options["]').last();
+            if ($named.length) {
+                var nameAttr = $named.attr('name') || '';
+                var match = nameAttr.match(/fastlayer_options\[([^\]]+)\]/);
+                if (match && match[1]) {
+                    return {
+                        key: match[1],
+                        inputEl: $named
+                    };
+                }
+            }
+            var cleanupKey = $container.attr('data-cleanup-key');
+            if (cleanupKey) {
+                return {
+                    key: cleanupKey,
+                    inputEl: $container.find('input[type="checkbox"]').first()
+                };
+            }
+            return null;
+        }
+
+        function buildFallbackGuide(key, $container) {
+            var labelText = $container.find('.wpfl-toggle-label, label[for], h3').first().text().trim() || key;
+            var descText = $container.find('.description, .wpfl-db-description').first().text().trim() || 'Configure this optimization setting according to your site setup.';
+            return {
+                title: labelText,
+                category: 'FastLayer Setting',
+                impact: 'Recommended',
+                impactType: 'safe',
+                overview: descText,
+                recommendation: 'Test your frontend in an Incognito window after changing this setting and purge cache if needed.',
+                examples: [
+                    {
+                        label: 'Option Key in fastlayer_options',
+                        code: key
+                    }
+                ],
+                tip: 'You can always restore safe defaults from the Dashboard "Restore Safe Settings" action if a conflict occurs.'
+            };
+        }
+
+        // Only show "Details & Examples" button on fields that genuinely need exclusion patterns, URLs, handles, or advanced compatibility guidance (WP Rocket style)
+        var GUIDE_ENABLED_KEYS = {
+            // CSS Tab
+            enable_css_delivery: true,
+            enable_rucss: true,
+            rucss_exclusions: true,
+            critical_css_custom: true,
+            exclude_css_files: true,
+            // Fonts Tab
+            preload_fonts_list: true,
+            // JS Tab
+            exclude_js_files: true,
+            enable_js_defer: true,
+            exclude_js_defer: true,
+            enable_js_smart_delay: true,
+            smart_js_delay_exclusions: true,
+            // CDN Tab
+            cdn_cname: true,
+            imagekit_endpoint: true,
+            imagekit_origin_path_mode: true,
+            // Advanced Rules Tab
+            exclude_urls: true,
+            exclude_cookies: true,
+            exclude_user_agents: true,
+            // Script Manager Tab
+            disabled_scripts_list: true,
+            disabled_styles_list: true
+        };
+
+        $('.wpfl-field').each(function () {
+            var $container = $(this);
+            if ($container.find('.wpfl-option-guide-btn').length) {
+                return;
+            }
+            var extracted = extractOptionKeyFromField($container);
+            if (!extracted || !extracted.key || !GUIDE_ENABLED_KEYS[extracted.key]) {
+                return;
+            }
+
+            var guideData = OPTION_GUIDES[extracted.key] || buildFallbackGuide(extracted.key, $container);
+            var isTextField = extracted.inputEl && (extracted.inputEl.is('textarea') || (extracted.inputEl.is('input') && extracted.inputEl.attr('type') === 'text'));
+            var btnLabel = isTextField ? 'Details & Exclusion Examples' : 'Details & Examples';
+            if (extracted.key === 'preload_fonts_list' || extracted.key === 'critical_css_custom' || extracted.key === 'cdn_cname' || extracted.key === 'imagekit_endpoint') {
+                btnLabel = 'Details & Ready Examples';
+            }
+
+            var $guideRow = $(
+                '<div class="wpfl-field-guide-row">' +
+                    '<button type="button" class="wpfl-option-guide-btn" data-wpfl-guide-key="' + extracted.key + '">' +
+                        '<span class="dashicons dashicons-book-alt" aria-hidden="true"></span>' +
+                        '<span class="wpfl-option-guide-btn-text">' + btnLabel + '</span>' +
+                        '<span class="wpfl-option-guide-btn-pill">' + (guideData.examples ? guideData.examples.length : 1) + (guideData.examples && guideData.examples.length === 1 ? ' Example' : ' Examples') + '</span>' +
+                    '</button>' +
+                '</div>'
+            );
+
+            var $desc = $container.find('p.description').last();
+            if ($desc.length) {
+                $desc.after($guideRow);
+            } else {
+                $container.append($guideRow);
+            }
+        });
+
+        function openOptionGuideModal(key, $triggerBtn) {
+            if (!$guideModal.length) {
+                return;
+            }
+            var $container = $triggerBtn.closest('.wpfl-field, .wpfl-db-card');
+            var extracted = extractOptionKeyFromField($container);
+            var guide = OPTION_GUIDES[key] || buildFallbackGuide(key, $container);
+
+            $lastGuideTrigger = $triggerBtn;
+            activeGuideFieldEl = extracted ? extracted.inputEl : null;
+
+            var canInsert = activeGuideFieldEl && (activeGuideFieldEl.is('textarea') || (activeGuideFieldEl.is('input') && activeGuideFieldEl.attr('type') === 'text'));
+
+            $('#wpfl-guide-modal-category').text(guide.category || 'Optimization');
+            var $impactBadge = $('#wpfl-guide-modal-impact');
+            $impactBadge
+                .text(guide.impact || 'Recommended')
+                .attr('data-impact-type', guide.impactType || 'safe');
+
+            $('#wpfl-guide-modal-title').text(guide.title || key);
+            $('#wpfl-guide-modal-overview').text(guide.overview || '');
+            $('#wpfl-guide-modal-recommendation').text(guide.recommendation || '');
+            $('#wpfl-guide-modal-tip').text(guide.tip || '');
+
+            if (canInsert) {
+                $('#wpfl-guide-examples-heading').text('Ready-to-Use Examples (1-Click Copy or Insert)');
+                $('#wpfl-guide-examples-hint').text('Click "+ Insert into Field" to add directly to this setting').show();
+            } else {
+                $('#wpfl-guide-examples-heading').text('Examples & Technical Reference');
+                $('#wpfl-guide-examples-hint').hide();
+            }
+
+            var $examplesList = $('#wpfl-guide-modal-examples').empty();
+            var examples = Array.isArray(guide.examples) ? guide.examples : [];
+
+            examples.forEach(function (ex) {
+                var $card = $('<div class="wpfl-guide-example-card"></div>');
+                var $top = $('<div class="wpfl-guide-example-top"></div>');
+                $top.append($('<span class="wpfl-guide-example-label"></span>').text(ex.label || 'Example'));
+
+                var $actions = $('<div class="wpfl-guide-example-actions"></div>');
+
+                var $copyBtn = $(
+                    '<button type="button" class="wpfl-guide-action-btn wpfl-guide-copy-btn">' +
+                        '<span class="dashicons dashicons-clipboard" aria-hidden="true"></span>' +
+                        '<span class="wpfl-guide-btn-label">Copy</span>' +
+                    '</button>'
+                );
+                $copyBtn.attr('data-code', ex.code || '');
+                $actions.append($copyBtn);
+
+                if (canInsert) {
+                    var $insertBtn = $(
+                        '<button type="button" class="wpfl-guide-action-btn wpfl-guide-insert-btn">' +
+                            '<span class="dashicons dashicons-plus-alt2" aria-hidden="true"></span>' +
+                            '<span class="wpfl-guide-btn-label">Insert into Field</span>' +
+                        '</button>'
+                    );
+                    $insertBtn.attr('data-code', ex.code || '');
+                    $actions.append($insertBtn);
+                }
+
+                $top.append($actions);
+                $card.append($top);
+
+                var $pre = $('<pre class="wpfl-guide-example-code"><code></code></pre>');
+                $pre.find('code').text(ex.code || '');
+                $card.append($pre);
+
+                $examplesList.append($card);
+            });
+
+            $guideModal.prop('hidden', false).addClass('is-open');
+            $('body').addClass('wpfl-modal-open');
+            setTimeout(function () {
+                $('#wpfl-guide-modal-close-x').trigger('focus');
+            }, 30);
+        }
+
+        function closeOptionGuideModal() {
+            if (!$guideModal.length || $guideModal.prop('hidden')) {
+                return;
+            }
+            $guideModal.removeClass('is-open').prop('hidden', true);
+            $('body').removeClass('wpfl-modal-open');
+            if ($lastGuideTrigger && $lastGuideTrigger.length) {
+                $lastGuideTrigger.trigger('focus');
+            }
+        }
+
+        $(document).on('click', '.wpfl-option-guide-btn', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var $btn = $(this);
+            var key = $btn.attr('data-wpfl-guide-key');
+            if (key) {
+                openOptionGuideModal(key, $btn);
+            }
+        });
+
+        $(document).on('click', '[data-wpfl-guide-close]', function (e) {
+            e.preventDefault();
+            closeOptionGuideModal();
+        });
+
+        $(document).on('keydown', function (e) {
+            if (e.key === 'Escape' && $guideModal.length && !$guideModal.prop('hidden')) {
+                closeOptionGuideModal();
+            }
+        });
+
+        // 1-Click Copy inside Option Guide Modal
+        $(document).on('click', '.wpfl-guide-copy-btn', function (e) {
+            e.preventDefault();
+            var $btn = $(this);
+            var code = $btn.attr('data-code') || '';
+            var $label = $btn.find('.wpfl-guide-btn-label');
+
+            var onCopied = function () {
+                $btn.addClass('is-copied');
+                $label.text('Copied!');
+                setTimeout(function () {
+                    $btn.removeClass('is-copied');
+                    $label.text('Copy');
+                }, 1800);
+            };
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(code).then(onCopied).catch(function () {
+                    fallbackCopyText(code, onCopied);
+                });
+            } else {
+                fallbackCopyText(code, onCopied);
+            }
+        });
+
+        function fallbackCopyText(text, callback) {
+            var $temp = $('<textarea style="position:fixed;left:-9999px;top:0;"></textarea>').val(text);
+            $('body').append($temp);
+            $temp[0].select();
+            try {
+                document.execCommand('copy');
+                if (callback) {
+                    callback();
+                }
+            } catch (err) {
+                // ignore
+            }
+            $temp.remove();
+        }
+
+        // 1-Click "+ Insert into Field" inside Option Guide Modal
+        $(document).on('click', '.wpfl-guide-insert-btn', function (e) {
+            e.preventDefault();
+            var $btn = $(this);
+            var code = ($btn.attr('data-code') || '').trim();
+            if (!code || !activeGuideFieldEl || !activeGuideFieldEl.length) {
+                return;
+            }
+
+            if (activeGuideFieldEl.is('textarea')) {
+                var currentVal = activeGuideFieldEl.val().trim();
+                var existingLines = currentVal ? currentVal.split('\n').map(function (l) { return l.trim(); }).filter(Boolean) : [];
+                var newLines = code.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+                newLines.forEach(function (line) {
+                    if (existingLines.indexOf(line) === -1) {
+                        existingLines.push(line);
+                    }
+                });
+                activeGuideFieldEl.val(existingLines.join('\n')).trigger('change');
+            } else {
+                var firstLine = code.split('\n')[0].trim();
+                activeGuideFieldEl.val(firstLine).trigger('change').trigger('input');
+            }
+
+            activeGuideFieldEl.addClass('wpfl-field-highlight-pulse');
+            setTimeout(function () {
+                if (activeGuideFieldEl) {
+                    activeGuideFieldEl.removeClass('wpfl-field-highlight-pulse');
+                }
+            }, 2200);
+
+            var $label = $btn.find('.wpfl-guide-btn-label');
+            $btn.addClass('is-inserted');
+            $label.text('Added to Field!');
+            setTimeout(function () {
+                $btn.removeClass('is-inserted');
+                $label.text('Insert into Field');
+            }, 1800);
+        });
+
+        // -----------------------------------------------------------------
+        // Ctrl+K Quick Search & Command Palette + Deep-Link Field Focus
+        // -----------------------------------------------------------------
+        var $cmdModal = $('#wpfl-command-palette-modal');
+        var $cmdInput = $('#wpfl-cmd-input');
+        var $cmdResults = $('#wpfl-cmd-results');
+        var cmdSelectedIndex = 0;
+        var cmdFilteredItems = [];
+
+        var CATEGORY_PAGE_MAP = {
+            'Page Cache': 'wp-fastlayer-cache',
+            'Cache Preload': 'wp-fastlayer-cache',
+            'Navigation Speed': 'wp-fastlayer-cache',
+            'HTML Optimization': 'wp-fastlayer-css',
+            'CSS Optimization': 'wp-fastlayer-css',
+            'Fonts Optimization': 'wp-fastlayer-fonts',
+            'JavaScript Optimization': 'wp-fastlayer-js',
+            'Media Optimization': 'wp-fastlayer-media',
+            'CDN Integration': 'wp-fastlayer-cdn',
+            'ImageKit CDN': 'wp-fastlayer-cdn',
+            'Database Cleanup': 'wp-fastlayer-database',
+            'Heartbeat Control': 'wp-fastlayer-tools',
+            'Script Manager': 'wp-fastlayer-tools',
+            'WooCommerce Turbo': 'wp-fastlayer-woocommerce',
+            'Cache Exclusions': 'wp-fastlayer-advanced',
+            'Diagnostics': 'wp-fastlayer-advanced'
+        };
+
+        function buildCommandCatalog() {
+            var items = [
+                {
+                    key: '__nav_dashboard',
+                    title: 'Open FastLayer Dashboard & Presets',
+                    category: 'Quick Action',
+                    badge: 'Navigation',
+                    page: 'wp-fastlayer',
+                    icon: 'dashicons-dashboard',
+                    keywords: 'dashboard home overview presets pagespeed stats cache clear'
+                },
+                {
+                    key: 'db_cleanup_schedule',
+                    title: 'Automatic Scheduled Database Cleanup (Daily / Weekly / Monthly)',
+                    category: 'Database Cleanup',
+                    badge: 'Pro Automation',
+                    page: 'wp-fastlayer-database',
+                    icon: 'dashicons-calendar-alt',
+                    keywords: 'schedule cron automatic database cleanup weekly daily monthly'
+                },
+                {
+                    key: '__nav_import_export',
+                    title: 'Export or Import Configuration Snapshot (JSON)',
+                    category: 'Quick Action',
+                    badge: 'Backup & Restore',
+                    page: 'wp-fastlayer-import-export',
+                    icon: 'dashicons-database-export',
+                    keywords: 'backup export import json migrate settings restore'
+                }
+            ];
+
+            Object.keys(OPTION_GUIDES).forEach(function (k) {
+                var g = OPTION_GUIDES[k];
+                var pageSlug = CATEGORY_PAGE_MAP[g.category] || 'wp-fastlayer';
+                items.push({
+                    key: k,
+                    title: g.title || k,
+                    category: g.category || 'Setting',
+                    badge: g.impact || 'Setting',
+                    page: pageSlug,
+                    icon: 'dashicons-admin-settings',
+                    keywords: [k, g.title, g.category, g.overview].join(' ').toLowerCase()
+                });
+            });
+
+            return items;
+        }
+
+        var COMMAND_CATALOG = buildCommandCatalog();
+
+        function focusSettingOnCurrentPage(key) {
+            if (!key || key.indexOf('__') === 0) {
+                return false;
+            }
+            var $el = $('#' + key);
+            if (!$el.length) {
+                $el = $('[name="fastlayer_options[' + key + ']"]').last();
+            }
+            if (!$el.length) {
+                $el = $('[data-cleanup-key="' + key + '"]').first();
+            }
+            if (!$el.length) {
+                return false;
+            }
+
+            var $container = $el.closest('.wpfl-field, .wpfl-db-card, .wpfl-db-schedule-card');
+            if (!$container.length) {
+                $container = $el;
+            }
+
+            $('html, body').animate(
+                { scrollTop: Math.max(0, $container.offset().top - 110) },
+                260
+            );
+            $container.addClass('wpfl-field-highlight-pulse');
+            setTimeout(function () {
+                $container.removeClass('wpfl-field-highlight-pulse');
+            }, 2600);
+            return true;
+        }
+
+        function renderCommandResults(query) {
+            if (!$cmdResults.length) {
+                return;
+            }
+            var q = (query || '').trim().toLowerCase();
+            if (!q) {
+                cmdFilteredItems = COMMAND_CATALOG.slice(0, 14);
+            } else {
+                var terms = q.split(/\s+/);
+                cmdFilteredItems = COMMAND_CATALOG.filter(function (item) {
+                    var hay = (item.title + ' ' + item.category + ' ' + item.keywords).toLowerCase();
+                    return terms.every(function (t) {
+                        return hay.indexOf(t) !== -1;
+                    });
+                }).slice(0, 18);
+            }
+
+            cmdSelectedIndex = 0;
+            $cmdResults.empty();
+
+            if (!cmdFilteredItems.length) {
+                $cmdResults.append(
+                    '<div class="wpfl-cmd-empty">' +
+                        '<span class="dashicons dashicons-search" aria-hidden="true"></span>' +
+                        '<p>No matching settings or commands found. Try keywords like <strong>delay js</strong>, <strong>exclude</strong>, <strong>webp</strong>, or <strong>database</strong>.</p>' +
+                    '</div>'
+                );
+                return;
+            }
+
+            cmdFilteredItems.forEach(function (item, idx) {
+                var $row = $(
+                    '<button type="button" class="wpfl-cmd-item" role="option">' +
+                        '<span class="wpfl-cmd-item-icon"><span class="dashicons ' + item.icon + '" aria-hidden="true"></span></span>' +
+                        '<span class="wpfl-cmd-item-main">' +
+                            '<strong class="wpfl-cmd-item-title"></strong>' +
+                            '<span class="wpfl-cmd-item-cat"></span>' +
+                        '</span>' +
+                        '<span class="wpfl-cmd-item-badge"></span>' +
+                    '</button>'
+                );
+                if (idx === cmdSelectedIndex) {
+                    $row.addClass('is-active');
+                }
+                $row.attr('data-cmd-index', idx);
+                $row.find('.wpfl-cmd-item-title').text(item.title);
+                $row.find('.wpfl-cmd-item-cat').text(item.category);
+                $row.find('.wpfl-cmd-item-badge').text(item.badge);
+                $cmdResults.append($row);
+            });
+        }
+
+        function executeCommandItem(item) {
+            if (!item) {
+                return;
+            }
+            closeCommandPalette();
+
+            var params = new URLSearchParams(window.location.search);
+            var currentPage = params.get('page') || 'wp-fastlayer';
+
+            if (currentPage === item.page && focusSettingOnCurrentPage(item.key)) {
+                return;
+            }
+
+            var targetUrl = 'admin.php?page=' + encodeURIComponent(item.page);
+            if (item.key && item.key.indexOf('__') !== 0) {
+                targetUrl += '&wpfl_focus=' + encodeURIComponent(item.key);
+            }
+            window.location.href = targetUrl;
+        }
+
+        function openCommandPalette() {
+            if (!$cmdModal.length) {
+                return;
+            }
+            $cmdModal.prop('hidden', false).addClass('is-open');
+            $('body').addClass('wpfl-modal-open');
+            $cmdInput.val('');
+            renderCommandResults('');
+            setTimeout(function () {
+                $cmdInput.trigger('focus');
+            }, 25);
+        }
+
+        function closeCommandPalette() {
+            if (!$cmdModal.length || $cmdModal.prop('hidden')) {
+                return;
+            }
+            $cmdModal.removeClass('is-open').prop('hidden', true);
+            $('body').removeClass('wpfl-modal-open');
+        }
+
+        $(document).on('click', '[data-wpfl-cmd-open]', function (e) {
+            e.preventDefault();
+            openCommandPalette();
+        });
+
+        $(document).on('click', '[data-wpfl-cmd-close]', function (e) {
+            e.preventDefault();
+            closeCommandPalette();
+        });
+
+        $cmdInput.on('input', function () {
+            renderCommandResults($(this).val());
+        });
+
+        $(document).on('click', '.wpfl-cmd-item', function (e) {
+            e.preventDefault();
+            var idx = parseInt($(this).attr('data-cmd-index'), 10);
+            if (!isNaN(idx) && cmdFilteredItems[idx]) {
+                executeCommandItem(cmdFilteredItems[idx]);
+            }
+        });
+
+        $(document).on('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && e.key && e.key.toLowerCase() === 'k') {
+                if ($cmdModal.length) {
+                    e.preventDefault();
+                    if ($cmdModal.prop('hidden')) {
+                        openCommandPalette();
+                    } else {
+                        closeCommandPalette();
+                    }
+                }
+                return;
+            }
+
+            if (!$cmdModal.length || $cmdModal.prop('hidden')) {
+                return;
+            }
+
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeCommandPalette();
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (cmdFilteredItems.length) {
+                    cmdSelectedIndex = (cmdSelectedIndex + 1) % cmdFilteredItems.length;
+                    $cmdResults.find('.wpfl-cmd-item').removeClass('is-active').eq(cmdSelectedIndex).addClass('is-active')[0].scrollIntoView({ block: 'nearest' });
+                }
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (cmdFilteredItems.length) {
+                    cmdSelectedIndex = (cmdSelectedIndex - 1 + cmdFilteredItems.length) % cmdFilteredItems.length;
+                    $cmdResults.find('.wpfl-cmd-item').removeClass('is-active').eq(cmdSelectedIndex).addClass('is-active')[0].scrollIntoView({ block: 'nearest' });
+                }
+            } else if (e.key === 'Enter') {
+                if (cmdFilteredItems[cmdSelectedIndex]) {
+                    e.preventDefault();
+                    executeCommandItem(cmdFilteredItems[cmdSelectedIndex]);
+                }
+            }
+        });
+
+        // Auto-focus setting when arriving via ?wpfl_focus=<key>
+        (function () {
+            try {
+                var params = new URLSearchParams(window.location.search);
+                var focusKey = params.get('wpfl_focus');
+                if (focusKey) {
+                    setTimeout(function () {
+                        focusSettingOnCurrentPage(focusKey);
+                    }, 180);
+                }
+            } catch (err) {
+                // ignore
+            }
+        })();
+
+        // Auto-dismissing Light Popup Toast (Server-rendered + Dynamic JS Trigger)
+        (function () {
+            var bindToastLifecycle = function ($toast) {
+                if (!$toast || !$toast.length) {
+                    return;
+                }
+                var dismissToast = function () {
+                    if (!$toast.length || $toast.hasClass('is-hiding')) {
+                        return;
+                    }
+                    $toast.addClass('is-hiding');
+                    setTimeout(function () {
+                        $toast.remove();
+                    }, 260);
+                };
+
+                var autoCloseTimer = setTimeout(dismissToast, 4000);
+
+                $toast.on('mouseenter', function () {
+                    clearTimeout(autoCloseTimer);
+                    $toast.addClass('is-paused');
+                });
+
+                $toast.on('mouseleave', function () {
+                    $toast.removeClass('is-paused');
+                    autoCloseTimer = setTimeout(dismissToast, 2200);
+                });
+
+                $toast.on('click', '[data-wpfl-toast-close]', function (e) {
+                    e.preventDefault();
+                    clearTimeout(autoCloseTimer);
+                    dismissToast();
+                });
+            };
+
+            window.wpflShowToast = function (title, subtitle) {
+                $('#wpfl-restore-toast-popup').remove();
+                var $newToast = $(
+                    '<div class="wpfl-toast-popup" id="wpfl-restore-toast-popup" role="status" aria-live="polite">' +
+                        '<div class="wpfl-toast-popup-inner">' +
+                            '<span class="wpfl-toast-popup-icon" aria-hidden="true">' +
+                                '<span class="dashicons dashicons-yes-alt"></span>' +
+                            '</span>' +
+                            '<div class="wpfl-toast-popup-copy">' +
+                                '<strong class="wpfl-toast-popup-title"></strong>' +
+                                '<span class="wpfl-toast-popup-desc"></span>' +
+                            '</div>' +
+                            '<button type="button" class="wpfl-toast-popup-close" data-wpfl-toast-close aria-label="Dismiss">' +
+                                '<span class="dashicons dashicons-no-alt" aria-hidden="true"></span>' +
+                            '</button>' +
+                        '</div>' +
+                        '<div class="wpfl-toast-popup-bar"><span class="wpfl-toast-popup-bar-fill"></span></div>' +
+                    '</div>'
+                );
+                $newToast.find('.wpfl-toast-popup-title').text(title || 'Changes Applied');
+                $newToast.find('.wpfl-toast-popup-desc').text(subtitle || '');
+                $('body').append($newToast);
+                bindToastLifecycle($newToast);
+            };
+
+            var $initialToast = $('#wpfl-restore-toast-popup');
+            if ($initialToast.length) {
+                try {
+                    if (window.history && window.history.replaceState) {
+                        var url = new URL(window.location.href);
+                        var stripped = false;
+                        ['backup_restored', 'wizard_completed', 'settings-updated', 'cache', 'css_js_cache', 'preset', 'import_success'].forEach(function (param) {
+                            if (url.searchParams.has(param)) {
+                                url.searchParams.delete(param);
+                                stripped = true;
+                            }
+                        });
+                        if (stripped) {
+                            window.history.replaceState({}, document.title, url.toString());
+                        }
+                    }
+                } catch (err) {
+                    // ignore
+                }
+                bindToastLifecycle($initialToast);
+            }
+        })();
+
+        // Live Interactive 6-Pillar Health Card Controller
+        (function () {
+            var $healthCard = $('#wpfl-health-card');
+            if (!$healthCard.length) {
+                return;
+            }
+
+            window.wpflUpdateHealthCard = function (health) {
+                if (!health) {
+                    return;
+                }
+                var $ring = $('#wpfl-health-ring');
+                var $scoreVal = $('#wpfl-health-score-val');
+                var $countLabel = $('#wpfl-health-count-label');
+                var $headline = $('#wpfl-health-headline');
+
+                $ring.removeClass('is-excellent is-good is-low').addClass(health.ring_class || 'is-good');
+                $scoreVal.text((health.score || 0) + '%');
+                if (health.count_label) {
+                    $countLabel.text(health.count_label);
+                }
+                if (health.headline) {
+                    $headline.text(health.headline);
+                }
+
+                if (Array.isArray(health.pillars)) {
+                    health.pillars.forEach(function (pillar) {
+                        var $item = $healthCard.find('.wpfl-health-pillar[data-pillar-id="' + pillar.id + '"]');
+                        if (!$item.length) {
+                            return;
+                        }
+                        var isDone = !!pillar.done;
+                        $item.toggleClass('is-done', isDone).toggleClass('is-pending', !isDone);
+                        $item.find('.wpfl-health-pillar-icon')
+                            .removeClass('dashicons-yes-alt dashicons-plus-alt2 dashicons-update')
+                            .addClass(isDone ? 'dashicons-yes-alt' : 'dashicons-plus-alt2');
+                        $item.find('.wpfl-health-pillar-state').text(isDone ? 'Active' : 'Enable →');
+                    });
+                }
+            };
+
+            $healthCard.on('click', '[data-wpfl-pillar-toggle]', function (e) {
+                e.preventDefault();
+                var $btn = $(this);
+                var $pillar = $btn.closest('.wpfl-health-pillar');
+                if ($pillar.hasClass('is-loading')) {
+                    return;
+                }
+                var pillarId = $btn.attr('data-wpfl-pillar-toggle') || '';
+                var nonce = $healthCard.attr('data-nonce') || '';
+                var ajaxEndpoint = (typeof ajaxurl !== 'undefined' && ajaxurl) ? ajaxurl : (settings.ajax_url || '');
+                if (!pillarId || !nonce || !ajaxEndpoint) {
+                    return;
+                }
+
+                $pillar.addClass('is-loading');
+                $pillar.find('.wpfl-health-pillar-icon')
+                    .removeClass('dashicons-yes-alt dashicons-plus-alt2')
+                    .addClass('dashicons-update');
+                $pillar.find('.wpfl-health-pillar-state').text('Saving...');
+
+                $.post(ajaxEndpoint, {
+                    action: 'fastlayer_toggle_health_pillar',
+                    nonce: nonce,
+                    pillar_id: pillarId
+                }).done(function (res) {
+                    $pillar.removeClass('is-loading');
+                    if (res && res.success && res.data) {
+                        if (res.data.health) {
+                            window.wpflUpdateHealthCard(res.data.health);
+                        }
+                        if (res.data.preload_started && typeof window.wpflStartWarmupPolling === 'function') {
+                            window.wpflStartWarmupPolling();
+                        }
+                        if (typeof window.wpflShowToast === 'function' && res.data.message) {
+                            window.wpflShowToast(
+                                res.data.enabled ? 'Pillar Activated' : 'Pillar Updated',
+                                res.data.message
+                            );
+                        }
+                    }
+                }).fail(function () {
+                    $pillar.removeClass('is-loading');
+                });
+            });
+        })();
+
+        // -----------------------------------------------------------------
+        // Beginner Safety Badges ("100% Safe" vs. "Test Layout") on Toggles
+        // -----------------------------------------------------------------
+        (function () {
+            var CAUTION_KEYS = {
+                enable_css_combine: true,
+                enable_css_remove_unused: true,
+                enable_css_delivery: true,
+                enable_critical_css: true,
+                enable_rucss: true,
+                enable_js_combine: true,
+                enable_js_defer: true,
+                enable_js_async: true,
+                enable_js_smart_delay: true,
+                enable_script_manager: true
+            };
+
+            $('.wpfl-field .wpfl-toggle').each(function () {
+                var $toggle = $(this);
+                var $label = $toggle.find('.wpfl-toggle-label');
+                if (!$label.length || $label.find('.wpfl-safety-badge').length) {
+                    return;
+                }
+                var $input = $toggle.find('input[type="checkbox"]');
+                var nameAttr = $input.attr('name') || '';
+                var match = nameAttr.match(/\[([^\]]+)\]$/);
+                var key = match ? match[1] : '';
+                var isHighRisk = $input.attr('data-high-risk') === '1' || Boolean(CAUTION_KEYS[key]);
+
+                if (isHighRisk) {
+                    $label.append(
+                        ' <span class="wpfl-safety-badge wpfl-safety-badge-caution" title="Advanced optimization — check your site layout after enabling">Test Layout</span>'
+                    );
+                } else {
+                    $label.append(
+                        ' <span class="wpfl-safety-badge wpfl-safety-badge-safe" title="100% safe for all WordPress themes and plugins">100% Safe</span>'
+                    );
+                }
+            });
+        })();
+
+        // -----------------------------------------------------------------
+        // Beginner View vs. Pro View Mode Switcher
+        // -----------------------------------------------------------------
+        (function () {
+            var VIEW_STORAGE_KEY = 'fastlayer-admin-view-mode';
+            var $modeSwitch = $('#wpfl-view-mode-switch');
+            if (!$modeSwitch.length) {
+                return;
+            }
+
+            // Tag advanced/technical fields (exclusion textareas, custom code, debug flags, fine-tuning numbers)
+            var PRO_FIELD_KEYS = {
+                cache_expiration: true,
+                enable_html_remove_comments: true,
+                enable_html_remove_whitespace: true,
+                exclude_css_files: true,
+                critical_css_custom: true,
+                rucss_exclusions: true,
+                preload_fonts_list: true,
+                exclude_js_files: true,
+                exclude_js_defer: true,
+                smart_js_delay_timeout: true,
+                smart_js_delay_exclusions: true,
+                enable_js_smart_delay_debug: true,
+                enable_lcp_debug_mode: true,
+                lqip_quality: true,
+                lqip_width: true,
+                lqip_blur_intensity: true,
+                lqip_fade_duration: true,
+                imagekit_origin_path_mode: true,
+                imagekit_auto_format_mode: true,
+                imagekit_max_oversize_ratio: true,
+                imagekit_runtime_correction: true,
+                imagekit_debug_overlay: true,
+                heartbeat_frequency: true,
+                disabled_scripts_list: true,
+                disabled_styles_list: true,
+                exclude_cookies: true,
+                exclude_user_agents: true,
+                debug_mode: true
+            };
+
+            var proCount = 0;
+            $('.wpfl-field').each(function () {
+                var $f = $(this);
+                var $ctrl = $f.find('input[name^="fastlayer_options["], select[name^="fastlayer_options["], textarea[name^="fastlayer_options["]').last();
+                if (!$ctrl.length) {
+                    return;
+                }
+                var m = ($ctrl.attr('name') || '').match(/\[([^\]]+)\]$/);
+                var k = m ? m[1] : '';
+                if (PRO_FIELD_KEYS[k]) {
+                    $f.addClass('wpfl-is-pro-field');
+                    proCount++;
+                }
+            });
+
+            // Hide parent .wpfl-section if all its fields are Pro-only
+            $('.wpfl-section').each(function () {
+                var $sec = $(this);
+                var $fields = $sec.find('.wpfl-field');
+                if ($fields.length > 0 && $fields.length === $fields.filter('.wpfl-is-pro-field').length) {
+                    $sec.addClass('wpfl-is-pro-field');
+                }
+            });
+
+            // Tag developer/diagnostic blocks on Dashboard & Cache screens
+            $('.wpfl-debug-panel, .wpfl-features-section, .wpfl-sidebar-card.wpfl-health-card').each(function () {
+                $(this).addClass('wpfl-is-pro-field');
+                proCount++;
+            });
+
+            // Tag non-active Advanced Rules tab in top nav for Beginner View
+            $('.wpfl-top-nav a[href*="wp-fastlayer-advanced"]:not(.is-active)').each(function () {
+                $(this).addClass('wpfl-is-pro-nav');
+            });
+
+            var $revealBar = $(
+                '<div class="wpfl-pro-reveal-bar" id="wpfl-pro-reveal-bar">' +
+                    '<div class="wpfl-pro-reveal-text">' +
+                        '<span class="dashicons dashicons-shield-alt" aria-hidden="true"></span>' +
+                        '<span><strong>Beginner View Active:</strong> ' +
+                        (proCount > 0
+                            ? (proCount + ' technical / developer controls on this screen are tucked away so you can focus on essential settings.')
+                            : 'Simplified workspace enabled — advanced exclusions, debug tables & developer tabs are tucked away.') +
+                        '</span>' +
+                    '</div>' +
+                    '<button type="button" class="wpfl-btn wpfl-btn-secondary wpfl-pro-reveal-btn" data-wpfl-switch-to-pro>' +
+                        '<span class="dashicons dashicons-editor-code" aria-hidden="true"></span>' +
+                        '<span>Switch to Pro View</span>' +
+                    '</button>' +
+                '</div>'
+            );
+
+            if ($('.wpfl-page-header').length) {
+                $('.wpfl-page-header').first().after($revealBar);
+            } else if ($('.wpfl-savebar').length) {
+                $('.wpfl-savebar').first().before($revealBar);
+            }
+
+            function getStoredViewMode() {
+                try {
+                    var v = window.localStorage.getItem(VIEW_STORAGE_KEY);
+                    return v === ' beginner' || v === 'beginner' ? 'beginner' : 'pro';
+                } catch (err) {
+                    return 'pro';
+                }
+            }
+
+            function applyViewMode(mode, notifyUser) {
+                var cleanMode = mode === 'beginner' ? 'beginner' : 'pro';
+                $('.wpfl-wrap').attr('data-wpfl-mode', cleanMode);
+                $modeSwitch.find('.wpfl-view-mode-btn').removeClass('is-active');
+                $modeSwitch.find('[data-wpfl-view-mode="' + cleanMode + '"]').addClass('is-active');
+                try {
+                    window.localStorage.setItem(VIEW_STORAGE_KEY, cleanMode);
+                } catch (err) {
+                    // ignore
+                }
+                if (notifyUser && typeof window.wpflShowToast === 'function') {
+                    if (cleanMode === 'beginner') {
+                        window.wpflShowToast(
+                            'Beginner View Active',
+                            proCount > 0
+                                ? (proCount + ' advanced developer / exclusion controls on this screen are now tucked away.')
+                                : 'Simplified view enabled — complex exclusions & developer diagnostics are tucked away.'
+                        );
+                    } else {
+                        window.wpflShowToast(
+                            'Pro View Unlocked',
+                            'All advanced exclusion rules, custom code editors, and developer diagnostics are now visible.'
+                        );
+                    }
+                }
+            }
+
+            applyViewMode(getStoredViewMode(), false);
+
+            $modeSwitch.on('click', '.wpfl-view-mode-btn', function (e) {
+                e.preventDefault();
+                var targetMode = $(this).attr('data-wpfl-view-mode') || 'pro';
+                applyViewMode(targetMode, true);
+            });
+
+            $(document).on('click', '[data-wpfl-switch-to-pro]', function (e) {
+                e.preventDefault();
+                applyViewMode('pro', true);
+            });
+        })();
+
+        // -----------------------------------------------------------------
+        // Cache Analytics & Real-Time Warming Dashboard (NitroPack Style)
+        // -----------------------------------------------------------------
+        (function initWarmupDashboard() {
+            var $dash = $('#wpfl-warmup-dashboard');
+            if (!$dash.length) {
+                return;
+            }
+
+            var $startBtn = $('#wpfl-warmup-start-btn');
+            var $startText = $('#wpfl-warmup-start-text');
+            var $purgeBtn = $('#wpfl-warmup-purge-btn');
+            var $refreshBtn = $('#wpfl-warmup-refresh-btn');
+            var $progressBar = $('#wpfl-warmup-progress-bar');
+            var $pctLabel = $('#wpfl-warmup-pct-label');
+            var $coverageLabel = $('#wpfl-warmup-coverage-label');
+            var $badge = $('#wpfl-warmup-badge');
+            var $statusText = $('#wpfl-warmup-status-text');
+            var $headline = $('#wpfl-warmup-hero-headline');
+            var $desc = $('#wpfl-warmup-hero-desc');
+            var $queueMsg = $('#wpfl-warmup-queue-msg');
+            var $kpiCached = $('#wpfl-kpi-cached');
+            var $kpiPending = $('#wpfl-kpi-pending');
+            var $kpiSize = $('#wpfl-kpi-size');
+            var $filterInput = $('#wpfl-warmup-filter');
+            var $tableRows = $('.wpfl-warmup-row');
+
+            var pollTimer = null;
+            var isPolling = false;
+
+            var isFetching = false;
+
+            function scheduleNextPoll(delay) {
+                if (!isPolling) return;
+                if (pollTimer) {
+                    clearTimeout(pollTimer);
+                    pollTimer = null;
+                }
+                pollTimer = setTimeout(fetchStatus, delay || 2500);
+            }
+
+            function updateUI(res) {
+                if (!res || !res.state) {
+                    return;
+                }
+                var state = res.state;
+                var status = state.status || 'idle';
+                var total = parseInt(state.total, 10) || 0;
+                var processed = parseInt(state.processed, 10) || 0;
+
+                var discoveredTotal = (res.discovered !== undefined) ? parseInt(res.discovered, 10) : total;
+                var actualCached = (res.cached !== undefined) ? parseInt(res.cached, 10) : (parseInt(res.files, 10) || 0);
+                var remaining = (res.pending !== undefined) ? parseInt(res.pending, 10) : Math.max(0, discoveredTotal - actualCached);
+
+                var pct = res.percentage;
+                if (pct === undefined) {
+                    pct = (discoveredTotal > 0) ? Math.min(100, Math.round((actualCached / discoveredTotal) * 100)) : 0;
+                }
+
+                // If all discovered pages are cached, force completion
+                if (discoveredTotal > 0 && actualCached >= discoveredTotal) {
+                    pct = 100;
+                    remaining = 0;
+                    status = 'completed';
+                }
+
+                var isActive = (status === 'queued' || status === 'running');
+
+                // Update Progress bar & labels
+                if ($progressBar.length) {
+                    $progressBar.css('width', pct + '%');
+                }
+                if ($pctLabel.length) {
+                    $pctLabel.text(pct + '%');
+                }
+                if ($coverageLabel.length) {
+                    $coverageLabel.text(pct + '% Cache Coverage');
+                }
+
+                // Update Badge & Status
+                if (isActive) {
+                    $badge.attr('class', 'wpfl-warmup-status-badge is-warming');
+                    $statusText.text(status === 'queued' ? 'Queue Starting...' : 'Warming Pages Live...');
+                    $startBtn.prop('disabled', true);
+                    $startText.text('Warming in Progress...');
+                    $headline.text('Background Preload Warming In Progress');
+                    $desc.text('Warmed ' + actualCached + ' of ' + discoveredTotal + ' discovered URLs. Continuing in background.');
+                    $queueMsg.text(remaining + ' URLs queued for warming');
+                    if ($kpiPending.length) {
+                        $kpiPending.text(remaining);
+                    }
+                } else {
+                    $startBtn.prop('disabled', false);
+                    $startText.text('Start Cache Warming');
+                    if (status === 'completed' || pct >= 90) {
+                        $badge.attr('class', 'wpfl-warmup-status-badge is-optimal');
+                        $statusText.text('Fully Optimized & Warm');
+                        $headline.text('Static HTML Cache & Speed Delivery');
+                        $desc.text('All ' + discoveredTotal + ' public pages are cached in high-speed static HTML ready for instant delivery.');
+                        $queueMsg.text('0 pages pending warm-up');
+                        if ($kpiPending.length) {
+                            $kpiPending.text('0');
+                        }
+                        if ($progressBar.length) {
+                            $progressBar.css('width', '100%');
+                        }
+                        if ($pctLabel.length) {
+                            $pctLabel.text('100%');
+                        }
+                        if ($coverageLabel.length) {
+                            $coverageLabel.text('100% Cache Coverage');
+                        }
+                    } else if (actualCached > 0) {
+                        $badge.attr('class', 'wpfl-warmup-status-badge is-partial');
+                        $statusText.text('Partially Warmed');
+                        $headline.text('Static HTML Cache & Speed Delivery');
+                        $desc.text(actualCached + ' of ' + discoveredTotal + ' public pages are cached in high-speed static HTML ready for instant delivery.');
+                        $queueMsg.text(remaining + ' pages pending warm-up');
+                        if ($kpiPending.length) {
+                            $kpiPending.text(remaining);
+                        }
+                    } else {
+                        $badge.attr('class', 'wpfl-warmup-status-badge is-idle');
+                        $statusText.text('Idle / Ready to Warm');
+                        $queueMsg.text(remaining + ' pages pending warm-up');
+                        if ($kpiPending.length) {
+                            $kpiPending.text(remaining);
+                        }
+                    }
+                }
+
+                if (res.files !== undefined && $kpiCached.length) {
+                    $kpiCached.text(res.files);
+                }
+                if (res.size_formatted && $kpiSize.length) {
+                    $kpiSize.text(res.size_formatted);
+                }
+
+                // Dynamically update Table Row Status Badges
+                if (res.urls && res.urls.length) {
+                    var statusMap = {};
+                    for (var u = 0; u < res.urls.length; u++) {
+                        statusMap[res.urls[u].url] = res.urls[u];
+                    }
+                    $tableRows.each(function () {
+                        var $row = $(this);
+                        var rowUrl = $row.attr('data-url');
+                        if (rowUrl && statusMap[rowUrl]) {
+                            var item = statusMap[rowUrl];
+                            var $statusCell = $row.find('[data-col="status"]');
+                            if (item.is_cached) {
+                                $statusCell.html('<span class="wpfl-badge wpfl-badge-cached"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span> Cached (0ms)</span>');
+                            } else if (item.in_queue) {
+                                $statusCell.html('<span class="wpfl-badge wpfl-badge-queue"><span class="dashicons dashicons-clock" aria-hidden="true"></span> In Queue</span>');
+                            } else {
+                                $statusCell.html('<span class="wpfl-badge wpfl-badge-pending"><span class="dashicons dashicons-marker" aria-hidden="true"></span> Pending</span>');
+                            }
+                        }
+                    });
+                }
+
+                // Stop polling if completed or failed
+                if (!isActive && isPolling) {
+                    stopPolling();
+                    if (status === 'completed' && typeof window.wpflShowToast === 'function') {
+                        window.wpflShowToast('Cache Warmed!', 'All discovered site URLs have been preloaded successfully.');
+                    }
+                }
+            }
+
+            function fetchStatus() {
+                if (isFetching) return;
+                var nonce = window.fastLayerAdmin && window.fastLayerAdmin.preload_nonce ? window.fastLayerAdmin.preload_nonce : '';
+                var ajaxUrl = window.fastLayerAdmin && window.fastLayerAdmin.ajax_url ? window.fastLayerAdmin.ajax_url : 'admin-ajax.php';
+
+                isFetching = true;
+                $.post(ajaxUrl, {
+                    action: 'fastlayer_preload_status',
+                    nonce: nonce
+                }).done(function (response) {
+                    isFetching = false;
+                    if (response && response.success && response.data) {
+                        updateUI(response.data);
+                    }
+                    if (isPolling) {
+                        scheduleNextPoll(2500);
+                    }
+                }).fail(function () {
+                    isFetching = false;
+                    if (isPolling) {
+                        scheduleNextPoll(5000);
+                    }
+                });
+            }
+
+            function startPolling() {
+                if (isPolling) return;
+                isPolling = true;
+                if ($startBtn.length) {
+                    $startBtn.prop('disabled', true);
+                    $startText.text('Warming in Progress...');
+                }
+                if ($badge.length) {
+                    $badge.attr('class', 'wpfl-warmup-status-badge is-warming');
+                }
+                if ($statusText.length) {
+                    $statusText.text('Warming Pages Live...');
+                }
+                fetchStatus();
+            }
+
+            window.wpflStartWarmupPolling = startPolling;
+
+            function stopPolling() {
+                isPolling = false;
+                if (pollTimer) {
+                    clearTimeout(pollTimer);
+                    pollTimer = null;
+                }
+            }
+
+            // Start Preload Click
+            $startBtn.on('click', function (e) {
+                e.preventDefault();
+                if ($startBtn.prop('disabled')) return;
+
+                $startBtn.prop('disabled', true);
+                $startText.text('Starting Warmup...');
+                $badge.attr('class', 'wpfl-warmup-status-badge is-warming');
+                $statusText.text('Warming Pages Live...');
+
+                var nonce = window.fastLayerAdmin && window.fastLayerAdmin.preload_nonce ? window.fastLayerAdmin.preload_nonce : '';
+                var ajaxUrl = window.fastLayerAdmin && window.fastLayerAdmin.ajax_url ? window.fastLayerAdmin.ajax_url : 'admin-ajax.php';
+
+                $.post(ajaxUrl, {
+                    action: 'fastlayer_manual_preload_ajax',
+                    nonce: nonce
+                }).done(function (res) {
+                    if (res && res.success) {
+                        if (typeof window.wpflShowToast === 'function') {
+                            window.wpflShowToast('Preload Started', 'Background cache warmer is now processing website pages.');
+                        }
+                        startPolling();
+                    } else {
+                        $startBtn.prop('disabled', false);
+                        $startText.text('Start Cache Warming');
+                        var msg = (res && res.data && res.data.message) ? res.data.message : 'Could not start preload.';
+                        if (typeof window.wpflShowToast === 'function') {
+                            window.wpflShowToast('Notice', msg);
+                        }
+                    }
+                }).fail(function () {
+                    $startBtn.prop('disabled', false);
+                    $startText.text('Start Cache Warming');
+                });
+            });
+
+            // Purge All Cache Click
+            $purgeBtn.on('click', function (e) {
+                e.preventDefault();
+                if (!confirm('Are you sure you want to purge all cached pages and warm files?')) {
+                    return;
+                }
+                var nonce = window.fastLayerAdmin && window.fastLayerAdmin.clear_cache_nonce ? window.fastLayerAdmin.clear_cache_nonce : '';
+                var ajaxUrl = window.fastLayerAdmin && window.fastLayerAdmin.ajax_url ? window.fastLayerAdmin.ajax_url : 'admin-ajax.php';
+
+                $purgeBtn.prop('disabled', true);
+                $.post(ajaxUrl, {
+                    action: 'fastlayer_clear_cache',
+                    nonce: nonce
+                }).done(function (res) {
+                    $purgeBtn.prop('disabled', false);
+                    if (res && res.success) {
+                        if (typeof window.wpflShowToast === 'function') {
+                            window.wpflShowToast('Cache Purged', 'All static HTML cache files have been cleared.');
+                        }
+                        if ($kpiCached.length) $kpiCached.text('0');
+                        if ($kpiSize.length) $kpiSize.text('0 B');
+                        if ($progressBar.length) $progressBar.css('width', '0%');
+                        if ($pctLabel.length) $pctLabel.text('0%');
+                        if ($coverageLabel.length) $coverageLabel.text('0% Cache Coverage');
+                        $badge.attr('class', 'wpfl-warmup-status-badge is-idle');
+                        $statusText.text('Idle / Ready to Warm');
+                        $('.wpfl-badge-cached').removeClass('wpfl-badge-cached').addClass('wpfl-badge-pending').html('<span class="dashicons dashicons-marker"></span> Pending');
+                    }
+                }).fail(function () {
+                    $purgeBtn.prop('disabled', false);
+                });
+            });
+
+            // Refresh Button Click
+            $refreshBtn.on('click', function (e) {
+                e.preventDefault();
+                fetchStatus();
+                if (typeof window.wpflShowToast === 'function') {
+                    window.wpflShowToast('Refreshed', 'Cache analytics metrics synchronized.');
+                }
+            });
+
+            // Warmup Table Pagination & Search Manager
+            var currentPage = 1;
+            var pageSize = 25;
+            var $pageSizeSelect = $('#wpfl-pagesize-select');
+            var $paginationWrap = $('#wpfl-warmup-pagination');
+            var $paginationCount = $('#wpfl-pagination-count');
+            var $paginationNav = $('#wpfl-pagination-nav');
+            var $noMatchRow = $('#wpfl-warmup-no-match');
+
+            function getMatchingRows() {
+                var q = $filterInput.length ? $filterInput.val().toLowerCase().trim() : '';
+                var matched = [];
+                $tableRows.each(function () {
+                    var s = $(this).attr('data-search') || '';
+                    if (!q || s.indexOf(q) !== -1) {
+                        matched.push(this);
+                    }
+                });
+                return { query: q, matched: matched };
+            }
+
+            function renderPagination() {
+                var totalRows = $tableRows.length;
+                if (!totalRows) {
+                    if ($paginationWrap.length) $paginationWrap.hide();
+                    return;
+                }
+
+                var matchResult = getMatchingRows();
+                var matchedRows = matchResult.matched;
+                var totalMatched = matchedRows.length;
+                var q = matchResult.query;
+
+                if (totalMatched === 0) {
+                    $tableRows.hide();
+                    if ($noMatchRow.length) $noMatchRow.show();
+                    if ($paginationCount.length) {
+                        $paginationCount.text(q ? 'No matching URLs found' : 'No URLs discovered');
+                    }
+                    if ($paginationNav.length) $paginationNav.empty();
+                    return;
+                }
+
+                if ($noMatchRow.length) $noMatchRow.hide();
+                if ($paginationWrap.length) $paginationWrap.show();
+
+                var totalPages = Math.ceil(totalMatched / pageSize) || 1;
+                if (currentPage > totalPages) {
+                    currentPage = totalPages;
+                }
+                if (currentPage < 1) {
+                    currentPage = 1;
+                }
+
+                var startIdx = (currentPage - 1) * pageSize;
+                var endIdx = Math.min(startIdx + pageSize, totalMatched);
+
+                $tableRows.hide();
+                for (var i = startIdx; i < endIdx; i++) {
+                    $(matchedRows[i]).show();
+                }
+
+                if ($paginationCount.length) {
+                    var countText = 'Showing ' + (startIdx + 1) + '–' + endIdx + ' of ' + totalMatched + ' URLs';
+                    if (q && totalMatched !== totalRows) {
+                        countText += ' (filtered from ' + totalRows + ' total)';
+                    }
+                    $paginationCount.text(countText);
+                }
+
+                if (!$paginationNav.length) {
+                    return;
+                }
+
+                $paginationNav.empty();
+                if (totalPages <= 1) {
+                    return;
+                }
+
+                // Prev Button
+                var $prevBtn = $('<button type="button" class="wpfl-pagination-btn wpfl-pagination-prev" title="Previous page">&laquo; Prev</button>');
+                if (currentPage === 1) {
+                    $prevBtn.prop('disabled', true);
+                } else {
+                    $prevBtn.on('click', function (e) {
+                        e.preventDefault();
+                        currentPage--;
+                        renderPagination();
+                    });
+                }
+                $paginationNav.append($prevBtn);
+
+                // Smart page numbers calculation
+                var maxVisible = 5;
+                var startPage = Math.max(1, currentPage - 2);
+                var endPage = Math.min(totalPages, startPage + maxVisible - 1);
+                if (endPage - startPage < maxVisible - 1) {
+                    startPage = Math.max(1, endPage - maxVisible + 1);
+                }
+
+                if (startPage > 1) {
+                    var $firstBtn = $('<button type="button" class="wpfl-pagination-btn">1</button>').on('click', function (e) {
+                        e.preventDefault();
+                        currentPage = 1;
+                        renderPagination();
+                    });
+                    $paginationNav.append($firstBtn);
+                    if (startPage > 2) {
+                        $paginationNav.append('<span class="wpfl-pagination-ellipsis">&hellip;</span>');
+                    }
+                }
+
+                for (var p = startPage; p <= endPage; p++) {
+                    (function (pageNum) {
+                        var $numBtn = $('<button type="button" class="wpfl-pagination-btn">' + pageNum + '</button>');
+                        if (pageNum === currentPage) {
+                            $numBtn.addClass('is-active');
+                        } else {
+                            $numBtn.on('click', function (e) {
+                                e.preventDefault();
+                                currentPage = pageNum;
+                                renderPagination();
+                            });
+                        }
+                        $paginationNav.append($numBtn);
+                    })(p);
+                }
+
+                if (endPage < totalPages) {
+                    if (endPage < totalPages - 1) {
+                        $paginationNav.append('<span class="wpfl-pagination-ellipsis">&hellip;</span>');
+                    }
+                    var $lastBtn = $('<button type="button" class="wpfl-pagination-btn">' + totalPages + '</button>').on('click', function (e) {
+                        e.preventDefault();
+                        currentPage = totalPages;
+                        renderPagination();
+                    });
+                    $paginationNav.append($lastBtn);
+                }
+
+                // Next Button
+                var $nextBtn = $('<button type="button" class="wpfl-pagination-btn wpfl-pagination-next" title="Next page">Next &raquo;</button>');
+                if (currentPage === totalPages) {
+                    $nextBtn.prop('disabled', true);
+                } else {
+                    $nextBtn.on('click', function (e) {
+                        e.preventDefault();
+                        currentPage++;
+                        renderPagination();
+                    });
+                }
+                $paginationNav.append($nextBtn);
+            }
+
+            // Page Size Change
+            if ($pageSizeSelect.length) {
+                $pageSizeSelect.on('change', function () {
+                    pageSize = parseInt($(this).val(), 10) || 25;
+                    currentPage = 1;
+                    renderPagination();
+                });
+            }
+
+            // Filter Table Search
+            $filterInput.on('input', function () {
+                currentPage = 1;
+                renderPagination();
+            });
+
+            // Initial render
+            renderPagination();
+
+            // Auto-start polling if active on page load
+            if ($dash.attr('data-is-active') === '1') {
+                startPolling();
+            }
+        })();
     });
 })(jQuery);

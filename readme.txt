@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.5.0
+Stable tag: 1.5.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -86,7 +86,7 @@ Keeps FastLayer away from anything that must stay untouched, and explains cache 
 
 * **Cache exclusions:** exclude URLs, cookies and user agents from caching.
 * **Asset exclusions:** exclude individual CSS and JS files by path, pattern or external domain.
-* **Debug logging:** records cache decisions, Smart LCP and Smart JS Delay activity.
+* **Debug Mode:** records cache decisions (hit, miss and the exact skip reason) for the Dashboard debug panel, plus Smart LCP and Smart JS Delay activity. Off by default so it never costs a database write per page view.
 * **Admin-bar actions:** Clear All Cache, Clear CSS/JS Cache and Preload Cache.
 
 == Installation ==
@@ -101,12 +101,24 @@ FastLayer installs like any other WordPress plugin.
 
 = Recommended configuration =
 
-Enable features one group at a time and check the front end after each change.
+Every feature is off by default. Turn on one group at a time and check the
+front end after each change, so you always know what made the difference.
 
-1. **Cache:** enable **Page Caching**, then turn on **Cache Preloading** if you want pages warmed automatically after a cache clear.
-2. **CSS and JavaScript:** enable minification first, then add combination, delivery and delay options one at a time.
-3. **Media:** enable **Convert Images to WebP Format** and run **Bulk WebP Generation** for existing images, then enable lazy loading and LQIP if your theme supports them.
-4. **Database:** review the item counts, then run the cleanup and optimize tables.
+**Least effort, most gain (works on most sites):**
+
+1. **Page caching** is the single biggest win: HTML is served without running PHP or querying the database. Enable **Page Caching**, leave the cache lifetime at 24 hours, and turn on **Cache Preloading** so pages are warmed again after a clear.
+2. **Minification.** Enable HTML minification, then CSS and JavaScript minification. Same pages, fewer bytes.
+3. **Images.** Run **Bulk WebP Generation** once for existing images, keep WebP delivery on, then enable **Lazy Loading**. Images are usually the largest part of a page.
+4. **Critical CSS.** Generate it from the CSS tab, review the result once, then enable it. This removes the stylesheet that blocks the first paint.
+5. **Unused CSS (RUCSS).** Drops the rules no element on the page uses. Try it on a staging copy first; any stylesheet FastLayer cannot parse is returned unchanged, but a custom theme may still need an exclusion.
+
+**Enable only after checking the front end:**
+
+* **Combine CSS/JS** reduces requests, but it conflicts with some page builders, and on HTTP/2 many small requests are already cheap.
+* **Smart JS Delay** is a large win on third-party scripts, but it changes when scripts run. Keep the cart, checkout and navigation exclusions in place.
+* **CDN / ImageKit** moves assets to another host. Nothing is sent to ImageKit until you enter your own endpoint; see External Services for exactly what is requested.
+
+**Order matters.** Get a cache `HIT` first, then add asset optimization. If a page breaks, switch on **Safe Mode** (it stops FastLayer changing the output without touching your saved settings) and check the debug panel before changing anything else.
 
 = Verify it is working =
 
@@ -171,6 +183,14 @@ Deactivating removes the drop-in, the `wp-config.php` line and the WebP `.htacce
 
 No data leaves your site by default. The only external service is the optional ImageKit integration, and it does nothing until you configure it. See External Services for exactly what is sent, and by whom.
 
+= Does FastLayer add any public URLs or endpoints? =
+
+No. Every setting, cache action, bulk job and debug endpoint requires the `manage_options` capability plus a per-action nonce, and there is no unauthenticated AJAX action, no REST route and no public form. The only thing a visitor can trigger is the WebP fallback, and that one only ever serves a WebP file that already exists next to a real image inside your uploads folder.
+
+= What happens if a database cleanup is already running? =
+
+FastLayer takes a per-user lock before it deletes anything. A second click, a double-submitted form or a reloaded page reports that a cleanup is already running instead of starting a second one.
+
 = Where can I report a bug or ask for help? =
 
 Please open an issue on the plugin's GitHub repository: https://github.com/kanhajatthap/WP-FastLayer
@@ -198,6 +218,23 @@ WebP conversion only processes images the server can read and write to. The bulk
 = My host does not allow .htaccess changes =
 
 On nginx and on hosting that blocks `.htaccess` edits, add the WebP rule at the server level instead. Page caching does not depend on `.htaccess` and continues to work normally.
+
+= Some pages are never cached. Why? =
+
+FastLayer only stores a response that is safe to hand to every visitor. These are the usual reasons a page is skipped (enable **Debug Mode** on the Advanced Rules screen, then reload this page to see the exact reason in the Dashboard debug panel):
+
+* The visitor is logged in, or the request is a `POST`/`HEAD`, AJAX, REST, cron, preview, search or 404 request.
+* The page URL matches one of your cache exclusions, or the request carries an excluded cookie or user agent.
+* The URL has a query parameter FastLayer does not recognise. Standard WordPress parameters (`page`, `paged`, `p`, `page_id`, `cat`, `tag`, `author`, `m`, `orderby`, `lang` and the other archive/pagination parameters) are cached; anything else is not, so a crawler cannot fill the disk with `?random=1`, `?random=2`, ... entries. Campaign parameters (`utm_*`, `fbclid`, `gclid`, `msclkid` and similar) are ignored when the cache key is built, so the same page reached from two campaigns shares one cache entry.
+* The response was not a `200`, or another plugin marked it `private` / `no-store`, or it set a login/session cookie (`wordpress_logged_in_*`, `wp_woocommerce_session_*`, `comment_author_*`, `PHPSESSID`, ...). Those responses are per-visitor and must never be replayed from cache.
+
+= The Dashboard "Temporary Cache Debug" panel is empty =
+
+Cache decision tracing is off by default, because recording it writes to the database on every page view. Enable **Debug Mode** on the Advanced Rules screen (or set `WP_DEBUG` to `true`) and load the front end once to populate the panel.
+
+= Does the cached HTML include headers set by other plugins? =
+
+No. A cache hit is served by the `advanced-cache.php` drop-in before WordPress loads, so headers other plugins add through WordPress (CSP, `X-Frame-Options`, `X-Robots-Tag`, `Link` preload hints) are not sent with a cached page, and the response status is `200`. If your site depends on such headers, add those rules at the server level, where they also apply to cached pages.
 
 == External Services ==
 
@@ -232,12 +269,41 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 5. JavaScript loading modes, script deferral, and Smart JS Delay.
 6. Media optimization, WebP conversion, and lazy loading.
 7. Custom CDN asset delivery and ImageKit optimization.
-8. Ultra Pro Fonts & Typography hub with webfont preloading.
+8. FastLayer Fonts & Typography hub with webfont preloading.
 9. Database cleanup for revisions, transients, and table optimization.
 10. Advanced cache exclusions, URL rules, and diagnostic logging.
 11. One-click settings import, export, and JSON snapshot backups.
 
 == Changelog ==
+
+= 1.5.2 =
+* New: dedicated Cache Analytics & Real-Time Warming dashboard (NitroPack style) with real-time coverage progress bar, KPI metrics, and live discovered URLs inspection table.
+* New: real-time sequential AJAX background queue advancement so warming completes to 100% reliably without depending on WP-Cron loopback.
+* New: dynamic taxonomy (categories/tags) and WooCommerce products discovery in preloader queue.
+* New: fast-path for already-cached pages preventing local server loopback deadlocks.
+* New: command-line control for sites that prefer the terminal. `wp fastlayer status` reports the cache, preload and WebP state; `wp fastlayer cache flush` clears the cache, the minified assets and the preload queue; `wp fastlayer cache preload` queues a warm-up; and `wp fastlayer webp convert` converts existing images in batches. The commands reuse the same code paths as the admin screens, so they cannot drift from them.
+* New: a single-command regression runner (`php tests/run-all.php`) for the plugin's test suite, with WordPress-dependent tests skipped - not failed - when no WordPress install is available.
+* New: a reproducible release build (`php bin/build.php`) that assembles the production archive from an explicit file list, refuses to build when the three version numbers disagree, and can verify that an archive matches the working copy byte for byte.
+* Developer: page caching, cache purging, preload and WebP generation are unchanged in this release and were re-verified end to end on WordPress 7.2 with the plugin installed from the built archive.
+
+= 1.5.1 =
+* Fixed WebP images served through the PHP fallback arriving empty on PHP-FPM: the request was finished before the image body was written.
+* Fixed the Smart Unused CSS (RUCSS) engine so it actually runs, and rewrote its pruning to be conservative. Stylesheets are no longer damaged: rules inside `@media`/`@supports`/`@keyframes` are kept intact, and element, attribute and combinator selectors are never dropped.
+* Fixed combined stylesheets losing their images and fonts when "Combine CSS" was enabled without "Minify CSS": relative `url()` references are now always rebased for the bundle.
+* Fixed cache files being written non-atomically, which could serve a half-written page to a visitor during a cache miss.
+* Cache entries are only created for a fully successful `200` response that does not send `private`/`no-store` headers or a login/session cookie. Ordinary cookies such as WooCommerce's `woocommerce_recently_viewed` do not stop a page from being cached.
+* The cache decision trace is no longer written to the database on every page view. It is recorded only while Debug Mode (or `WP_DEBUG`) is on.
+* URLs carrying query parameters FastLayer does not recognise are no longer cached, which stops unbounded cache growth from crawlers appending arbitrary parameters. Campaign parameters (`utm_*`, `fbclid`, `gclid`, ...) are ignored when the cache key is built, so they now share one cache entry.
+* HTML minification no longer removes the whitespace between two adjacent tags, which could join inline elements together.
+* Minification no longer blanks a page when a processor returns an error (for example on invalid UTF-8).
+* Fixed the plugin's `WP_CACHE` line never being removed on delete, and a commented-out `define( 'WP_CACHE', ... )` in `wp-config.php` now raises an admin notice instead of silently disabling page caching.
+* Hardened the cache, minified-asset and WebP path checks so a sibling directory cannot match the base directory.
+* The `advanced-cache.php` drop-in is now refreshed automatically after an update instead of staying on the version that was installed at activation. It is staged and renamed into place, so a concurrent request never includes a half-written file.
+* Admin interface: dark mode now works. It follows your operating-system setting, changes live when the system theme changes, and can be cycled (auto / dark / light) with the new button in the plugin header.
+* Admin interface: text and controls meet the WCAG AA contrast minimum. White text on the success, warning, danger and primary colours was between 2.15:1 and 4.47:1 and is now above 4.5:1, and form-field borders are visible instead of near-white on white.
+* Admin interface: every custom control (toggle switches, buttons, the page list, preset cards) shows a keyboard focus ring, and heading order is correct for screen readers.
+* Admin interface: the plugin screens are usable on a phone or tablet — the page list becomes a scrolling strip and wide tables scroll instead of overflowing.
+* Admin interface: tab switches and buttons respect "reduce motion", and the stylesheet no longer needs hundreds of `!important` overrides to win the cascade.
 
 = 1.5.0 =
 * Added Smart Unused CSS (RUCSS) Engine: real-time HTML analysis that prunes up to 80% of unused styles for lightning-fast paints.
@@ -253,7 +319,7 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Enhanced homepage critical CSS extractor with intelligent selector isolation for core headers, navigation, hero banners, and Gutenberg/Elementor blocks.
 
 = 1.3.0 =
-* Added dedicated Ultra Pro "Fonts & Typography" optimization hub with custom webfonts acceleration.
+* Added a dedicated Fonts & Typography optimization hub for custom webfonts.
 * Added Critical Webfonts Preload Hub (`<link rel="preload" as="font">`) to eliminate Lighthouse 1,100ms+ webfont delays on mobile and desktop.
 * Added automatic `font-display: swap` injection for Elementor Font Awesome icons (Solid, Brands, Regular) and eicons (`fa-solid-900.woff2`, `fa-brands-400.woff2`).
 * Added global `font-display: swap` enforcement across all custom `@font-face` blocks in themes and plugins.
@@ -284,6 +350,12 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.5.2 =
+Adds dedicated Cache Analytics & Real-Time Warming dashboard, NitroPack-style sequential background queue progression, taxonomy preloading, and command-line control (WP-CLI).
+
+= 1.5.1 =
+Recommended update: fixes WebP delivery on PHP-FPM, makes the unused-CSS engine safe to enable, repairs combined stylesheets, stops non-atomic cache writes and per-view database writes, and adds dark mode plus accessibility fixes to the admin UI.
 
 = 1.5.0 =
 Adds Smart Unused CSS (RUCSS), WordPress Heartbeat API Control, Asset CleanUp & Script Manager, and WooCommerce Turbo Engine.

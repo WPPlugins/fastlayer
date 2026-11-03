@@ -26,7 +26,7 @@ FastLayer is a WordPress performance plugin. It ships one job per feature area:
   `docs/REVIEW-FIXES.md` Part B-implementation-4.
 - **Main file:** `wp-fastlayer.php`
 - **Text domain:** `fastlayer` (never change)
-- **Current version:** `1.5.0` (kept in three places — see §7)
+- **Current version:** `1.5.2` (kept in three places — see §7)
 - **Requires WordPress:** 6.0+
 - **Requires PHP:** 7.4+
 - **License:** GPLv2 or later
@@ -91,13 +91,25 @@ fastlayer/
 > consistent ending) so the finding does not come back, but keep the diff
 > reviewable.
 
-> **WPCS gate policy.** The plugin intentionally uses **4-space PHP
-> indentation**, so a raw `phpcs --standard=WordPress` pass/fail gate is not
-> meaningful — it reports thousands of `Generic.WhiteSpace.DisallowSpaceIndent`
-> findings. The authoritative code gate is **Plugin Check** (which must stay at
-> **0 ERROR**). For WPCS, compare **per sniff** against
-> `tests/phpcs-baseline.json` using `tests/phpcs-gate.php`; a new
-> non-formatting rule category is a regression. See `docs/CI-RELEASE-GATES.md`.
+> **Stylesheet rule.** `assets/css/admin.css` is one file for 13 screens. Use
+> `!important` **only** to beat a WordPress core rule (`.button`, `.notice`,
+> `.wrap table`); a plugin-prefixed selector (`.wpfl-*`, `#wpfl-*`) never needs
+> it, because nothing else targets it. 1.5.1 dropped 288 unnecessary ones and
+> kept 112; adding one back without a core selector to fight is a review
+> finding.
+
+> **WPCS gate policy.** The plugin is formatted to WordPress Coding Standards:
+> **tabs for indentation**, arrays aligned, braces around every control
+> structure. `phpcs --standard=WordPress-Extra` reports **0 ERROR** on the
+> shipped files; what remains is documentation sniffs (missing docblocks,
+> comment punctuation), which are recorded in `tests/phpcs-baseline.json` and
+> compared per sniff by `tests/phpcs-gate.php`.
+>
+> Indentation was converted from 4 spaces to tabs in 1.5.1. Do not "fix" a file
+> back to spaces, and do not hand-edit indentation: run
+> `phpcbf --standard=WordPress-Extra` on the file you touched. A new
+> formatting, security or i18n finding fails the gate. See
+> `docs/CI-RELEASE-GATES.md`.
 
 ---
 
@@ -144,9 +156,21 @@ This is the most dangerous part of the plugin. Never weaken these guarantees:
 4. The `advanced-cache.php` drop-in is only overwritten/removed when
    `Bootstrap::is_our_advanced_cache_dropin()` proves ownership (bundled hash,
    marker, or FastLayer function names, including legacy `wp_fastlayer_*`).
-   A foreign caching plugin's drop-in is never touched.
+   A foreign caching plugin's drop-in is never touched. It is refreshed once per
+   plugin version by `refresh_advanced_cache_dropin()` (recorded in
+   `fastlayer_dropin_version`) and always written through
+   `copy_dropin_file()`, which stages a sibling file and `rename()`s it — a plain
+   `copy()` truncates the destination, and `wp-settings.php` includes that file
+   at the start of every request, so a truncating write can make a concurrent
+   request die with a parse error.
 5. `.htaccess` rules are always wrapped in markers so they can be removed
    cleanly, and never clobber a hand-edited file.
+6. **Every staged file name ends in `.php`.** `wp-config.php.fastlayer-staged`
+   and `advanced-cache.php.fastlayer-staged` were servable as plain text: a
+   crash between the write and the `rename()` would have published the site's
+   database credentials, or the drop-in source, at a guessable URL. Staged as
+   `*.fastlayer-staged.php`, the worst case is that PHP executes a file which
+   exits immediately. `tests/test-security-invariants.php` enforces this.
 
 ---
 
@@ -165,10 +189,10 @@ Legacy handling is **required** and must be preserved:
 - `advanced-cache.php` and `uninstall.php` intentionally run before/outside full
   WordPress and use **prefixed-but-global** variables and native `parse_url()`.
   Do not "fix" these without understanding the bootstrap order.
-- `load_plugin_textdomain()` is retained for older WordPress compatibility; if a
-  reviewer asks, the correct fix is to remove it and rely on the
-  `Domain Path: /languages` header + `Requires at least: 6.0`, but confirm with
-  the maintainer first.
+- `load_plugin_textdomain()` is **not** called. Since WordPress 4.6 translations
+  for a WordPress.org-hosted plugin are loaded just in time, and Plugin Check
+  flags a manual call as discouraged. The `Text Domain` + `Domain Path:
+  /languages` headers are what matter; keep them, and do not add the call back.
 
 When adding a rename, always ship a migration path in the same change.
 
@@ -312,5 +336,39 @@ See `docs/RELEASE-CHECKLIST.md` for the full procedure. Non-negotiables:
     (`esc_attr`/`esc_url`); CSS `url()` values go through `sanitize_css_url()`.
   - Every output buffer FastLayer opens is flushed under a `buffer_level` guard,
     in the order optimizer → page cache.
+
+- **Permanent rules learned in the 1.5.1 review (`docs/CODE-REVIEW-2026-11.md`):**
+  - **The cache decision exists twice.** `advanced-cache.php` cannot reuse the
+    plugin classes, so the tracking-argument list, the cacheable-argument list,
+    `strip_tracking_args()` and `has_unservable_query_args()` are duplicated in
+    the drop-in and in `Page_Cache`. Any edit to one copy MUST be mirrored in the
+    other. `tests/test-cache-key-parity.php` fails on drift (textual and
+    behavioural, including the resulting md5 key), so run it after touching
+    either file.
+  - **Never write output after `fastcgi_finish_request()`.** It flushes and ends
+    the request; anything printed afterwards is discarded. The WebP PHP fallback
+    printed its `readfile()` after it and sent an empty body on PHP-FPM.
+  - **Cache writes are atomic.** `Page_Cache::write_cache_file()` stages a
+    sibling `.tmp` and `rename()`s it. `LOCK_EX` alone does not protect the
+    drop-in's unlocked `readfile()`, so never write the final cache path
+    directly.
+  - **Only a storable response is cached.** `get_unstoreable_response_reason()`
+    rejects non-`200` statuses, `private`/`no-store`, and login/session cookies.
+    The drop-in always answers `200`, so storing anything else replays it
+    wrongly. Do not extend the cookie rule to *any* `Set-Cookie`: WooCommerce
+    sets `woocommerce_recently_viewed` from PHP on every product view.
+  - **The debug trace is opt-in.** Front-end paths call
+    `maybe_persist_debug_trace()`, never `persist_debug_trace()` directly; the
+    latter stays ungated so `tests/test-r57-debug-trace-transient.php` can drive
+    it.
+  - **RUCSS is conservative by design.** `prune_css_rules()` keeps any sheet that
+    contains `@`, has unbalanced braces, or has a selector it cannot prove
+    unused. Do not "tighten" it into a full parser without a real CSS grammar;
+    the previous flat `}`-split corrupted every `@media` block.
+  - **Path checks compare a base *directory*, separator included.** A prefix
+    test without the trailing separator matches sibling directories such as
+    `wp-content/cache/wp-fastlayer-x/`.
+  - **Minifiers must survive bad input.** `preg_*` returning `null` (PCRE error)
+    must fall back to the input string; returning `null` blanked whole pages.
 - These rules and their directories are dev-only and excluded from the
   production ZIP (with `AGENTS.md`, `docs/`, `tests/`, `.github/`, `.opencode/`).
