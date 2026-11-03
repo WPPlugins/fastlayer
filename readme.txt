@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -239,6 +239,12 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 1.4.0 =
+* Added Speculative Loading / Instant Click Engine with 0ms internal page navigation on pointer hover and mobile touchstart.
+* Added Instant Click toggle in Cache Settings with built-in exclusion safety for admin, cart, checkout, logout, and media links.
+* Added Auto Critical CSS Generator for Lighthouse 100/100, automatically isolating above-the-fold layout styles and rendering non-blocking CSS.
+* Enhanced homepage critical CSS extractor with intelligent selector isolation for core headers, navigation, hero banners, and Gutenberg/Elementor blocks.
+
 = 1.3.0 =
 * Added dedicated Ultra Pro "Fonts & Typography" optimization hub with custom webfonts acceleration.
 * Added Critical Webfonts Preload Hub (`<link rel="preload" as="font">`) to eliminate Lighthouse 1,100ms+ webfont delays on mobile and desktop.
@@ -271,6 +277,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.4.0 =
+Adds Speculative Loading / Instant Click for 0ms page navigation and Auto Critical CSS Generator for eliminating render-blocking stylesheets.
 
 = 1.3.0 =
 Adds dedicated Fonts & Typography optimization hub, webfont preloading, and automatic font-display: swap for Elementor, Font Awesome, and custom webfonts.

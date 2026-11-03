@@ -353,6 +353,7 @@ add_action( 'init', array( $this, 'init' ) );
             'enable_css_inline' => '0',
             'enable_css_delivery' => '0',
             'enable_critical_css' => '0',
+            'enable_auto_critical_css' => '0',
             'critical_css_custom' => '',
             'exclude_css_files' => '',
             'enable_js_combine' => '0',

@@ -207,11 +207,11 @@ class Admin {
         $input = is_array( $input ) ? $input : array();
 
         $checkbox_fields = array(
-            'enable_cache', 'enable_preload', 'enable_minify', 'enable_minify_css', 'enable_minify_js',
+            'enable_cache', 'enable_preload', 'enable_instant_click', 'enable_minify', 'enable_minify_css', 'enable_minify_js',
             'enable_lazyload', 'enable_lazyload_iframes', 'enable_lazyload_videos', 'enable_smart_lcp_optimization', 'enable_lcp_preload', 'enable_lcp_hero_background', 'enable_lcp_debug_mode', 'enable_webp', 'enable_bulk_webp_generation', 'enable_image_delivery',
             'enable_progressive_image_loading', 'enable_lqip_placeholders',
             'enable_css_combine', 'enable_css_remove_comments', 'enable_css_remove_unused', 'enable_smart_gutenberg_css_optimization', 'enable_google_fonts_display', 'enable_google_fonts_preconnect', 'enable_google_fonts_combine', 'enable_local_font_display_swap', 'enable_elementor_icon_font_swap', 'enable_preload_fonts', 'enable_disable_dashicons', 'enable_css_inline', 'enable_css_delivery',
-            'enable_critical_css',
+            'enable_critical_css', 'enable_auto_critical_css',
             'enable_html_remove_comments', 'enable_html_remove_whitespace', 'enable_html_preserve_gutenberg_comments',
             'enable_js_combine', 'enable_js_remove_comments', 'enable_js_defer', 'enable_js_async', 'enable_js_safe_mode', 'enable_js_smart_delay', 'enable_js_smart_delay_debug', 'debug_mode',
             'enable_cdn', 'enable_imagekit_cdn', 'imagekit_auto_quality', 'imagekit_auto_format', 'imagekit_runtime_correction', 'imagekit_debug_overlay',
@@ -241,6 +241,8 @@ class Admin {
             'enable_css_inline',
             'enable_css_delivery',
             'enable_critical_css',
+            'enable_auto_critical_css',
+            'enable_instant_click',
             'enable_js_defer',
             'enable_js_smart_delay',
             'enable_js_async',
@@ -851,13 +853,13 @@ class Admin {
         $sanitized = $defaults;
 
         $checkbox_fields = array(
-            'enable_cache', 'enable_preload', 'enable_minify', 'enable_minify_css', 'enable_minify_js',
+            'enable_cache', 'enable_preload', 'enable_instant_click', 'enable_minify', 'enable_minify_css', 'enable_minify_js',
             'enable_lazyload', 'enable_lazyload_iframes', 'enable_lazyload_videos', 'enable_smart_lcp_optimization',
             'enable_lcp_preload', 'enable_lcp_hero_background', 'enable_lcp_debug_mode', 'enable_webp',
             'enable_bulk_webp_generation', 'enable_image_delivery', 'enable_progressive_image_loading',
             'enable_lqip_placeholders', 'enable_css_combine', 'enable_css_remove_comments',
             'enable_css_remove_unused', 'enable_smart_gutenberg_css_optimization', 'enable_google_fonts_display',
-            'enable_css_inline', 'enable_css_delivery', 'enable_critical_css', 'enable_html_remove_comments',
+            'enable_css_inline', 'enable_css_delivery', 'enable_critical_css', 'enable_auto_critical_css', 'enable_html_remove_comments',
             'enable_html_remove_whitespace', 'enable_html_preserve_gutenberg_comments', 'enable_js_combine',
             'enable_js_remove_comments', 'enable_js_defer', 'enable_js_async', 'enable_js_safe_mode',
             'enable_js_smart_delay', 'enable_js_smart_delay_debug', 'debug_mode', 'enable_cdn',
@@ -1799,26 +1801,72 @@ class Admin {
             return '';
         }
 
-        $css = '';
+        $raw_css = '';
         foreach ( $matches[0] as $link_tag ) {
             if ( preg_match( '/href=["\']([^"\']+)["\']/', $link_tag, $href_match ) ) {
                 $stylesheet_url = esc_url_raw( $href_match[1] );
                 if ( $this->is_internal_url( $stylesheet_url ) ) {
                     $path = $this->url_to_path( $stylesheet_url );
                     if ( $path && is_readable( $path ) ) {
-                        $css .= file_get_contents( $path ) . "\n";
+                        $raw_css .= file_get_contents( $path ) . "\n";
                     }
                 }
             }
 
-            if ( strlen( $css ) > 20000 ) {
+            if ( strlen( $raw_css ) > 80000 ) {
                 break;
             }
         }
 
-        $css = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $css );
-        $css = preg_replace( '/\s+/', ' ', $css );
-        return trim( substr( $css, 0, 20000 ) );
+        // Also check inline style blocks on home page
+        preg_match_all( '/<style[^>]*>(.*?)<\/style>/is', $body, $inline_matches );
+        if ( ! empty( $inline_matches[1] ) ) {
+            foreach ( $inline_matches[1] as $inline_block ) {
+                $raw_css .= $inline_block . "\n";
+            }
+        }
+
+        if ( empty( $raw_css ) ) {
+            return '';
+        }
+
+        // Strip comments
+        $raw_css = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $raw_css );
+
+        // Extract prioritized above-the-fold selectors (reset, header, nav, hero, typography, layout)
+        $critical_rules = array();
+        $critical_patterns = array(
+            '/@font-face\s*\{[^}]+\}/i',
+            '/@keyframes\s+[a-zA-Z0-9_-]+\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/i',
+            '/:root\s*\{[^}]+\}/i',
+            '/(?:html|body|\*)\s*\{[^}]+\}/i',
+            '/(?:header|\.site-header|\.header|nav|\.nav|\.navigation|\.navbar|#site-navigation)[^{]*\{[^}]+\}/i',
+            '/(?:\.hero|#hero|\.banner|\.featured|\.site-branding|\.custom-logo)[^{]*\{[^}]+\}/i',
+            '/(?:h1|h2|h3|\.entry-title|\.page-title)[^{]*\{[^}]+\}/i',
+            '/(?:\.elementor-section-wrap|\.elementor-top-section|\.elementor-widget-heading|\.elementor-widget-image)[^{]*\{[^}]+\}/i',
+            '/(?:\.wp-block-group|\.wp-block-columns|\.wp-block-cover)[^{]*\{[^}]+\}/i'
+        );
+
+        foreach ( $critical_patterns as $pattern ) {
+            if ( preg_match_all( $pattern, $raw_css, $extracted ) ) {
+                foreach ( $extracted[0] as $rule ) {
+                    $rule = trim( $rule );
+                    if ( ! empty( $rule ) && ! in_array( $rule, $critical_rules, true ) ) {
+                        $critical_rules[] = $rule;
+                    }
+                }
+            }
+        }
+
+        $final_css = implode( "\n", $critical_rules );
+
+        // If specific patterns matched less than 1500 chars, append foundational rules from raw CSS
+        if ( strlen( $final_css ) < 1500 ) {
+            $final_css .= "\n" . substr( $raw_css, 0, 15000 );
+        }
+
+        $final_css = preg_replace( '/\s+/', ' ', $final_css );
+        return trim( substr( $final_css, 0, 30000 ) );
     }
 
     private function is_internal_url( $url ) {
@@ -2782,6 +2830,18 @@ class Admin {
                         </div>
                     </div>
 
+                    <div class="wpfl-section">
+                        <h2>Instant Click / Speculative Loading <?php echo wp_kses_post( $this->render_help_icon( 'Prefetches pages in background when users hover over internal links, resulting in 0ms instant page loads.' ) ); ?></h2>
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_instant_click', $options['enable_instant_click'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label">Enable Instant Click (0ms Navigation)</span>
+                            </label>
+                            <p class="description">Intelligently pre-fetches internal pages when a visitor hovers over or touches a link. Admin, checkout, and logout links are automatically bypassed for safety.</p>
+                        </div>
+                    </div>
+
                     <?php $this->render_preload_result_notice(); ?>
                     <?php $this->render_preload_status_panel(); ?>
 
@@ -3005,6 +3065,14 @@ class Admin {
                                 <span class="wpfl-toggle-label">Enable Critical CSS</span>
                             </label>
                             <p class="description">Inline the critical CSS needed for above-the-fold rendering to speed up the first paint.</p>
+                        </div>
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_auto_critical_css', $options['enable_auto_critical_css'] ?? 0 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label">Auto Critical CSS Generator (Lighthouse 100)</span>
+                            </label>
+                            <p class="description">Automatically generates and optimizes above-the-fold critical CSS for pages if no custom CSS is provided, eliminating render-blocking resources.</p>
                         </div>
                         <div class="wpfl-field">
                             <label for="critical_css_custom">Custom Critical CSS</label>

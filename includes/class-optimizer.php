@@ -2125,14 +2125,107 @@ class Optimizer {
         return isset( $options['enable_critical_css'] ) && '1' === (string) $options['enable_critical_css'];
     }
 
+    private function is_auto_critical_css_enabled() {
+        $options = get_option( 'fastlayer_options', array() );
+        return isset( $options['enable_auto_critical_css'] ) && '1' === (string) $options['enable_auto_critical_css'];
+    }
+
     private function has_critical_css() {
         $options = get_option( 'fastlayer_options', array() );
-        return ! empty( $options['critical_css_custom'] );
+        return ! empty( $options['critical_css_custom'] ) || $this->is_auto_critical_css_enabled();
     }
 
     private function get_critical_css() {
         $options = get_option( 'fastlayer_options', array() );
-        return isset( $options['critical_css_custom'] ) ? $options['critical_css_custom'] : '';
+        if ( ! empty( $options['critical_css_custom'] ) ) {
+            return $options['critical_css_custom'];
+        }
+
+        if ( $this->is_auto_critical_css_enabled() ) {
+            return $this->get_auto_generated_critical_css();
+        }
+
+        return '';
+    }
+
+    private function get_auto_generated_critical_css() {
+        $transient_key = 'fastlayer_auto_critical_css';
+        $cached = get_transient( $transient_key );
+        if ( false !== $cached && is_string( $cached ) && ! empty( $cached ) ) {
+            return $cached;
+        }
+
+        // Auto-extract essential above-the-fold rules from registered enqueued styles
+        global $wp_styles;
+        $rules = array();
+
+        // Baseline essential layout & reset definitions
+        $rules[] = '*,::after,::before{box-sizing:border-box}';
+        $rules[] = 'html{line-height:1.15;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}';
+        $rules[] = 'body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}';
+        $rules[] = 'header,nav,section,article,aside{display:block}';
+        $rules[] = 'img,svg,video,canvas{max-width:100%;height:auto;vertical-align:middle}';
+
+        if ( ! empty( $wp_styles ) && is_object( $wp_styles ) && ! empty( $wp_styles->queue ) ) {
+            foreach ( $wp_styles->queue as $handle ) {
+                if ( ! isset( $wp_styles->registered[ $handle ] ) ) {
+                    continue;
+                }
+                $src = $wp_styles->registered[ $handle ]->src;
+                if ( empty( $src ) || ! is_string( $src ) ) {
+                    continue;
+                }
+
+                $file = $this->url_to_path( $src );
+                if ( ! $file || ! is_readable( $file ) || ! is_file( $file ) ) {
+                    continue;
+                }
+
+                $content = file_get_contents( $file );
+                if ( ! is_string( $content ) || empty( $content ) ) {
+                    continue;
+                }
+
+                // Strip comments
+                $content = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $content );
+
+                // Match above-the-fold critical structures
+                $patterns = array(
+                    '/@font-face\s*\{[^}]+\}/i',
+                    '/:root\s*\{[^}]+\}/i',
+                    '/(?:header|\.site-header|\.header|nav|\.nav|\.navigation|\.navbar|#site-navigation)[^{]*\{[^}]+\}/i',
+                    '/(?:\.hero|#hero|\.banner|\.site-branding|\.custom-logo)[^{]*\{[^}]+\}/i',
+                    '/(?:h1|h2|h3|\.entry-title|\.page-title)[^{]*\{[^}]+\}/i',
+                    '/(?:\.elementor-section-wrap|\.elementor-top-section|\.elementor-widget-heading|\.elementor-widget-image)[^{]*\{[^}]+\}/i',
+                    '/(?:\.wp-block-columns|\.wp-block-cover)[^{]*\{[^}]+\}/i'
+                );
+
+                foreach ( $patterns as $pat ) {
+                    if ( preg_match_all( $pat, $content, $m ) ) {
+                        foreach ( $m[0] as $r ) {
+                            $r = trim( $r );
+                            if ( ! empty( $r ) && ! in_array( $r, $rules, true ) ) {
+                                $rules[] = $r;
+                            }
+                        }
+                    }
+                }
+
+                if ( count( $rules ) > 60 ) {
+                    break;
+                }
+            }
+        }
+
+        $css = implode( '', $rules );
+        $css = preg_replace( '/\s+/', ' ', $css );
+        $css = trim( substr( $css, 0, 25000 ) );
+
+        if ( ! empty( $css ) ) {
+            set_transient( $transient_key, $css, HOUR_IN_SECONDS * 12 );
+        }
+
+        return $css;
     }
 
     public function enqueue_inline_critical_css() {
