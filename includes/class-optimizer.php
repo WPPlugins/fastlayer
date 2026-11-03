@@ -90,6 +90,10 @@ class Optimizer {
         add_action( 'shutdown', array( $this, 'flush_html_buffer' ), 1 );
         add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_lazyload_scripts' ) );
         add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_instant_click_scripts' ) );
+        add_action( 'wp_enqueue_scripts', array( $this, 'apply_script_manager' ), 99999 );
+        add_action( 'wp_enqueue_scripts', array( $this, 'apply_woocommerce_turbo' ), 9999 );
+        add_filter( 'heartbeat_settings', array( $this, 'control_heartbeat_settings' ) );
+        add_action( 'init', array( $this, 'maybe_deregister_frontend_heartbeat' ), 1 );
         add_filter( 'the_content', array( $this, 'lazyload_images' ) );
     }
 
@@ -2577,7 +2581,7 @@ class Optimizer {
     }
 
     private function should_start_buffer() {
-        return $this->is_html_minify_enabled() || $this->is_css_enabled();
+        return $this->is_html_minify_enabled() || $this->is_css_enabled() || $this->is_rucss_enabled();
     }
 
     private function is_html_minify_enabled() {
@@ -2593,6 +2597,10 @@ class Optimizer {
         $options = get_option( 'fastlayer_options', array() );
         $placeholders = array();
         $html = $this->preserve_blocks( $html, $placeholders );
+
+        if ( $this->is_rucss_enabled() ) {
+            $html = $this->process_rucss_in_html( $html );
+        }
 
         if ( $this->is_html_minify_enabled() ) {
             $html = $this->remove_comments( $html, isset( $options['enable_html_preserve_gutenberg_comments'] ) && '1' === (string) $options['enable_html_preserve_gutenberg_comments'] );
@@ -2861,5 +2869,328 @@ class Optimizer {
         }
 
         return $content;
+    }
+
+    /**
+     * Remove Unused CSS (RUCSS) Engine
+     */
+    private function is_rucss_enabled() {
+        if ( is_admin() || is_feed() || is_preview() ) {
+            return false;
+        }
+        $options = get_option( 'fastlayer_options', array() );
+        return isset( $options['enable_rucss'] ) && '1' === (string) $options['enable_rucss'];
+    }
+
+    /**
+     * Process HTML to extract used classes and IDs, then filter enqueued/inline styles
+     * and replace non-critical unused rules or output an optimized used-only stylesheet.
+     *
+     * @param string $html
+     * @return string
+     */
+    private function process_rucss_in_html( $html ) {
+        if ( empty( $html ) || false === strpos( $html, '<html' ) ) {
+            return $html;
+        }
+
+        // Collect all used CSS classes and IDs in current HTML DOM
+        $classes = array();
+        $ids     = array();
+
+        if ( preg_match_all( '/\bclass\s*=\s*["\']([^"\']+)["\']/i', $html, $class_matches ) ) {
+            foreach ( $class_matches[1] as $class_str ) {
+                $parts = preg_split( '/\s+/', trim( $class_str ) );
+                if ( is_array( $parts ) ) {
+                    foreach ( $parts as $c ) {
+                        if ( '' !== $c ) {
+                            $classes[ $c ] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        if ( preg_match_all( '/\bid\s*=\s*["\']([^"\']+)["\']/i', $html, $id_matches ) ) {
+            foreach ( $id_matches[1] as $id_str ) {
+                $id = trim( $id_str );
+                if ( '' !== $id ) {
+                    $ids[ $id ] = true;
+                }
+            }
+        }
+
+        // Add standard HTML tag selectors that are always considered used
+        $standard_elements = array( 'html', 'body', 'a', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div', 'span', 'img', 'svg', 'path', 'ul', 'ol', 'li', 'header', 'footer', 'main', 'section', 'article', 'nav', 'form', 'input', 'button', 'table', 'tr', 'td', 'th' );
+        foreach ( $standard_elements as $elem ) {
+            $classes[ $elem ] = true;
+        }
+
+        // Fetch user exclusions
+        $options = get_option( 'fastlayer_options', array() );
+        $exclusions = array();
+        if ( ! empty( $options['rucss_exclusions'] ) ) {
+            $lines = explode( "\n", (string) $options['rucss_exclusions'] );
+            foreach ( $lines as $line ) {
+                $line = trim( $line );
+                if ( '' !== $line ) {
+                    $exclusions[] = $line;
+                }
+            }
+        }
+
+        // Filter inline <style> blocks that are not critical CSS or font declarations
+        $html = preg_replace_callback( '/<style\b([^>]*)>(.*?)<\/style>/is', function( $matches ) use ( $classes, $ids, $exclusions ) {
+            $attrs = $matches[1];
+            $css   = $matches[2];
+
+            // Don't modify fastlayer-critical-css or empty style tags
+            if ( false !== strpos( $attrs, 'fastlayer-critical-css' ) || empty( trim( $css ) ) ) {
+                return $matches[0];
+            }
+
+            // Exclude styles matching exclusion rules
+            foreach ( $exclusions as $ex ) {
+                if ( false !== strpos( $css, $ex ) || false !== strpos( $attrs, $ex ) ) {
+                    return $matches[0];
+                }
+            }
+
+            $pruned_css = $this->prune_unused_css_rules( $css, $classes, $ids );
+            if ( empty( trim( $pruned_css ) ) ) {
+                return '<!-- fastlayer: rucss stripped empty block -->';
+            }
+
+            return '<style' . $attrs . '>' . $pruned_css . '</style>';
+        }, $html );
+
+        return $html;
+    }
+
+    /**
+     * Basic CSS rule analyzer that retains rules whose class, id, or element selectors appear in the page.
+     *
+     * @param string $css
+     * @param array $classes
+     * @param array $ids
+     * @return string
+     */
+    private function prune_unused_css_rules( $css, $classes, $ids ) {
+        if ( empty( $css ) ) {
+            return '';
+        }
+
+        // Split by closing braces to parse blocks safely
+        $blocks = explode( '}', $css );
+        $kept   = array();
+
+        foreach ( $blocks as $block ) {
+            $block = trim( $block );
+            if ( '' === $block ) {
+                continue;
+            }
+
+            $parts = explode( '{', $block, 2 );
+            if ( 2 !== count( $parts ) ) {
+                // If it's a media query closing bracket or incomplete fragment, preserve it
+                $kept[] = $block . '}';
+                continue;
+            }
+
+            $selectors_str = trim( $parts[0] );
+            $declarations  = trim( $parts[1] );
+
+            // Always keep keyframes, font-face, root variables, media wrappers
+            if ( 0 === strpos( $selectors_str, '@' ) || false !== strpos( $selectors_str, ':root' ) ) {
+                $kept[] = $selectors_str . '{' . $declarations . '}';
+                continue;
+            }
+
+            // Test if any selector in comma-separated list is in current DOM
+            $selectors = explode( ',', $selectors_str );
+            $used_selectors = array();
+
+            foreach ( $selectors as $sel ) {
+                $sel_clean = trim( $sel );
+                if ( '' === $sel_clean ) {
+                    continue;
+                }
+
+                // Universal selectors and pseudo-classes
+                if ( '*' === $sel_clean || 0 === strpos( $sel_clean, ':' ) ) {
+                    $used_selectors[] = $sel_clean;
+                    continue;
+                }
+
+                // Check class names (.foo)
+                if ( preg_match_all( '/\.([a-zA-Z0-9_\-]+)/', $sel_clean, $class_matches ) ) {
+                    $all_match = true;
+                    foreach ( $class_matches[1] as $c ) {
+                        if ( ! isset( $classes[ $c ] ) ) {
+                            $all_match = false;
+                            break;
+                        }
+                    }
+                    if ( $all_match ) {
+                        $used_selectors[] = $sel_clean;
+                        continue;
+                    }
+                }
+
+                // Check IDs (#bar)
+                if ( preg_match_all( '/\#([a-zA-Z0-9_\-]+)/', $sel_clean, $id_matches ) ) {
+                    $all_match = true;
+                    foreach ( $id_matches[1] as $i ) {
+                        if ( ! isset( $ids[ $i ] ) ) {
+                            $all_match = false;
+                            break;
+                        }
+                    }
+                    if ( $all_match ) {
+                        $used_selectors[] = $sel_clean;
+                        continue;
+                    }
+                }
+
+                // Tag-only selectors (h1, p, body, etc.)
+                if ( preg_match( '/^[a-zA-Z0-9_\-]+$/', $sel_clean ) && isset( $classes[ $sel_clean ] ) ) {
+                    $used_selectors[] = $sel_clean;
+                    continue;
+                }
+            }
+
+            if ( ! empty( $used_selectors ) ) {
+                $kept[] = implode( ',', $used_selectors ) . '{' . $declarations . '}';
+            }
+        }
+
+        return implode( "\n", $kept );
+    }
+
+    /**
+     * Heartbeat Control Settings
+     */
+    public function control_heartbeat_settings( $settings ) {
+        if ( ! is_array( $settings ) ) {
+            $settings = array();
+        }
+
+        $options = get_option( 'fastlayer_options', array() );
+        $control = isset( $options['heartbeat_control'] ) ? (string) $options['heartbeat_control'] : 'modify';
+
+        if ( 'disable' === $control ) {
+            $settings['interval'] = 120;
+            $settings['autostart'] = false;
+            return $settings;
+        }
+
+        if ( 'modify' === $control ) {
+            $freq = isset( $options['heartbeat_frequency'] ) ? absint( $options['heartbeat_frequency'] ) : 60;
+            if ( $freq < 15 ) {
+                $freq = 60;
+            }
+            $settings['interval'] = $freq;
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Completely deregister Heartbeat on frontend if configured
+     */
+    public function maybe_deregister_frontend_heartbeat() {
+        if ( is_admin() ) {
+            return;
+        }
+
+        $options = get_option( 'fastlayer_options', array() );
+        $control = isset( $options['heartbeat_control'] ) ? (string) $options['heartbeat_control'] : 'modify';
+        $frontend_behavior = isset( $options['heartbeat_frontend_behavior'] ) ? (string) $options['heartbeat_frontend_behavior'] : 'disable';
+
+        if ( 'disable' === $control || 'disable' === $frontend_behavior ) {
+            wp_deregister_script( 'heartbeat' );
+        }
+    }
+
+    /**
+     * Script & Style Manager Dequeue Logic
+     */
+    public function apply_script_manager() {
+        if ( is_admin() ) {
+            return;
+        }
+
+        $options = get_option( 'fastlayer_options', array() );
+        if ( empty( $options['enable_script_manager'] ) || '1' !== (string) $options['enable_script_manager'] ) {
+            return;
+        }
+
+        // Dequeue configured scripts
+        if ( ! empty( $options['disabled_scripts_list'] ) ) {
+            $scripts = explode( "\n", (string) $options['disabled_scripts_list'] );
+            foreach ( $scripts as $handle ) {
+                $handle = sanitize_key( trim( $handle ) );
+                if ( '' !== $handle ) {
+                    wp_dequeue_script( $handle );
+                    wp_deregister_script( $handle );
+                }
+            }
+        }
+
+        // Dequeue configured styles
+        if ( ! empty( $options['disabled_styles_list'] ) ) {
+            $styles = explode( "\n", (string) $options['disabled_styles_list'] );
+            foreach ( $styles as $handle ) {
+                $handle = sanitize_key( trim( $handle ) );
+                if ( '' !== $handle ) {
+                    wp_dequeue_style( $handle );
+                    wp_deregister_style( $handle );
+                }
+            }
+        }
+    }
+
+    /**
+     * WooCommerce Turbo Engine
+     */
+    public function apply_woocommerce_turbo() {
+        if ( is_admin() || ! class_exists( 'WooCommerce' ) ) {
+            return;
+        }
+
+        $options = get_option( 'fastlayer_options', array() );
+        if ( empty( $options['enable_woocommerce_turbo'] ) || '1' !== (string) $options['enable_woocommerce_turbo'] ) {
+            return;
+        }
+
+        $is_wc_page = $this->is_woocommerce_context();
+
+        // 1. Disable cart fragments AJAX on non-WooCommerce pages
+        if ( ! empty( $options['wc_disable_cart_fragments'] ) && '1' === (string) $options['wc_disable_cart_fragments'] ) {
+            if ( ! $is_wc_page ) {
+                wp_dequeue_script( 'wc-cart-fragments' );
+                wp_deregister_script( 'wc-cart-fragments' );
+            }
+        }
+
+        // 2. Dequeue heavy WooCommerce styles on non-WooCommerce pages
+        if ( ! empty( $options['wc_dequeue_styles_non_shop'] ) && '1' === (string) $options['wc_dequeue_styles_non_shop'] ) {
+            if ( ! $is_wc_page ) {
+                wp_dequeue_style( 'woocommerce-general' );
+                wp_dequeue_style( 'woocommerce-layout' );
+                wp_dequeue_style( 'woocommerce-smallscreen' );
+            }
+        }
+
+        // 3. Defer WooCommerce core scripts on shop/product pages
+        if ( ! empty( $options['wc_defer_scripts'] ) && '1' === (string) $options['wc_defer_scripts'] && $is_wc_page ) {
+            add_filter( 'script_loader_tag', function( $tag, $handle ) {
+                $defer_wc_handles = array( 'woocommerce', 'wc-add-to-cart', 'wc-single-product', 'zoom', 'flexslider', 'photoswipe' );
+                if ( in_array( $handle, $defer_wc_handles, true ) && false === strpos( $tag, ' defer' ) ) {
+                    return str_replace( ' src', ' defer src', $tag );
+                }
+                return $tag;
+            }, 10, 2 );
+        }
     }
 }

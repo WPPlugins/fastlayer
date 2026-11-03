@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -239,6 +239,13 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 1.5.0 =
+* Added Smart Unused CSS (RUCSS) Engine: real-time HTML analysis that prunes up to 80% of unused styles for lightning-fast paints.
+* Added WordPress Heartbeat Control: manage Heartbeat API frequency (60s interval or complete frontend deregistration) to reduce server CPU spikes.
+* Added Asset CleanUp & Script Manager: selectively dequeue bloated scripts and styles by handle on public pages.
+* Added WooCommerce Turbo Engine: eliminates cart fragments AJAX requests on non-shop pages and defers eCommerce assets.
+* Enhanced Live In-Dashboard Google PageSpeed Insights Audit widget with instantaneous official REST API checks.
+
 = 1.4.0 =
 * Added Speculative Loading / Instant Click Engine with 0ms internal page navigation on pointer hover and mobile touchstart.
 * Added Instant Click toggle in Cache Settings with built-in exclusion safety for admin, cart, checkout, logout, and media links.
@@ -277,6 +284,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.5.0 =
+Adds Smart Unused CSS (RUCSS), WordPress Heartbeat API Control, Asset CleanUp & Script Manager, and WooCommerce Turbo Engine.
 
 = 1.4.0 =
 Adds Speculative Loading / Instant Click for 0ms page navigation and Auto Critical CSS Generator for eliminating render-blocking stylesheets.

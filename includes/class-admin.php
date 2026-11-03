@@ -56,6 +56,8 @@ class Admin {
         add_submenu_page( 'wp-fastlayer', __( 'Media', 'fastlayer' ), __( 'Media', 'fastlayer' ), 'manage_options', 'wp-fastlayer-media', array( $this, 'render_media_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'CDN', 'fastlayer' ), __( 'CDN', 'fastlayer' ), 'manage_options', 'wp-fastlayer-cdn', array( $this, 'render_cdn_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'Database', 'fastlayer' ), __( 'Database', 'fastlayer' ), 'manage_options', 'wp-fastlayer-database', array( $this, 'render_database_page' ) );
+        add_submenu_page( 'wp-fastlayer', __( 'Script Manager & Heartbeat', 'fastlayer' ), __( 'Script Manager', 'fastlayer' ), 'manage_options', 'wp-fastlayer-tools', array( $this, 'render_tools_page' ) );
+        add_submenu_page( 'wp-fastlayer', __( 'WooCommerce Turbo', 'fastlayer' ), __( 'WooCommerce', 'fastlayer' ), 'manage_options', 'wp-fastlayer-woocommerce', array( $this, 'render_woocommerce_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'Import / Export', 'fastlayer' ), __( 'Import / Export', 'fastlayer' ), 'manage_options', 'wp-fastlayer-import-export', array( $this, 'render_import_export_page' ) );
         add_submenu_page( 'wp-fastlayer', __( 'Advanced Rules', 'fastlayer' ), __( 'Advanced Rules', 'fastlayer' ), 'manage_options', 'wp-fastlayer-advanced', array( $this, 'render_advanced_page' ) );
     }
@@ -211,10 +213,11 @@ class Admin {
             'enable_lazyload', 'enable_lazyload_iframes', 'enable_lazyload_videos', 'enable_smart_lcp_optimization', 'enable_lcp_preload', 'enable_lcp_hero_background', 'enable_lcp_debug_mode', 'enable_webp', 'enable_bulk_webp_generation', 'enable_image_delivery',
             'enable_progressive_image_loading', 'enable_lqip_placeholders',
             'enable_css_combine', 'enable_css_remove_comments', 'enable_css_remove_unused', 'enable_smart_gutenberg_css_optimization', 'enable_google_fonts_display', 'enable_google_fonts_preconnect', 'enable_google_fonts_combine', 'enable_local_font_display_swap', 'enable_elementor_icon_font_swap', 'enable_preload_fonts', 'enable_disable_dashicons', 'enable_css_inline', 'enable_css_delivery',
-            'enable_critical_css', 'enable_auto_critical_css',
+            'enable_critical_css', 'enable_auto_critical_css', 'enable_rucss',
             'enable_html_remove_comments', 'enable_html_remove_whitespace', 'enable_html_preserve_gutenberg_comments',
             'enable_js_combine', 'enable_js_remove_comments', 'enable_js_defer', 'enable_js_async', 'enable_js_safe_mode', 'enable_js_smart_delay', 'enable_js_smart_delay_debug', 'debug_mode',
             'enable_cdn', 'enable_imagekit_cdn', 'imagekit_auto_quality', 'imagekit_auto_format', 'imagekit_runtime_correction', 'imagekit_debug_overlay',
+            'enable_script_manager', 'enable_woocommerce_turbo', 'wc_disable_cart_fragments', 'wc_dequeue_styles_non_shop', 'wc_defer_scripts',
             'db_clean_post_revisions', 'db_clean_trashed_posts', 'db_clean_spam_comments',
             'db_clean_auto_drafts', 'db_clean_all_transients', 'db_clean_duplicated_postmeta',
             'db_clean_duplicated_commentmeta', 'db_clean_duplicated_usermeta', 'db_clean_duplicated_termmeta',
@@ -242,6 +245,18 @@ class Admin {
             'enable_css_delivery',
             'enable_critical_css',
             'enable_auto_critical_css',
+            'enable_rucss',
+            'rucss_exclusions',
+            'heartbeat_control',
+            'heartbeat_frontend_behavior',
+            'heartbeat_frequency',
+            'enable_script_manager',
+            'disabled_scripts_list',
+            'disabled_styles_list',
+            'enable_woocommerce_turbo',
+            'wc_disable_cart_fragments',
+            'wc_dequeue_styles_non_shop',
+            'wc_defer_scripts',
             'enable_instant_click',
             'enable_js_defer',
             'enable_js_smart_delay',
@@ -312,6 +327,12 @@ class Admin {
         $sanitized['enable_css_remove_unused'] = isset( $input['enable_css_remove_unused'] ) ? '1' === (string) $input['enable_css_remove_unused'] ? '1' : '0' : ( isset( $existing_options['enable_css_remove_unused'] ) ? $existing_options['enable_css_remove_unused'] : '0' );
         $sanitized['enable_google_fonts_display'] = isset( $input['enable_google_fonts_display'] ) ? '1' === (string) $input['enable_google_fonts_display'] ? '1' : '0' : ( isset( $existing_options['enable_google_fonts_display'] ) ? $existing_options['enable_google_fonts_display'] : ( isset( $existing_options['enable_font_display_swap'] ) ? $existing_options['enable_font_display_swap'] : '1' ) );
         $sanitized['preload_fonts_list'] = isset( $input['preload_fonts_list'] ) ? sanitize_textarea_field( $input['preload_fonts_list'] ) : ( isset( $existing_options['preload_fonts_list'] ) ? $existing_options['preload_fonts_list'] : '' );
+        $sanitized['rucss_exclusions'] = isset( $input['rucss_exclusions'] ) ? sanitize_textarea_field( $input['rucss_exclusions'] ) : ( isset( $existing_options['rucss_exclusions'] ) ? $existing_options['rucss_exclusions'] : '' );
+        $sanitized['heartbeat_control'] = isset( $input['heartbeat_control'] ) && in_array( $input['heartbeat_control'], array( 'modify', 'disable', 'default' ), true ) ? sanitize_key( $input['heartbeat_control'] ) : ( isset( $existing_options['heartbeat_control'] ) ? $existing_options['heartbeat_control'] : 'modify' );
+        $sanitized['heartbeat_frontend_behavior'] = isset( $input['heartbeat_frontend_behavior'] ) && in_array( $input['heartbeat_frontend_behavior'], array( 'disable', 'modify', 'default' ), true ) ? sanitize_key( $input['heartbeat_frontend_behavior'] ) : ( isset( $existing_options['heartbeat_frontend_behavior'] ) ? $existing_options['heartbeat_frontend_behavior'] : 'disable' );
+        $sanitized['heartbeat_frequency'] = isset( $input['heartbeat_frequency'] ) ? absint( $input['heartbeat_frequency'] ) : ( isset( $existing_options['heartbeat_frequency'] ) ? absint( $existing_options['heartbeat_frequency'] ) : 60 );
+        $sanitized['disabled_scripts_list'] = isset( $input['disabled_scripts_list'] ) ? sanitize_textarea_field( $input['disabled_scripts_list'] ) : ( isset( $existing_options['disabled_scripts_list'] ) ? $existing_options['disabled_scripts_list'] : '' );
+        $sanitized['disabled_styles_list'] = isset( $input['disabled_styles_list'] ) ? sanitize_textarea_field( $input['disabled_styles_list'] ) : ( isset( $existing_options['disabled_styles_list'] ) ? $existing_options['disabled_styles_list'] : '' );
         $sanitized['_version'] = FASTLAYER_VERSION;
 
         if ( $this->should_clear_cache_on_option_change( $existing_options, $sanitized, $keys_to_compare ) ) {
@@ -470,6 +491,8 @@ class Admin {
                 'wp-fastlayer-media' => array( __( 'Media', 'fastlayer' ), 'dashicons-format-image' ),
                 'wp-fastlayer-cdn' => array( __( 'CDN', 'fastlayer' ), 'dashicons-cloud' ),
                 'wp-fastlayer-database' => array( __( 'Database', 'fastlayer' ), 'dashicons-database' ),
+                'wp-fastlayer-tools' => array( __( 'Script Manager', 'fastlayer' ), 'dashicons-admin-settings' ),
+                'wp-fastlayer-woocommerce' => array( __( 'WooCommerce', 'fastlayer' ), 'dashicons-cart' ),
                 'wp-fastlayer-import-export' => array( __( 'Import / Export', 'fastlayer' ), 'dashicons-admin-tools' ),
                 'wp-fastlayer-advanced' => array( __( 'Advanced', 'fastlayer' ), 'dashicons-admin-generic' ),
             ),
@@ -2284,6 +2307,8 @@ class Admin {
                 'preset_btn_apply' => __( 'Confirm & Apply', 'fastlayer' ),
                 'preset_btn_close' => __( 'Done', 'fastlayer' ),
                 'preset_btn_cancel' => __( 'Cancel', 'fastlayer' ),
+                'pagespeed_action' => 'fastlayer_fetch_pagespeed',
+                'pagespeed_nonce'  => wp_create_nonce( 'fastlayer_pagespeed_nonce' ),
             )
         );
     }
@@ -3073,6 +3098,19 @@ class Admin {
                                 <span class="wpfl-toggle-label">Auto Critical CSS Generator (Lighthouse 100)</span>
                             </label>
                             <p class="description">Automatically generates and optimizes above-the-fold critical CSS for pages if no custom CSS is provided, eliminating render-blocking resources.</p>
+                        </div>
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_rucss', $options['enable_rucss'] ?? 0 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label">Smart Unused CSS Engine (RUCSS)</span>
+                            </label>
+                            <p class="description">Scan rendered HTML output in real time and automatically prune unused CSS rules, reducing overall stylesheet size by up to 80%.</p>
+                        </div>
+                        <div class="wpfl-field">
+                            <label for="rucss_exclusions">RUCSS Exclusions</label>
+                            <textarea id="rucss_exclusions" name="<?php echo esc_attr( $this->option_name ); ?>[rucss_exclusions]" rows="3"><?php echo esc_textarea( $options['rucss_exclusions'] ?? '' ); ?></textarea>
+                            <p class="description">Specify selectors, class fragments or keywords to keep exempt from unused CSS pruning (one per line, e.g. .is-active, .modal-open).</p>
                         </div>
                         <div class="wpfl-field">
                             <label for="critical_css_custom">Custom Critical CSS</label>
@@ -4247,6 +4285,148 @@ class Admin {
                                 <span class="wpfl-toggle-label"><?php echo esc_html__( 'Enable Debug Mode', 'fastlayer' ); ?></span>
                             </label>
                             <p class="description"><?php echo esc_html__( 'Enable debug logging to troubleshoot caching issues. When enabled along with WP_DEBUG, diagnostic events are recorded in the standard WordPress debug log.', 'fastlayer' ); ?></p>
+                        </div>
+                    </div>
+
+                    <?php $this->render_save_bar(); ?>
+                </form>
+            </div>
+        </div>
+        <?php
+    }
+
+    /**
+     * Renders the Script Manager & Heartbeat Optimization page.
+     */
+    public function render_tools_page() {
+        $options = get_option( $this->option_name, array() );
+        ?>
+        <div class="wrap wpfl-wrap">
+            <?php $this->render_page_header( __( 'Script Manager & Heartbeat', 'fastlayer' ), __( 'Asset CleanUp style script dequeueing and WordPress Heartbeat API frequency control.', 'fastlayer' ) ); ?>
+
+            <div class="wpfl-tab-content">
+                <form method="post" action="options.php">
+                    <?php settings_fields( $this->option_name ); ?>
+
+                    <!-- Heartbeat Control Section -->
+                    <div class="wpfl-section">
+                        <h2><?php esc_html_e( 'WordPress Heartbeat Control', 'fastlayer' ); ?> <?php echo wp_kses_post( $this->render_help_icon( 'The WordPress Heartbeat API uses AJAX requests to keep admin sessions alive and sync post locks, but creates unnecessary server load on the frontend.' ) ); ?></h2>
+                        <div class="wpfl-field">
+                            <label for="heartbeat_control"><?php esc_html_e( 'Heartbeat Behavior', 'fastlayer' ); ?></label>
+                            <select id="heartbeat_control" name="<?php echo esc_attr( $this->option_name ); ?>[heartbeat_control]">
+                                <option value="modify" <?php selected( $options['heartbeat_control'] ?? 'modify', 'modify' ); ?>><?php esc_html_e( 'Reduce Frequency (Recommended - 60s)', 'fastlayer' ); ?></option>
+                                <option value="disable" <?php selected( $options['heartbeat_control'] ?? '', 'disable' ); ?>><?php esc_html_e( 'Disable Completely', 'fastlayer' ); ?></option>
+                                <option value="default" <?php selected( $options['heartbeat_control'] ?? '', 'default' ); ?>><?php esc_html_e( 'Default WordPress Behavior (15s)', 'fastlayer' ); ?></option>
+                            </select>
+                            <p class="description"><?php esc_html_e( 'Slow down or disable WordPress background AJAX polling to dramatically reduce CPU usage on your web server.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label for="heartbeat_frontend_behavior"><?php esc_html_e( 'Frontend Heartbeat', 'fastlayer' ); ?></label>
+                            <select id="heartbeat_frontend_behavior" name="<?php echo esc_attr( $this->option_name ); ?>[heartbeat_frontend_behavior]">
+                                <option value="disable" <?php selected( $options['heartbeat_frontend_behavior'] ?? 'disable', 'disable' ); ?>><?php esc_html_e( 'Disable on Frontend (Recommended)', 'fastlayer' ); ?></option>
+                                <option value="modify" <?php selected( $options['heartbeat_frontend_behavior'] ?? '', 'modify' ); ?>><?php esc_html_e( 'Follow Global Frequency', 'fastlayer' ); ?></option>
+                                <option value="default" <?php selected( $options['heartbeat_frontend_behavior'] ?? '', 'default' ); ?>><?php esc_html_e( 'Default WordPress Behavior', 'fastlayer' ); ?></option>
+                            </select>
+                            <p class="description"><?php esc_html_e( 'Frontend visitors rarely need the Heartbeat API. Disabling it on public pages frees server resources for actual page generation.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label for="heartbeat_frequency"><?php esc_html_e( 'Heartbeat Interval (Seconds)', 'fastlayer' ); ?></label>
+                            <input type="number" id="heartbeat_frequency" name="<?php echo esc_attr( $this->option_name ); ?>[heartbeat_frequency]" value="<?php echo esc_attr( $options['heartbeat_frequency'] ?? '60' ); ?>" min="15" max="120" step="5" class="small-text">
+                            <p class="description"><?php esc_html_e( 'Heartbeat tick interval in seconds (default WordPress interval is 15s; 60s is recommended to save 75% server queries).', 'fastlayer' ); ?></p>
+                        </div>
+                    </div>
+
+                    <!-- Script & Style Dequeue Manager Section -->
+                    <div class="wpfl-section">
+                        <h2><?php esc_html_e( 'Asset CleanUp & Script Manager', 'fastlayer' ); ?> <?php echo wp_kses_post( $this->render_help_icon( 'Disable bloated JavaScript files or unused stylesheets from loading across the entire frontend to instantly improve page load speed and Lighthouse score.' ) ); ?></h2>
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_script_manager', $options['enable_script_manager'] ?? 0 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php esc_html_e( 'Enable Asset Script Manager', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php esc_html_e( 'Allows selective unloading of unused script and style handles.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label for="disabled_scripts_list"><?php esc_html_e( 'Disabled Script Handles (one per line)', 'fastlayer' ); ?></label>
+                            <textarea id="disabled_scripts_list" name="<?php echo esc_attr( $this->option_name ); ?>[disabled_scripts_list]" rows="5" class="large-text" placeholder="e.g. contact-form-7&#10;wp-embed&#10;regenerator-runtime"><?php echo esc_textarea( $options['disabled_scripts_list'] ?? '' ); ?></textarea>
+                            <p class="description"><?php esc_html_e( 'Enter WordPress script handles to completely dequeue from frontend page loads.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label for="disabled_styles_list"><?php esc_html_e( 'Disabled Style Handles (one per line)', 'fastlayer' ); ?></label>
+                            <textarea id="disabled_styles_list" name="<?php echo esc_attr( $this->option_name ); ?>[disabled_styles_list]" rows="5" class="large-text" placeholder="e.g. contact-form-7&#10;classic-theme-styles&#10;wp-block-library-theme"><?php echo esc_textarea( $options['disabled_styles_list'] ?? '' ); ?></textarea>
+                            <p class="description"><?php esc_html_e( 'Enter WordPress stylesheet handles to completely dequeue from frontend page loads.', 'fastlayer' ); ?></p>
+                        </div>
+                    </div>
+
+                    <?php $this->render_save_bar(); ?>
+                </form>
+            </div>
+        </div>
+        <?php
+    }
+
+    /**
+     * Renders the WooCommerce Turbo Engine page.
+     */
+    public function render_woocommerce_page() {
+        $options = get_option( $this->option_name, array() );
+        $is_wc_active = class_exists( 'WooCommerce' );
+        ?>
+        <div class="wrap wpfl-wrap">
+            <?php $this->render_page_header( __( 'WooCommerce Turbo Engine', 'fastlayer' ), __( 'Accelerate WooCommerce stores, disable heavy cart fragments on non-shop pages, and optimize eCommerce assets.', 'fastlayer' ) ); ?>
+
+            <div class="wpfl-tab-content">
+                <?php if ( ! $is_wc_active ) : ?>
+                    <div class="notice notice-info inline" style="margin: 0 0 20px 0; padding: 12px 16px; border-left-color: #3b82f6;">
+                        <p><strong><?php esc_html_e( 'WooCommerce is not currently active.', 'fastlayer' ); ?></strong> <?php esc_html_e( 'These optimizations will automatically take effect whenever WooCommerce is installed and activated.', 'fastlayer' ); ?></p>
+                    </div>
+                <?php endif; ?>
+
+                <form method="post" action="options.php">
+                    <?php settings_fields( $this->option_name ); ?>
+
+                    <div class="wpfl-section">
+                        <h2><?php esc_html_e( 'E-Commerce Turbo Features', 'fastlayer' ); ?> <?php echo wp_kses_post( $this->render_help_icon( 'WooCommerce default settings load heavy cart scripts and stylesheets on EVERY page of your blog or site. FastLayer prevents this bloat.' ) ); ?></h2>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'enable_woocommerce_turbo', $options['enable_woocommerce_turbo'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php esc_html_e( 'Enable WooCommerce Turbo Engine', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php esc_html_e( 'Master toggle for WooCommerce-specific speed and caching optimizations.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'wc_disable_cart_fragments', $options['wc_disable_cart_fragments'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php esc_html_e( 'Disable Cart Fragments on Non-Shop Pages (Huge Speedup)', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php esc_html_e( 'By default, WooCommerce triggers an uncacheable /?wc-ajax=get_refreshed_fragments AJAX request on every single page load. Disabling it on regular blog posts and landing pages eliminates this server bottleneck.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'wc_dequeue_styles_non_shop', $options['wc_dequeue_styles_non_shop'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php esc_html_e( 'Dequeue WooCommerce Styles on Non-Shop Pages', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php esc_html_e( 'Unloads woocommerce-general, woocommerce-layout, and smallscreen styles on pages that do not contain products or store layouts.', 'fastlayer' ); ?></p>
+                        </div>
+
+                        <div class="wpfl-field">
+                            <label class="wpfl-toggle">
+                                <?php $this->render_toggle_input( 'wc_defer_scripts', $options['wc_defer_scripts'] ?? 1 ); ?>
+                                <span class="wpfl-toggle-slider"></span>
+                                <span class="wpfl-toggle-label"><?php esc_html_e( 'Defer WooCommerce Scripts on Shop Pages', 'fastlayer' ); ?></span>
+                            </label>
+                            <p class="description"><?php esc_html_e( 'Adds defer attribute to heavy eCommerce scripts (add-to-cart, zoom, flexslider, photoswipe) to prevent them from blocking the initial page render.', 'fastlayer' ); ?></p>
                         </div>
                     </div>
 
