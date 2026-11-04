@@ -2850,7 +2850,8 @@ class Optimizer {
 	}
 
 	private function should_start_buffer() {
-		return $this->is_html_minify_enabled() || $this->is_css_enabled() || $this->is_rucss_enabled();
+		$webp_active = class_exists( __NAMESPACE__ . '\\Webp' ) && Webp::get_instance()->is_background_rewriting_active();
+		return $this->is_html_minify_enabled() || $this->is_css_enabled() || $this->is_rucss_enabled() || $webp_active;
 	}
 
 	private function is_html_minify_enabled() {
@@ -2887,8 +2888,15 @@ class Optimizer {
 		}
 
 		$restored = $this->restore_blocks( $html, $placeholders );
+		if ( ! is_string( $restored ) ) {
+			$restored = $processed;
+		}
 
-		return is_string( $restored ) ? $restored : $processed;
+		if ( class_exists( __NAMESPACE__ . '\\Webp' ) ) {
+			$restored = Webp::get_instance()->replace_background_images_with_webp( $restored );
+		}
+
+		return $restored;
 	}
 
 	/**

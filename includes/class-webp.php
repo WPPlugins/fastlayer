@@ -42,6 +42,7 @@ class Webp {
 		add_filter( 'image_downsize', array( $this, 'filter_image_downsize' ), 10, 3 );
 		add_filter( 'the_content', array( $this, 'replace_content_images_with_webp' ), 999 );
 		add_filter( 'the_content', array( $this, 'cleanup_nested_picture_structures' ), 1000 );
+		add_filter( 'the_content', array( $this, 'replace_background_images_with_webp' ), 1001 );
 		add_action( 'init', array( $this, 'maybe_update_webp_rewrite_rules' ), 20 );
 		add_action( 'init', array( $this, 'maybe_serve_webp_representation' ), 1 );
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_progressive_image_loading_assets' ), 0 );
@@ -103,9 +104,13 @@ class Webp {
 			&& ! empty( $options['imagekit_endpoint'] );
 	}
 
-	private function is_image_delivery_enabled() {
+	public function is_image_delivery_enabled() {
 		$options = get_option( 'fastlayer_options', array() );
 		return isset( $options['enable_image_delivery'] ) && '1' === (string) $options['enable_image_delivery'];
+	}
+
+	public function is_background_rewriting_active() {
+		return $this->is_enabled() && $this->is_image_delivery_enabled() && ! $this->should_bypass_local_webp();
 	}
 
 	private function should_bypass_local_webp() {
@@ -2620,6 +2625,88 @@ JS;
 		}
 
 		return $replaced;
+	}
+
+	/**
+	 * Rewrites inline background images and page-builder data attributes to WebP.
+	 *
+	 * Scans content for inline styles (style="background-image: url(...)") and
+	 * data attributes (data-bg, data-background, data-bg-url, data-vc-parallax-image)
+	 * pointing to local JPEG or PNG files, and replaces them with their WebP
+	 * representation when accepted by the client.
+	 *
+	 * @param string $content HTML or post content.
+	 * @return string Content with background images converted to WebP where available.
+	 */
+	public function replace_background_images_with_webp( $content ) {
+		if ( $this->should_bypass_local_webp() || ! $this->is_enabled() || ! $this->is_image_delivery_enabled() || is_admin() || empty( $content ) || ! is_string( $content ) ) {
+			return $content;
+		}
+
+		if ( ! $this->client_accepts_webp() ) {
+			return $content;
+		}
+
+		// 1. Rewrite inline style background-image declarations.
+		$inline_style_pattern = '/(background(?:-image)?\s*:[^;}"\']*?url\()\s*([\'"]|&quot;|&#039;)?\s*((?!data:)[^\'"\)&]+?\.(?:jpe?g|png)(?:\?[^\'"\)&]*)?)\s*\2?\s*(\))/i';
+		$replaced             = preg_replace_callback(
+			$inline_style_pattern,
+			function ( $matches ) {
+				$prefix  = $matches[1];
+				$quote   = ! empty( $matches[2] ) ? $matches[2] : "'";
+				$raw_url = $matches[3];
+				$suffix  = $matches[4];
+
+				$clean_url = html_entity_decode( $raw_url, ENT_QUOTES, 'UTF-8' );
+				$parts     = explode( '?', $clean_url, 2 );
+				$base_url  = $parts[0];
+				$query     = isset( $parts[1] ) ? '?' . $parts[1] : '';
+
+				$webp_url = $this->ensure_webp_for_url( $base_url );
+				if ( ! $webp_url ) {
+					return $matches[0];
+				}
+
+				$this->bump_frontend_debug_stat( 'background_webp_rewritten' );
+				return $prefix . $quote . esc_url( $webp_url . $query ) . $quote . $suffix;
+			},
+			$content
+		);
+
+		if ( null !== $replaced ) {
+			$content = $replaced;
+		}
+
+		// 2. Rewrite page builder and slider data attributes (e.g. WPBakery, Elementor, RevSlider).
+		$data_attr_pattern = '/\b(data-(?:bg|background|bg-url|vc-parallax-image)\s*=\s*)([\'"])(?!data:)([^\'"]+?\.(?:jpe?g|png)(?:\?[^\'"]*)?)\2/i';
+		$replaced          = preg_replace_callback(
+			$data_attr_pattern,
+			function ( $matches ) {
+				$attr    = $matches[1];
+				$quote   = $matches[2];
+				$raw_url = $matches[3];
+
+				$clean_url = html_entity_decode( $raw_url, ENT_QUOTES, 'UTF-8' );
+				$parts     = explode( '?', $clean_url, 2 );
+				$base_url  = $parts[0];
+				$query     = isset( $parts[1] ) ? '?' . $parts[1] : '';
+
+				$webp_url = $this->ensure_webp_for_url( $base_url );
+				if ( ! $webp_url ) {
+					return $matches[0];
+				}
+
+				$this->bump_frontend_debug_stat( 'background_data_attr_webp_rewritten' );
+				return $attr . $quote . esc_url( $webp_url . $query ) . $quote;
+			},
+			$content
+		);
+
+		if ( null !== $replaced ) {
+			$content = $replaced;
+		}
+
+		return $content;
 	}
 
 	private function convert_attachment_to_webp( $attachment_id ) {

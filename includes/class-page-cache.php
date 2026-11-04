@@ -47,14 +47,14 @@ class Page_Cache {
 	 * handing control back to WP-Cron keeps the exposure window as small as the
 	 * pool allows.
 	 */
-	const PRELOAD_BATCH_SIZE = 2;
+	const PRELOAD_BATCH_SIZE = 5;
 
 	/**
 	 * Wall clock budget for one batch, in seconds. It bounds a batch even when
 	 * every page in it responds just under the per request timeout, so a run
 	 * always returns to WP-Cron instead of holding a PHP worker.
 	 */
-	const PRELOAD_BATCH_TIME_BUDGET = 20;
+	const PRELOAD_BATCH_TIME_BUDGET = 25;
 
 	/**
 	 * Total per request timeout in seconds. A page that cannot answer within
@@ -187,6 +187,8 @@ class Page_Cache {
 
 		\add_action( 'fastlayer_preload_cache', array( $this, 'preload_cache' ) );
 		\add_action( $this->preload_batch_hook, array( $this, 'process_preload_batch' ) );
+		\add_action( 'wp_ajax_nopriv_fastlayer_async_preload_batch', array( $this, 'handle_async_preload_batch' ) );
+		\add_action( 'wp_ajax_fastlayer_async_preload_batch', array( $this, 'handle_async_preload_batch' ) );
 
 		\fastlayer_debug_log( 'WP FastLayer: Page_Cache hooks registered.' );
 	}
@@ -1356,6 +1358,7 @@ class Page_Cache {
 
 	public function clear_all_cache() {
 		if ( ! is_dir( $this->cache_dir ) ) {
+			$this->purge_third_party_host_caches();
 			return;
 		}
 
@@ -1365,6 +1368,8 @@ class Page_Cache {
 				wp_delete_file( $file );
 			}
 		}
+
+		$this->purge_third_party_host_caches();
 	}
 
 	private function get_cache_files() {
@@ -1415,6 +1420,63 @@ class Page_Cache {
 				wp_delete_file( $cache_file );
 			}
 		}
+
+		$this->purge_third_party_host_caches( $url );
+	}
+
+	/**
+	 * Purges third-party host and reverse-proxy caches when FastLayer cache clears.
+	 *
+	 * Supports SiteGround CachePress (Nginx dynamic cache), LiteSpeed Cache,
+	 * WP Engine Varnish/Memcached, Kinsta cache, and Cloudflare.
+	 *
+	 * @param string $url Optional specific URL to purge. If empty, purges all.
+	 */
+	public function purge_third_party_host_caches( $url = '' ) {
+		// 1. SiteGround CachePress (SiteGround Nginx proxy cache).
+		if ( function_exists( 'sg_cachepress_purge_cache' ) ) {
+			if ( ! empty( $url ) ) {
+				\sg_cachepress_purge_cache( $url );
+			} else {
+				\sg_cachepress_purge_cache();
+			}
+		}
+
+		// 2. LiteSpeed Cache.
+		if ( ! empty( $url ) ) {
+			\do_action( 'litespeed_purge_url', $url );
+		} else {
+			\do_action( 'litespeed_purge_all' );
+		}
+
+		// 3. WP Engine.
+		if ( class_exists( 'WpeCommon' ) ) {
+			if ( method_exists( 'WpeCommon', 'purge_memcached' ) ) {
+				\WpeCommon::purge_memcached();
+			}
+			if ( method_exists( 'WpeCommon', 'clear_maxcdn_cache' ) ) {
+				\WpeCommon::clear_maxcdn_cache();
+			}
+			if ( method_exists( 'WpeCommon', 'purge_varnish_cache' ) ) {
+				\WpeCommon::purge_varnish_cache();
+			}
+		}
+
+		// 4. Kinsta Cache.
+		global $kinsta_cache;
+		if ( isset( $kinsta_cache ) && is_object( $kinsta_cache ) && isset( $kinsta_cache->kinsta_cache_purge ) ) {
+			if ( ! empty( $url ) && method_exists( $kinsta_cache->kinsta_cache_purge, 'purge_url' ) ) {
+				$kinsta_cache->kinsta_cache_purge->purge_url( $url );
+			} elseif ( method_exists( $kinsta_cache->kinsta_cache_purge, 'purge_complete_caches' ) ) {
+				$kinsta_cache->kinsta_cache_purge->purge_complete_caches();
+			}
+		}
+
+		// 5. Cloudflare Plugin.
+		\do_action( 'cloudflare_purge_cache' );
+
+		// 6. Generic extensible action for custom hosts/proxies.
+		\do_action( 'fastlayer_after_purge_cache', $url );
 	}
 
 	/**
@@ -1828,11 +1890,57 @@ class Page_Cache {
 	 * @param int $delay Seconds to wait before the next batch runs.
 	 */
 	private function schedule_preload_batch( $delay = 10 ) {
-		if ( \wp_next_scheduled( $this->preload_batch_hook ) ) {
+		if ( ! \wp_next_scheduled( $this->preload_batch_hook ) ) {
+			\wp_schedule_single_event( time() + max( 1, (int) $delay ), $this->preload_batch_hook );
+		}
+
+		// Self-spawning async loop for autonomous execution without waiting for external WP-Cron triggers.
+		if ( (int) $delay <= 15 ) {
+			$this->spawn_async_preload_worker();
+		}
+	}
+
+	/**
+	 * Dispatches an asynchronous non-blocking loopback request to process
+	 * the next preload batch immediately in the background.
+	 */
+	public function spawn_async_preload_worker() {
+		if ( $this->is_another_preload_batch_live() ) {
 			return;
 		}
 
-		\wp_schedule_single_event( time() + max( 1, (int) $delay ), $this->preload_batch_hook );
+		$token = \wp_create_nonce( 'fastlayer_preload_async' );
+		\wp_remote_post(
+			\admin_url( 'admin-ajax.php' ),
+			array(
+				'timeout'   => 0.01,
+				'blocking'  => false,
+				'sslverify' => \apply_filters( 'https_local_ssl_verify', false ),
+				'body'      => array(
+					'action' => 'fastlayer_async_preload_batch',
+					'nonce'  => $token,
+				),
+			)
+		);
+	}
+
+	/**
+	 * AJAX endpoint handler for autonomous preload batch worker.
+	 */
+	public function handle_async_preload_batch() {
+		if ( ! isset( $_POST['nonce'] ) || ! \wp_verify_nonce( \sanitize_text_field( \wp_unslash( $_POST['nonce'] ) ), 'fastlayer_preload_async' ) ) {
+			\wp_die();
+		}
+
+		if ( function_exists( 'ignore_user_abort' ) ) {
+			\ignore_user_abort( true );
+		}
+		if ( function_exists( 'wp_raise_memory_limit' ) ) {
+			\wp_raise_memory_limit( 'admin' );
+		}
+
+		$this->process_preload_batch();
+		\wp_die();
 	}
 
 	/**

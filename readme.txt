@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.5.2
+Stable tag: 1.5.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -276,6 +276,14 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 1.5.3 =
+* Fix: enforce HTTPS scheme resolution on reverse-proxy and Cloudflare environments to eliminate browser Mixed Content security blocking.
+* Fix: repair unquoted relative url() and @import rebasing in minified and combined stylesheets so font icons and background images load reliably.
+* New: automatic background cache warming starts immediately whenever page caching or a performance preset is enabled.
+* New: interactive pagination (10, 25, 50, 100 per page) and real-time search filter synchronization in the Discovered URLs inspection table.
+* Enhancement: gated debug trace script output to debug mode only.
+* i18n: updated translation catalog covering all current UI strings.
+
 = 1.5.2 =
 * New: dedicated Cache Analytics & Real-Time Warming dashboard (NitroPack style) with real-time coverage progress bar, KPI metrics, and live discovered URLs inspection table.
 * New: real-time sequential AJAX background queue advancement so warming completes to 100% reliably without depending on WP-Cron loopback.
@@ -350,6 +358,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.5.3 =
+Critical bugfix release: resolves HTTPS mixed content blocking on reverse proxies, repairs relative stylesheet url() rebasing, adds automatic background cache warming, and introduces table pagination.
 
 = 1.5.2 =
 Adds dedicated Cache Analytics & Real-Time Warming dashboard, NitroPack-style sequential background queue progression, taxonomy preloading, and command-line control (WP-CLI).

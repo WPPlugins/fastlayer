@@ -737,9 +737,9 @@ class Admin {
 			</div>
 		</div>
 		<?php
+		$this->render_conflict_detector_banner();
 		$this->render_page_navigation();
 		$this->render_settings_saved_notice();
-		$this->render_conflict_detector_banner();
 		$this->render_option_guide_modal();
 		$this->render_command_palette_modal();
 	}
@@ -869,7 +869,7 @@ class Admin {
 				</p>
 			</div>
 			<div class="wpfl-conflict-actions">
-				<a href="<?php echo esc_url( admin_url( 'plugins.php' ) ); ?>" class="wpfl-btn wpfl-btn-secondary wpfl-conflict-btn">
+				<a href="<?php echo esc_url( admin_url( 'plugins.php' ) ); ?>" class="wpfl-btn wpfl-conflict-btn">
 					<span class="dashicons dashicons-admin-plugins" aria-hidden="true"></span>
 					<span><?php esc_html_e( 'Manage Plugins', 'fastlayer' ); ?></span>
 				</a>
