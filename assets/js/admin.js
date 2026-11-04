@@ -4570,16 +4570,23 @@
                     $purgeBtn.prop('disabled', false);
                     if (res && res.success) {
                         if (typeof window.wpflShowToast === 'function') {
-                            window.wpflShowToast('Cache Purged', 'All static HTML cache files have been cleared.');
+                            window.wpflShowToast('Cache Cleared & Auto-Warming Started', 'All cache files cleared and background warming has automatically started.');
                         }
                         if ($kpiCached.length) $kpiCached.text('0');
                         if ($kpiSize.length) $kpiSize.text('0 B');
-                        if ($progressBar.length) $progressBar.css('width', '0%');
-                        if ($pctLabel.length) $pctLabel.text('0%');
-                        if ($coverageLabel.length) $coverageLabel.text('0% Cache Coverage');
-                        $badge.attr('class', 'wpfl-warmup-status-badge is-idle');
-                        $statusText.text('Idle / Ready to Warm');
+                        if ($progressBar.length) $progressBar.css('width', '5%');
+                        if ($pctLabel.length) $pctLabel.text('Starting...');
+                        if ($coverageLabel.length) $coverageLabel.text('Warming Starting...');
+                        $badge.attr('class', 'wpfl-warmup-status-badge is-warming');
+                        $statusText.text('Warming Pages Live...');
+                        if ($startBtn.length) {
+                            $startBtn.prop('disabled', true);
+                            $startText.text('Warming in Progress...');
+                        }
+                        $headline.text('Background Preload Warming In Progress');
+                        $desc.text('Cache cleared. Warming discovered URLs automatically in the background.');
                         $('.wpfl-badge-cached').removeClass('wpfl-badge-cached').addClass('wpfl-badge-pending').html('<span class="dashicons dashicons-marker"></span> Pending');
+                        startPolling();
                     }
                 }).fail(function () {
                     $purgeBtn.prop('disabled', false);

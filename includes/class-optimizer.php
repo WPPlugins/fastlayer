@@ -1151,7 +1151,7 @@ class Optimizer {
 			// conditional stylesheets (extra['conditional']) would lose their
 			// condition and RTL variants (extra['rtl']) would be served to the
 			// wrong direction.
-			if ( ! empty( $style->extra ) ) {
+			if ( ! empty( $style->extra['conditional'] ) || ! empty( $style->extra['rtl'] ) || ! empty( $style->extra['alt'] ) ) {
 				continue;
 			}
 
@@ -1544,12 +1544,10 @@ class Optimizer {
 		}
 
 		$checks = array(
-			'/@font-face\s*\{/i',
-			'/::?(before|after)\b/i',
 			'/content\s*:\s*["\']\\[0-9a-f]{2,6}["\']/i',
-			'/font-family\s*:\s*["\']?(?:material\s*icons|material\s*symbols|font\s*awesome|fontawesome|eicons?|elementor-icons|dashicons|glyphicons|mdi|icon)["\']?/i',
-			'/\.(?:fa-[\w-]+|eicon-[\w-]+|mdi-[\w-]+)\b/i',
-			'/url\([^)]*\.(?:woff2?|ttf|otf)(?:[?#][^)]*)?\)/i',
+			'/font-family\s*:\s*["\']?(?:material\s*icons|material\s*symbols|font\s*awesome|fontawesome|eicons?|elementor-icons|dashicons|glyphicons|elegant-icons|ionicons|icomoon|linearicons|simple-line-icons|mdi|icon)["\']?/i',
+			'/\.(?:fa-[\w-]+|eicon-[\w-]+|mdi-[\w-]+|dashicons-[\w-]+|icon-[\w-]+)\b/i',
+			'/url\([^)]*(?:font-?awesome|ionicons|elegant-?icons|dashicons|material-icons|icomoon|glyphicons|eicons)[^)]*\.(?:woff2?|ttf|otf|eot)(?:[?#][^)]*)?\)/i',
 		);
 
 		foreach ( $checks as $regex ) {
@@ -2896,6 +2894,10 @@ class Optimizer {
 			$restored = Webp::get_instance()->replace_background_images_with_webp( $restored );
 		}
 
+		if ( class_exists( __NAMESPACE__ . '\\CDN' ) ) {
+			$restored = CDN::get_instance()->optimize_full_page_html( $restored );
+		}
+
 		return $restored;
 	}
 
@@ -3160,6 +3162,8 @@ class Optimizer {
 		foreach ( $placeholders as $placeholder => $replacement ) {
 			$css = str_replace( $placeholder, $replacement, $css );
 		}
+
+		$css = $this->maybe_inject_font_display_swap( $css );
 
 		return ( '' === trim( $css ) ) ? $original : trim( $css );
 	}

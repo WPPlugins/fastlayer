@@ -1359,6 +1359,12 @@ class Page_Cache {
 	public function clear_all_cache() {
 		if ( ! is_dir( $this->cache_dir ) ) {
 			$this->purge_third_party_host_caches();
+			if ( $this->is_preload_enabled() ) {
+				$this->release_preload_lock();
+				$this->release_preload_batch_lock();
+				$this->preload_cache( 'clear_all_cache' );
+				$this->spawn_async_preload_worker();
+			}
 			return;
 		}
 
@@ -1370,6 +1376,13 @@ class Page_Cache {
 		}
 
 		$this->purge_third_party_host_caches();
+
+		if ( $this->is_preload_enabled() ) {
+			$this->release_preload_lock();
+			$this->release_preload_batch_lock();
+			$this->preload_cache( 'clear_all_cache' );
+			$this->spawn_async_preload_worker();
+		}
 	}
 
 	private function get_cache_files() {
@@ -2383,7 +2396,7 @@ class Page_Cache {
 				// request would be, so this request is deliberately NOT marked as
 				// preload discovery. The marker is reserved for the sitemap reads,
 				// which must leave nothing behind in the cache.
-				'headers'         => array( 'Accept' => 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8' ),
+				'headers'         => array( 'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8' ),
 			)
 		);
 

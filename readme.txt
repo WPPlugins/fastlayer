@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.5.3
+Stable tag: 1.5.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -276,6 +276,13 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 1.5.4 =
+* Performance: overhauled CSS combine engine to safely bundle theme and builder stylesheets containing pseudo-elements and inline extras into unified cached bundles, eliminating up to 15+ render-blocking HTTP requests.
+* New: Smart LCP Hero Background detector for WPBakery Page Builder and top hero containers, automatically injecting high-priority preload hints (`<link rel="preload" as="image" fetchpriority="high">`) directly into the document `<head>`.
+* Enhancement: automatic `font-display: swap` enforcement on all external minified and combined stylesheets to eliminate webfont render-blocking delays.
+* Enhancement: updated autonomous cache preloader with modern `Accept: image/webp` headers to ensure WebP variants are warmed for upstream CDN and reverse-proxy caches.
+* New: automatic cache warming restart on cache purge/clear — whenever cache is cleared from the admin bar, settings, or dashboard, the background preloader immediately resumes warming all discovered public pages.
+
 = 1.5.3 =
 * Fix: enforce HTTPS scheme resolution on reverse-proxy and Cloudflare environments to eliminate browser Mixed Content security blocking.
 * Fix: repair unquoted relative url() and @import rebasing in minified and combined stylesheets so font icons and background images load reliably.
@@ -358,6 +365,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.5.4 =
+Major Core Web Vitals update: unblocks CSS combination across themes, adds automatic WPBakery hero background LCP preloading with WebP delivery, and enforces font-display swap on all external stylesheets.
 
 = 1.5.3 =
 Critical bugfix release: resolves HTTPS mixed content blocking on reverse proxies, repairs relative stylesheet url() rebasing, adds automatic background cache warming, and introduces table pagination.

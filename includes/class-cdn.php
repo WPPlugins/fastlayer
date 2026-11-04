@@ -1482,7 +1482,46 @@ class CDN {
 			}
 		}
 
+		if ( $this->is_lcp_preload_enabled() && ! empty( $this->lcp_candidate['preload_url'] ) && false !== stripos( $html, '</head>' ) && false === strpos( $html, 'data-wpfl-lcp="1"' ) ) {
+			$preload_url = esc_url( Bootstrap::set_url_scheme( (string) $this->lcp_candidate['preload_url'] ) );
+			if ( '' !== $preload_url ) {
+				if ( class_exists( __NAMESPACE__ . '\\Webp' ) ) {
+					$webp_candidate = Webp::get_instance()->get_webp_url_for_image_url( $preload_url );
+					if ( ! empty( $webp_candidate ) ) {
+						$preload_url = esc_url( $webp_candidate );
+					}
+				}
+
+				$preload_tag = '<link rel="preload" as="image" href="' . esc_attr( $preload_url ) . '" fetchpriority="high" data-wpfl-lcp="1"';
+				if ( ! empty( $this->lcp_candidate['is_img'] ) ) {
+					if ( ! empty( $this->lcp_candidate['srcset'] ) ) {
+						$preload_tag .= ' imagesrcset="' . esc_attr( (string) $this->lcp_candidate['srcset'] ) . '"';
+					}
+					if ( ! empty( $this->lcp_candidate['sizes'] ) ) {
+						$preload_tag .= ' imagesizes="' . esc_attr( (string) $this->lcp_candidate['sizes'] ) . '"';
+					}
+				}
+				$preload_tag .= " />\n";
+
+				$html                                   = preg_replace( '/<\/head>/i', $preload_tag . '</head>', $html, 1 );
+				$this->lcp_candidate['preload_applied'] = true;
+				$this->debug_lcp_log( 'preload_applied', array( 'preload_url' => $preload_url ) );
+			}
+		}
+
 		$this->persist_lcp_report();
+
+		return $html;
+	}
+
+	public function optimize_full_page_html( $html ) {
+		if ( ! is_string( $html ) || '' === $html ) {
+			return $html;
+		}
+
+		if ( $this->is_smart_lcp_enabled() ) {
+			$html = $this->apply_smart_lcp_optimization_to_html( $html );
+		}
 
 		return $html;
 	}
@@ -1492,7 +1531,24 @@ class CDN {
 			return null;
 		}
 
-		if ( ! preg_match_all( '#<(?:section|div)[^>]+>#i', $html, $blocks ) ) {
+		// 1. WPBakery / Visual Composer style blocks: .vc_custom_XXXXX { background-image: url(...) }
+		if ( preg_match( '/\.(vc_custom_\d+)\s*\{[^}]*?background(?:-image)?\s*:\s*url\((?:"|\')?([^"\')]+)(?:"|\')?\)/i', $html, $vc_match ) ) {
+			$vc_class = $vc_match[1];
+			$vc_url   = trim( html_entity_decode( (string) $vc_match[2], ENT_QUOTES, 'UTF-8' ) );
+			if ( '' !== $vc_url && false !== strpos( $html, $vc_class ) && $this->is_local_image_url( $vc_url ) ) {
+				return array(
+					'url'             => $vc_url,
+					'preload_url'     => $vc_url,
+					'source'          => 'hero_background_wpbakery',
+					'type'            => 'background-image',
+					'score'           => 350,
+					'is_background'   => true,
+					'preload_applied' => false,
+				);
+			}
+		}
+
+		if ( ! preg_match_all( '#<(?:section|div|header)[^>]+>#i', $html, $blocks ) ) {
 			return null;
 		}
 
@@ -1502,7 +1558,7 @@ class CDN {
 			}
 
 			$class_id = strtolower( (string) $class_match[1] );
-			if ( ! preg_match( '/hero|banner|cta|featured|elementor-top-section|elementor-section/i', $class_id ) ) {
+			if ( ! preg_match( '/hero|banner|cta|featured|elementor-top-section|elementor-section|vc_row|wpb_row|wp-block-cover|masthead|header|intro/i', $class_id ) ) {
 				continue;
 			}
 
@@ -1514,7 +1570,7 @@ class CDN {
 						'preload_url'     => $bg_url,
 						'source'          => 'hero_background',
 						'type'            => 'background-image',
-						'score'           => 75,
+						'score'           => 350,
 						'is_background'   => true,
 						'preload_applied' => false,
 					);

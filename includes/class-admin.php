@@ -1724,10 +1724,10 @@ class Admin {
 		$cache_stats_before = $this->get_cache_stats();
 		$this->log_cache_clear( 'Cache clear started.', $cache_stats_before );
 
-		$invalidation = Page_Cache::get_instance();
-		$invalidation->clear_all_cache();
-		$minify_stats  = $this->clear_minify_cache();
 		$preload_stats = $this->clear_preload_cache_artifacts();
+		$minify_stats  = $this->clear_minify_cache();
+		$invalidation  = Page_Cache::get_instance();
+		$invalidation->clear_all_cache();
 
 		if ( function_exists( 'delete_transient' ) ) {
 			\delete_transient( 'fastlayer_cache_debug_trace' );
@@ -1837,10 +1837,10 @@ class Admin {
 		$cache_stats_before = $this->get_cache_stats();
 		$this->log_cache_clear( 'AJAX Cache clear started.', $cache_stats_before );
 
-		$invalidation = Page_Cache::get_instance();
-		$invalidation->clear_all_cache();
-		$minify_stats  = $this->clear_minify_cache();
 		$preload_stats = $this->clear_preload_cache_artifacts();
+		$minify_stats  = $this->clear_minify_cache();
+		$invalidation  = Page_Cache::get_instance();
+		$invalidation->clear_all_cache();
 
 		if ( function_exists( 'delete_transient' ) ) {
 			\delete_transient( 'fastlayer_cache_debug_trace' );

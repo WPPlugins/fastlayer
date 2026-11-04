@@ -3036,6 +3036,14 @@ JS;
 		return $this->get_webp_url( $webp_path );
 	}
 
+	public function get_webp_url_for_image_url( $url ) {
+		if ( ! $this->is_enabled() || ! $this->is_image_delivery_enabled() ) {
+			return false;
+		}
+
+		return $this->ensure_webp_for_url( $url );
+	}
+
 	private function extract_attribute_value( $html, $attribute ) {
 		$pattern = '/\b' . preg_quote( $attribute, '/' ) . '\s*=\s*("|\')(.*?)\1/i';
 		if ( preg_match( $pattern, $html, $matches ) ) {

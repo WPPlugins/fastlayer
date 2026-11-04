@@ -405,9 +405,9 @@ class Admin_Bar {
 	}
 
 	private function process_clear_all_cache( $redirect_to ) {
-		$this->clear_page_cache();
-		$this->clear_assets_cache();
 		$this->clear_preload_cache_artifacts();
+		$this->clear_assets_cache();
+		$this->clear_page_cache();
 
 		if ( function_exists( 'delete_transient' ) ) {
 			\delete_transient( 'fastlayer_cache_debug_trace' );
