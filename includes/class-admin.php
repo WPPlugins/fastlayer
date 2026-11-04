@@ -1398,7 +1398,7 @@ class Admin {
 		}
 
 		if ( empty( $_FILES ) || ! isset( $_FILES['fastlayer_settings_file'] ) ) {
-			wp_safe_redirect( add_query_arg( 'import_error', 'missing', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+			wp_safe_redirect( add_query_arg( 'import_error', 'missing', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 			exit;
 		}
 
@@ -1406,49 +1406,49 @@ class Admin {
 		$file = $_FILES['fastlayer_settings_file'];
 
 		if ( ! is_array( $file ) || ! isset( $file['error'], $file['tmp_name'], $file['name'], $file['size'] ) ) {
-			wp_safe_redirect( add_query_arg( 'import_error', 'upload_failed', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+			wp_safe_redirect( add_query_arg( 'import_error', 'upload_failed', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 			exit;
 		}
 
 		if ( UPLOAD_ERR_OK !== $file['error'] ) {
-			wp_safe_redirect( add_query_arg( 'import_error', 'upload_failed', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+			wp_safe_redirect( add_query_arg( 'import_error', 'upload_failed', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 			exit;
 		}
 
 		// Only a genuine upload is read: a request that forges the $_FILES
 		// array must not be able to point the importer at an arbitrary path.
 		if ( ! is_uploaded_file( $file['tmp_name'] ) ) {
-			wp_safe_redirect( add_query_arg( 'import_error', 'upload_failed', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+			wp_safe_redirect( add_query_arg( 'import_error', 'upload_failed', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 			exit;
 		}
 
 		// A settings export is a few kilobytes. The cap keeps a large upload
 		// from being read into memory by an admin request.
 		if ( (int) $file['size'] > 2 * MB_IN_BYTES ) {
-			wp_safe_redirect( add_query_arg( 'import_error', 'too_large', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+			wp_safe_redirect( add_query_arg( 'import_error', 'too_large', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 			exit;
 		}
 
 		$mime_type = wp_check_filetype( $file['name'] );
 		if ( 'json' !== $mime_type['ext'] ) {
-			wp_safe_redirect( add_query_arg( 'import_error', 'invalid_type', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+			wp_safe_redirect( add_query_arg( 'import_error', 'invalid_type', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 			exit;
 		}
 
 		if ( empty( $file['tmp_name'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
-			wp_safe_redirect( add_query_arg( 'import_error', 'read_failed', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+			wp_safe_redirect( add_query_arg( 'import_error', 'read_failed', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 			exit;
 		}
 
 		$content = file_get_contents( $file['tmp_name'] );
 		if ( false === $content ) {
-			wp_safe_redirect( add_query_arg( 'import_error', 'read_failed', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+			wp_safe_redirect( add_query_arg( 'import_error', 'read_failed', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 			exit;
 		}
 
 		$decoded = json_decode( $content, true, 16 );
 		if ( json_last_error() !== JSON_ERROR_NONE || ! is_array( $decoded ) ) {
-			wp_safe_redirect( add_query_arg( 'import_error', 'invalid_json', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+			wp_safe_redirect( add_query_arg( 'import_error', 'invalid_json', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 			exit;
 		}
 
@@ -1458,7 +1458,7 @@ class Admin {
 			: $decoded;
 
 		if ( ! is_array( $imported_settings ) ) {
-			wp_safe_redirect( add_query_arg( 'import_error', 'invalid_settings', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+			wp_safe_redirect( add_query_arg( 'import_error', 'invalid_settings', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 			exit;
 		}
 
@@ -1499,10 +1499,17 @@ class Admin {
 			'enable_css_remove_unused',
 			'enable_smart_gutenberg_css_optimization',
 			'enable_google_fonts_display',
+			'enable_google_fonts_preconnect',
+			'enable_google_fonts_combine',
+			'enable_local_font_display_swap',
+			'enable_elementor_icon_font_swap',
+			'enable_preload_fonts',
+			'enable_disable_dashicons',
 			'enable_css_inline',
 			'enable_css_delivery',
 			'enable_critical_css',
 			'enable_auto_critical_css',
+			'enable_rucss',
 			'enable_html_remove_comments',
 			'enable_html_remove_whitespace',
 			'enable_html_preserve_gutenberg_comments',
@@ -1557,14 +1564,14 @@ class Admin {
 		}
 
 		$numeric_fields = array(
-			'cache_expiration'            => array( 1, 720 ),
-			'smart_js_delay_timeout'      => array( 1000, 15000 ),
-			'webp_quality'                => array( 50, 100 ),
-			'lqip_quality'                => array( 1, 50 ),
-			'lqip_width'                  => array( 20, 80 ),
-			'lqip_blur_intensity'         => array( 0, 50 ),
-			'lqip_fade_duration'          => array( 0, 1000 ),
-			'imagekit_max_oversize_ratio' => array( 1, 3 ),
+			'cache_expiration'       => array( 1, 720 ),
+			'smart_js_delay_timeout' => array( 1000, 15000 ),
+			'webp_quality'           => array( 50, 100 ),
+			'lqip_quality'           => array( 1, 50 ),
+			'lqip_width'             => array( 20, 80 ),
+			'lqip_blur_intensity'    => array( 0, 50 ),
+			'lqip_fade_duration'     => array( 0, 1000 ),
+			'heartbeat_frequency'    => array( 15, 120 ),
 		);
 
 		foreach ( $numeric_fields as $field => $range ) {
@@ -1583,6 +1590,11 @@ class Admin {
 			$sanitized[ $field ] = $val;
 		}
 
+		if ( isset( $imported_settings['imagekit_max_oversize_ratio'] ) ) {
+			$ratio_val                                = (float) $imported_settings['imagekit_max_oversize_ratio'];
+			$sanitized['imagekit_max_oversize_ratio'] = (string) round( max( 1.0, min( 3.0, $ratio_val ) ), 2 );
+		}
+
 		$textarea_fields = array(
 			'exclude_urls',
 			'exclude_cookies',
@@ -1591,6 +1603,10 @@ class Admin {
 			'exclude_js_files',
 			'exclude_js_defer',
 			'smart_js_delay_exclusions',
+			'preload_fonts_list',
+			'rucss_exclusions',
+			'disabled_scripts_list',
+			'disabled_styles_list',
 		);
 
 		foreach ( $textarea_fields as $field ) {
@@ -1611,9 +1627,11 @@ class Admin {
 		}
 
 		$select_fields = array(
-			'imagekit_origin_path_mode' => array( 'full_uploads_path', 'uploads_relative_path' ),
-			'imagekit_auto_format_mode' => array( 'f-auto', 'fm-auto' ),
-			'db_cleanup_schedule'       => array( 'disabled', 'daily', 'weekly', 'monthly' ),
+			'imagekit_origin_path_mode'   => array( 'full_uploads_path', 'uploads_relative_path' ),
+			'imagekit_auto_format_mode'   => array( 'f-auto', 'fm-auto' ),
+			'heartbeat_control'           => array( 'modify', 'disable', 'default' ),
+			'heartbeat_frontend_behavior' => array( 'disable', 'modify', 'default' ),
+			'db_cleanup_schedule'         => array( 'disabled', 'daily', 'weekly', 'monthly' ),
 		);
 
 		foreach ( $select_fields as $field => $allowed ) {
@@ -1628,14 +1646,14 @@ class Admin {
 		$existing_before = get_option( $this->option_name, array() );
 		$saved           = update_option( $this->option_name, $sanitized );
 		if ( false === $saved && $existing_before !== $sanitized ) {
-			wp_safe_redirect( add_query_arg( 'import_error', 'save_failed', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+			wp_safe_redirect( add_query_arg( 'import_error', 'save_failed', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 			exit;
 		}
 
 		Bootstrap::write_static_config( $sanitized );
 		Page_Cache::get_instance()->clear_all_cache();
 
-		wp_safe_redirect( add_query_arg( 'import_success', '1', admin_url( 'admin.php?page=wp-fastlayer' ) ) );
+		wp_safe_redirect( add_query_arg( 'import_success', '1', admin_url( 'admin.php?page=wp-fastlayer-import-export' ) ) );
 		exit;
 	}
 

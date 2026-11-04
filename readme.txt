@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.5.4
+Stable tag: 1.5.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -276,6 +276,11 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 1.5.5 =
+* Fix: Comprehensive settings JSON export and import synchronization — resolved an issue where preloaded font URLs (`preload_fonts_list`), RUCSS exclusion rules (`rucss_exclusions`), asset cleanup script/style handles (`disabled_scripts_list`, `disabled_styles_list`), typography toggles, and WordPress Heartbeat configurations were not restored during a JSON snapshot import.
+* Fix: Corrected float precision handling for `imagekit_max_oversize_ratio` during settings import to prevent decimal ratio truncation.
+* Enhancement: Standardized import response redirects and status notifications directly on the Import / Export hub page.
+
 = 1.5.4 =
 * Performance: overhauled CSS combine engine to safely bundle theme and builder stylesheets containing pseudo-elements and inline extras into unified cached bundles, eliminating up to 15+ render-blocking HTTP requests.
 * New: Smart LCP Hero Background detector for WPBakery Page Builder and top hero containers, automatically injecting high-priority preload hints (`<link rel="preload" as="image" fetchpriority="high">`) directly into the document `<head>`.
@@ -365,6 +370,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.5.5 =
+Important bugfix: fixes settings restoration when importing JSON configuration snapshots, ensuring preloaded font URLs, RUCSS rules, typography settings, and Heartbeat controls are fully preserved and synchronized.
 
 = 1.5.4 =
 Major Core Web Vitals update: unblocks CSS combination across themes, adds automatic WPBakery hero background LCP preloading with WebP delivery, and enforces font-display swap on all external stylesheets.
