@@ -2334,17 +2334,20 @@ class Optimizer {
 				// Strip comments
 				$content = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $content );
 
-				// Match above-the-fold critical structures
+				// Match above-the-fold critical structures across all major builders & frameworks
 				$patterns = array(
 					'/@font-face\s*\{[^}]+\}/i',
 					'/:root\s*\{[^}]+\}/i',
-					'/(?:header|\.site-header|\.header|nav|\.nav|\.navigation|\.navbar|#site-navigation)[^{]*\{[^}]+\}/i',
-					'/(?:\.hero|#hero|\.banner|\.site-branding|\.custom-logo)[^{]*\{[^}]+\}/i',
-					'/(?:h1|h2|h3|\.entry-title|\.page-title)[^{]*\{[^}]+\}/i',
-					'/(?:\.elementor-section-wrap|\.elementor-top-section|\.elementor-widget-heading|\.elementor-widget-image)[^{]*\{[^}]+\}/i',
-					'/(?:\.wp-block-columns|\.wp-block-cover)[^{]*\{[^}]+\}/i',
-					'/(?:\.vc_row|\.wpb_row|\.vc_column|\.vc_custom_[0-9]+)[^{]*\{[^}]+\}/i',
-					'/(?:\.container|\.site-content|\.main-content|#main)[^{]*\{[^}]+\}/i',
+					'/(?:header|\.site-header|\.header|nav|\.nav|\.navigation|\.navbar|#site-navigation|\.main-navigation|\.site-branding|\.custom-logo)[^{]*\{[^}]+\}/i',
+					'/(?:\.hero|#hero|\.banner|\.featured|\.container|\.site-content|\.main-content|#main|\.wrap|\.content-area)[^{]*\{[^}]+\}/i',
+					'/(?:h1|h2|h3|\.entry-title|\.page-title|\.post-title)[^{]*\{[^}]+\}/i',
+					'/(?:\.elementor-section|\.elementor-container|\.elementor-row|\.elementor-column|\.elementor-widget|\.elementor-top-section|\.elementor-section-wrap|\.elementor-heading-title|\.elementor-widget-heading|\.elementor-widget-image|\.elementor-nav-menu|\.elementor-button|\.e-con|\.e-con-inner|\.e-con-boxed|\.e-con-full)[^{]*\{[^}]+\}/i',
+					'/(?:\.wp-block-columns|\.wp-block-column|\.wp-block-cover|\.wp-block-group|\.wp-block-heading|\.wp-block-image|\.wp-block-navigation|\.wp-block-buttons|\.wp-site-blocks|\.is-layout-flow|\.is-layout-flex|\.is-layout-constrained|\.wp-block-post-title|\.wp-block-site-logo|\.wp-block-site-title)[^{]*\{[^}]+\}/i',
+					'/(?:\.et_pb_section|\.et_pb_row|\.et_pb_column|\.et_pb_text|\.et_pb_fullwidth_header|\.et_pb_image|\.et_pb_button|\.et_pb_module|\.et_pb_section_first|\.et_pb_row_inner|#main-header|#top-header|\.et_header_style_left|\.et_header_style_centered)[^{]*\{[^}]+\}/i',
+					'/(?:\.vc_row|\.wpb_row|\.vc_column|\.vc_column_container|\.vc_column-inner|\.vc_row-fluid|\.vc_row-has-fill|\.vc_custom_[0-9]+|\.wpb_wrapper|\.wpb_heading|\.wpb_single_image|\.vc_btn|\.vc_custom_heading)[^{]*\{[^}]+\}/i',
+					'/(?:\.fl-row|\.fl-row-content|\.fl-col|\.fl-col-group|\.fl-module|\.fl-heading|\.fl-photo|\.fl-page-header|\.fl-node-[a-z0-9]+)[^{]*\{[^}]+\}/i',
+					'/(?:\.brx-section|\.brx-container|\.brxe-heading|\.brxe-text-basic|\.brxe-image|\.brxe-nav-menu|\.ct-section|\.ct-section-inner-wrap|\.ct-headline|\.oxy-header|\.oxy-nav-menu)[^{]*\{[^}]+\}/i',
+					'/(?:\.uagb-container|\.uagb-columns|\.uagb-column|\.kt-blocks-row|\.kt-row-layout|\.kt-row-column|\.kt-blocks-header|\.gb-container|\.gb-grid-wrapper|\.gb-grid-column|\.gb-headline|\.ast-container|\.ast-builder-header)[^{]*\{[^}]+\}/i',
 				);
 
 				foreach ( $patterns as $pat ) {
@@ -2358,7 +2361,7 @@ class Optimizer {
 					}
 				}
 
-				if ( count( $rules ) > 60 ) {
+				if ( count( $rules ) > 120 ) {
 					break;
 				}
 			}
@@ -2366,7 +2369,7 @@ class Optimizer {
 
 		$css = implode( '', $rules );
 		$css = preg_replace( '/\s+/', ' ', $css );
-		$css = trim( substr( $css, 0, 25000 ) );
+		$css = trim( substr( $css, 0, 35000 ) );
 
 		if ( ! empty( $css ) ) {
 			set_transient( $transient_key, $css, HOUR_IN_SECONDS * 12 );

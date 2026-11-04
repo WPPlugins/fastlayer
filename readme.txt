@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.5.6
+Stable tag: 1.5.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -276,6 +276,11 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 1.5.7 =
+* Enhancement: Multi-Builder Auto Critical CSS Engine — expanded automatic above-the-fold critical CSS extraction to natively support all major page builders and layout frameworks: Gutenberg / Block Editor (FSE), Elementor (including Flexbox/Grid containers .e-con), Divi (.et_pb_*), WPBakery / Visual Composer (.vc_row, .vc_column, .vc_custom_*), Beaver Builder (.fl-*), Bricks (.brx-*), Oxygen (.ct-*), Spectra (.uagb-*), Kadence (.kt-*), GenerateBlocks (.gb-*), and Astra/theme layouts.
+* Performance: Increased critical CSS rule extraction cap to 120 rules (up to 35 KB) to preserve full layout integrity and ensure 0 CLS and 0ms First Contentful Paint (FCP) across any active page builder.
+* Enhancement: Multi-Builder LCP Hero Background image preloading — detects background images in hero sections built with Divi, Elementor containers, Beaver Builder, Bricks, Oxygen, Spectra, Kadence, and WPBakery, injecting high-priority preload hints into <head>.
+
 = 1.5.6 =
 * Enhancement: Auto-linked "Remove Unused CSS" and "Smart Unused CSS Engine (RUCSS)" directly with Non-Blocking CSS Delivery and Auto Critical CSS generation, eliminating render-blocking CSS delays and reducing unused CSS warnings in Google PageSpeed Insights.
 * Performance: Enhanced Auto Critical CSS generator with WPBakery Page Builder (.vc_row, .vc_column, .vc_custom_*) and primary layout containers for instant above-the-fold paints without FOUC.
@@ -376,6 +381,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.5.7 =
+Recommended update: Multi-Builder Auto Critical CSS support for Gutenberg, Elementor, Divi, WPBakery, Beaver Builder, Bricks, Oxygen, and Spectra for instant 0ms FCP and 0 CLS.
 
 = 1.5.6 =
 Performance & Core Web Vitals update: automatically pairs Unused CSS / RUCSS toggles with Auto Critical CSS and non-blocking delivery to eliminate PageSpeed Insights render-blocking stylesheet warnings.

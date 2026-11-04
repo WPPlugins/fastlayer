@@ -2604,18 +2604,23 @@ class Admin {
 		// Strip comments
 		$raw_css = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $raw_css );
 
-		// Extract prioritized above-the-fold selectors (reset, header, nav, hero, typography, layout)
+		// Extract prioritized above-the-fold selectors (reset, header, nav, hero, typography, layout, page builders)
 		$critical_rules    = array();
 		$critical_patterns = array(
 			'/@font-face\s*\{[^}]+\}/i',
 			'/@keyframes\s+[a-zA-Z0-9_-]+\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/i',
 			'/:root\s*\{[^}]+\}/i',
 			'/(?:html|body|\*)\s*\{[^}]+\}/i',
-			'/(?:header|\.site-header|\.header|nav|\.nav|\.navigation|\.navbar|#site-navigation)[^{]*\{[^}]+\}/i',
-			'/(?:\.hero|#hero|\.banner|\.featured|\.site-branding|\.custom-logo)[^{]*\{[^}]+\}/i',
-			'/(?:h1|h2|h3|\.entry-title|\.page-title)[^{]*\{[^}]+\}/i',
-			'/(?:\.elementor-section-wrap|\.elementor-top-section|\.elementor-widget-heading|\.elementor-widget-image)[^{]*\{[^}]+\}/i',
-			'/(?:\.wp-block-group|\.wp-block-columns|\.wp-block-cover)[^{]*\{[^}]+\}/i',
+			'/(?:header|\.site-header|\.header|nav|\.nav|\.navigation|\.navbar|#site-navigation|\.main-navigation|\.site-branding|\.custom-logo)[^{]*\{[^}]+\}/i',
+			'/(?:\.hero|#hero|\.banner|\.featured|\.container|\.site-content|\.main-content|#main|\.wrap|\.content-area)[^{]*\{[^}]+\}/i',
+			'/(?:h1|h2|h3|\.entry-title|\.page-title|\.post-title)[^{]*\{[^}]+\}/i',
+			'/(?:\.elementor-section|\.elementor-container|\.elementor-row|\.elementor-column|\.elementor-widget|\.elementor-top-section|\.elementor-section-wrap|\.elementor-heading-title|\.elementor-widget-heading|\.elementor-widget-image|\.elementor-nav-menu|\.elementor-button|\.e-con|\.e-con-inner|\.e-con-boxed|\.e-con-full)[^{]*\{[^}]+\}/i',
+			'/(?:\.wp-block-columns|\.wp-block-column|\.wp-block-cover|\.wp-block-group|\.wp-block-heading|\.wp-block-image|\.wp-block-navigation|\.wp-block-buttons|\.wp-site-blocks|\.is-layout-flow|\.is-layout-flex|\.is-layout-constrained|\.wp-block-post-title|\.wp-block-site-logo|\.wp-block-site-title)[^{]*\{[^}]+\}/i',
+			'/(?:\.et_pb_section|\.et_pb_row|\.et_pb_column|\.et_pb_text|\.et_pb_fullwidth_header|\.et_pb_image|\.et_pb_button|\.et_pb_module|\.et_pb_section_first|\.et_pb_row_inner|#main-header|#top-header|\.et_header_style_left|\.et_header_style_centered)[^{]*\{[^}]+\}/i',
+			'/(?:\.vc_row|\.wpb_row|\.vc_column|\.vc_column_container|\.vc_column-inner|\.vc_row-fluid|\.vc_row-has-fill|\.vc_custom_[0-9]+|\.wpb_wrapper|\.wpb_heading|\.wpb_single_image|\.vc_btn|\.vc_custom_heading)[^{]*\{[^}]+\}/i',
+			'/(?:\.fl-row|\.fl-row-content|\.fl-col|\.fl-col-group|\.fl-module|\.fl-heading|\.fl-photo|\.fl-page-header|\.fl-node-[a-z0-9]+)[^{]*\{[^}]+\}/i',
+			'/(?:\.brx-section|\.brx-container|\.brxe-heading|\.brxe-text-basic|\.brxe-image|\.brxe-nav-menu|\.ct-section|\.ct-section-inner-wrap|\.ct-headline|\.oxy-header|\.oxy-nav-menu)[^{]*\{[^}]+\}/i',
+			'/(?:\.uagb-container|\.uagb-columns|\.uagb-column|\.kt-blocks-row|\.kt-row-layout|\.kt-row-column|\.kt-blocks-header|\.gb-container|\.gb-grid-wrapper|\.gb-grid-column|\.gb-headline|\.ast-container|\.ast-builder-header)[^{]*\{[^}]+\}/i',
 		);
 
 		foreach ( $critical_patterns as $pattern ) {
@@ -2637,7 +2642,7 @@ class Admin {
 		}
 
 		$final_css = preg_replace( '/\s+/', ' ', $final_css );
-		return trim( substr( $final_css, 0, 30000 ) );
+		return trim( substr( $final_css, 0, 35000 ) );
 	}
 
 	private function is_internal_url( $url ) {
@@ -4052,7 +4057,7 @@ class Admin {
 								<span class="wpfl-toggle-slider"></span>
 								<span class="wpfl-toggle-label">Auto Critical CSS Generator (Lighthouse 100)</span>
 							</label>
-							<p class="description">Automatically generates and optimizes above-the-fold critical CSS for pages if no custom CSS is provided, eliminating render-blocking resources.</p>
+							<p class="description">Automatically generates and optimizes above-the-fold critical CSS across all page builders (Gutenberg, Elementor, Divi, WPBakery, Beaver Builder, Bricks, Oxygen, Spectra, Kadence) if no custom CSS is provided, eliminating render-blocking resources.</p>
 						</div>
 						<div class="wpfl-field">
 							<label class="wpfl-toggle">

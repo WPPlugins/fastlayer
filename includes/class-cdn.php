@@ -1558,7 +1558,7 @@ class CDN {
 			}
 
 			$class_id = strtolower( (string) $class_match[1] );
-			if ( ! preg_match( '/hero|banner|cta|featured|elementor-top-section|elementor-section|vc_row|wpb_row|wp-block-cover|masthead|header|intro/i', $class_id ) ) {
+			if ( ! preg_match( '/hero|banner|cta|featured|elementor-top-section|elementor-section|e-con|vc_row|wpb_row|wp-block-cover|et_pb_section|fl-row|brx-section|ct-section|uagb-container|kt-blocks-row|masthead|header|intro/i', $class_id ) ) {
 				continue;
 			}
 
