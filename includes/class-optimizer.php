@@ -1857,12 +1857,15 @@ class Optimizer {
 
 	private function is_css_delivery_enabled() {
 		$options = get_option( 'fastlayer_options', array() );
-		return isset( $options['enable_css_delivery'] ) && '1' === (string) $options['enable_css_delivery'];
+		return ( isset( $options['enable_css_delivery'] ) && '1' === (string) $options['enable_css_delivery'] )
+			|| ( isset( $options['enable_css_remove_unused'] ) && '1' === (string) $options['enable_css_remove_unused'] )
+			|| ( isset( $options['enable_rucss'] ) && '1' === (string) $options['enable_rucss'] );
 	}
 
 	private function is_css_remove_unused_enabled() {
 		$options = get_option( 'fastlayer_options', array() );
-		return isset( $options['enable_css_remove_unused'] ) && '1' === (string) $options['enable_css_remove_unused'];
+		return ( isset( $options['enable_css_remove_unused'] ) && '1' === (string) $options['enable_css_remove_unused'] )
+			|| ( isset( $options['enable_rucss'] ) && '1' === (string) $options['enable_rucss'] );
 	}
 
 	private function is_smart_gutenberg_css_optimization_enabled() {
@@ -2271,7 +2274,10 @@ class Optimizer {
 
 	private function has_critical_css() {
 		$options = get_option( 'fastlayer_options', array() );
-		return ! empty( $options['critical_css_custom'] ) || $this->is_auto_critical_css_enabled();
+		return ! empty( $options['critical_css_custom'] )
+			|| $this->is_auto_critical_css_enabled()
+			|| $this->is_css_remove_unused_enabled()
+			|| $this->is_rucss_enabled();
 	}
 
 	private function get_critical_css() {
@@ -2280,7 +2286,7 @@ class Optimizer {
 			return $options['critical_css_custom'];
 		}
 
-		if ( $this->is_auto_critical_css_enabled() ) {
+		if ( $this->is_auto_critical_css_enabled() || $this->is_css_remove_unused_enabled() || $this->is_rucss_enabled() ) {
 			return $this->get_auto_generated_critical_css();
 		}
 
@@ -2337,6 +2343,8 @@ class Optimizer {
 					'/(?:h1|h2|h3|\.entry-title|\.page-title)[^{]*\{[^}]+\}/i',
 					'/(?:\.elementor-section-wrap|\.elementor-top-section|\.elementor-widget-heading|\.elementor-widget-image)[^{]*\{[^}]+\}/i',
 					'/(?:\.wp-block-columns|\.wp-block-cover)[^{]*\{[^}]+\}/i',
+					'/(?:\.vc_row|\.wpb_row|\.vc_column|\.vc_custom_[0-9]+)[^{]*\{[^}]+\}/i',
+					'/(?:\.container|\.site-content|\.main-content|#main)[^{]*\{[^}]+\}/i',
 				);
 
 				foreach ( $patterns as $pat ) {
@@ -2368,7 +2376,7 @@ class Optimizer {
 	}
 
 	public function enqueue_inline_critical_css() {
-		if ( is_admin() || ! ( $this->is_css_inline_enabled() || $this->is_critical_css_enabled() ) || ! $this->has_critical_css() ) {
+		if ( is_admin() || ! ( $this->is_css_inline_enabled() || $this->is_critical_css_enabled() || $this->is_css_delivery_enabled() || $this->is_css_remove_unused_enabled() || $this->is_rucss_enabled() ) || ! $this->has_critical_css() ) {
 			return;
 		}
 

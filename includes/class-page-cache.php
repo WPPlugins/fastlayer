@@ -1359,6 +1359,7 @@ class Page_Cache {
 	public function clear_all_cache() {
 		if ( ! is_dir( $this->cache_dir ) ) {
 			$this->purge_third_party_host_caches();
+			delete_transient( 'fastlayer_auto_critical_css' );
 			if ( $this->is_preload_enabled() ) {
 				$this->release_preload_lock();
 				$this->release_preload_batch_lock();
@@ -1376,6 +1377,7 @@ class Page_Cache {
 		}
 
 		$this->purge_third_party_host_caches();
+		delete_transient( 'fastlayer_auto_critical_css' );
 
 		if ( $this->is_preload_enabled() ) {
 			$this->release_preload_lock();

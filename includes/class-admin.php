@@ -939,7 +939,7 @@ class Admin {
 			array(
 				'enable_css_remove_unused'   => '1',
 				'enable_css_inline'          => '1',
-				'enable_css_delivery'        => '0',
+				'enable_css_delivery'        => '1',
 				'enable_auto_critical_css'   => '1',
 				'enable_disable_dashicons'   => '1',
 				'enable_js_safe_mode'        => '1',
@@ -2844,6 +2844,7 @@ class Admin {
 		if ( class_exists( 'FastLayer\\Optimizer' ) ) {
 			Optimizer::ensure_min_directory_protection( $min_dir );
 		}
+		delete_transient( 'fastlayer_auto_critical_css' );
 		return $result;
 	}
 

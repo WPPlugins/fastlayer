@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.5.5
+Stable tag: 1.5.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -276,6 +276,12 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 1.5.6 =
+* Enhancement: Auto-linked "Remove Unused CSS" and "Smart Unused CSS Engine (RUCSS)" directly with Non-Blocking CSS Delivery and Auto Critical CSS generation, eliminating render-blocking CSS delays and reducing unused CSS warnings in Google PageSpeed Insights.
+* Performance: Enhanced Auto Critical CSS generator with WPBakery Page Builder (.vc_row, .vc_column, .vc_custom_*) and primary layout containers for instant above-the-fold paints without FOUC.
+* Enhancement: Activated Non-Blocking CSS Delivery by default in the Recommended (Aggressive) performance preset.
+* Reliability: Automatically invalidates and refreshes the cached critical CSS transient whenever minification or page cache is purged.
+
 = 1.5.5 =
 * Fix: Comprehensive settings JSON export and import synchronization — resolved an issue where preloaded font URLs (`preload_fonts_list`), RUCSS exclusion rules (`rucss_exclusions`), asset cleanup script/style handles (`disabled_scripts_list`, `disabled_styles_list`), typography toggles, and WordPress Heartbeat configurations were not restored during a JSON snapshot import.
 * Fix: Corrected float precision handling for `imagekit_max_oversize_ratio` during settings import to prevent decimal ratio truncation.
@@ -370,6 +376,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.5.6 =
+Performance & Core Web Vitals update: automatically pairs Unused CSS / RUCSS toggles with Auto Critical CSS and non-blocking delivery to eliminate PageSpeed Insights render-blocking stylesheet warnings.
 
 = 1.5.5 =
 Important bugfix: fixes settings restoration when importing JSON configuration snapshots, ensuring preloaded font URLs, RUCSS rules, typography settings, and Heartbeat controls are fully preserved and synchronized.
