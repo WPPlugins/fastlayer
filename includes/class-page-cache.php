@@ -47,14 +47,14 @@ class Page_Cache {
 	 * handing control back to WP-Cron keeps the exposure window as small as the
 	 * pool allows.
 	 */
-	const PRELOAD_BATCH_SIZE = 5;
+	const PRELOAD_BATCH_SIZE = 2;
 
 	/**
 	 * Wall clock budget for one batch, in seconds. It bounds a batch even when
 	 * every page in it responds just under the per request timeout, so a run
 	 * always returns to WP-Cron instead of holding a PHP worker.
 	 */
-	const PRELOAD_BATCH_TIME_BUDGET = 25;
+	const PRELOAD_BATCH_TIME_BUDGET = 20;
 
 	/**
 	 * Total per request timeout in seconds. A page that cannot answer within
@@ -187,8 +187,6 @@ class Page_Cache {
 
 		\add_action( 'fastlayer_preload_cache', array( $this, 'preload_cache' ) );
 		\add_action( $this->preload_batch_hook, array( $this, 'process_preload_batch' ) );
-		\add_action( 'wp_ajax_nopriv_fastlayer_async_preload_batch', array( $this, 'handle_async_preload_batch' ) );
-		\add_action( 'wp_ajax_fastlayer_async_preload_batch', array( $this, 'handle_async_preload_batch' ) );
 
 		\fastlayer_debug_log( 'WP FastLayer: Page_Cache hooks registered.' );
 	}
@@ -1364,7 +1362,6 @@ class Page_Cache {
 				$this->release_preload_lock();
 				$this->release_preload_batch_lock();
 				$this->preload_cache( 'clear_all_cache' );
-				$this->spawn_async_preload_worker();
 			}
 			return;
 		}
@@ -1383,7 +1380,6 @@ class Page_Cache {
 			$this->release_preload_lock();
 			$this->release_preload_batch_lock();
 			$this->preload_cache( 'clear_all_cache' );
-			$this->spawn_async_preload_worker();
 		}
 	}
 
@@ -1905,38 +1901,24 @@ class Page_Cache {
 	 * @param int $delay Seconds to wait before the next batch runs.
 	 */
 	private function schedule_preload_batch( $delay = 10 ) {
-		if ( ! \wp_next_scheduled( $this->preload_batch_hook ) ) {
-			\wp_schedule_single_event( time() + max( 1, (int) $delay ), $this->preload_batch_hook );
-		}
-
-		// Self-spawning async loop for autonomous execution without waiting for external WP-Cron triggers.
-		if ( (int) $delay <= 15 ) {
-			$this->spawn_async_preload_worker();
-		}
-	}
-
-	/**
-	 * Dispatches an asynchronous non-blocking loopback request to process
-	 * the next preload batch immediately in the background.
-	 */
-	public function spawn_async_preload_worker() {
-		if ( $this->is_another_preload_batch_live() ) {
+		if ( \wp_next_scheduled( $this->preload_batch_hook ) ) {
 			return;
 		}
 
-		$token = \wp_create_nonce( 'fastlayer_preload_async' );
-		\wp_remote_post(
-			\admin_url( 'admin-ajax.php' ),
-			array(
-				'timeout'   => 0.01,
-				'blocking'  => false,
-				'sslverify' => \apply_filters( 'https_local_ssl_verify', false ),
-				'body'      => array(
-					'action' => 'fastlayer_async_preload_batch',
-					'nonce'  => $token,
-				),
-			)
-		);
+		\wp_schedule_single_event( time() + max( 1, (int) $delay ), $this->preload_batch_hook );
+	}
+
+	/**
+	 * Asynchronous preload worker trigger (kept for backward compatibility).
+	 *
+	 * Background preloading is handled safely via WP-Cron and user-driven
+	 * dashboard polling to prevent recursive PHP-FPM worker exhaustion and 504
+	 * Gateway Timeouts on shared hosting environments.
+	 *
+	 * @return bool Always false to prevent unthrottled loopback deadlocks.
+	 */
+	public function spawn_async_preload_worker() {
+		return false;
 	}
 
 	/**
@@ -1947,14 +1929,6 @@ class Page_Cache {
 			\wp_die();
 		}
 
-		if ( function_exists( 'ignore_user_abort' ) ) {
-			\ignore_user_abort( true );
-		}
-		if ( function_exists( 'wp_raise_memory_limit' ) ) {
-			\wp_raise_memory_limit( 'admin' );
-		}
-
-		$this->process_preload_batch();
 		\wp_die();
 	}
 

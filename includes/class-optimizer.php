@@ -2902,6 +2902,7 @@ class Optimizer {
 		}
 
 		if ( class_exists( __NAMESPACE__ . '\\Webp' ) ) {
+			$restored = Webp::get_instance()->replace_content_images_with_webp( $restored );
 			$restored = Webp::get_instance()->replace_background_images_with_webp( $restored );
 		}
 

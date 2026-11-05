@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.5.7
+Stable tag: 1.5.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -276,6 +276,15 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 1.5.9 =
+* Fix: restored Dark Mode / Light Mode theme switcher in admin header — resolves issue where clicking the colour scheme button failed to switch to the white/light theme.
+* Enhancement: one-click instant theme toggle between Dark and Light schemes with immediate DOM synchronization and browser localStorage persistence.
+
+= 1.5.8 =
+* Fix: eliminated 504 Gateway Time-out caused by recursive asynchronous preload loopbacks exhausting PHP-FPM workers on shared hosting (e.g. SiteGround Nginx/PHP-FPM pools).
+* Reliability: converted background cache warming to rely solely on safe WP-Cron scheduling and user-driven dashboard updates, preventing server worker deadlocks and ensuring administrative settings remain fast and accessible.
+* Performance: reset default preload batch size to 2 URLs with a 20-second wall clock budget to prevent server load spikes and memory contention.
+
 = 1.5.7 =
 * Enhancement: Multi-Builder Auto Critical CSS Engine — expanded automatic above-the-fold critical CSS extraction to natively support all major page builders and layout frameworks: Gutenberg / Block Editor (FSE), Elementor (including Flexbox/Grid containers .e-con), Divi (.et_pb_*), WPBakery / Visual Composer (.vc_row, .vc_column, .vc_custom_*), Beaver Builder (.fl-*), Bricks (.brx-*), Oxygen (.ct-*), Spectra (.uagb-*), Kadence (.kt-*), GenerateBlocks (.gb-*), and Astra/theme layouts.
 * Performance: Increased critical CSS rule extraction cap to 120 rules (up to 35 KB) to preserve full layout integrity and ensure 0 CLS and 0ms First Contentful Paint (FCP) across any active page builder.
@@ -381,6 +390,12 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.5.9 =
+UI bugfix: restores Dark / Light theme switcher functionality in the admin settings header.
+
+= 1.5.8 =
+Critical stability fix: resolves 504 Gateway Time-out errors on shared hosting by eliminating recursive background loopback worker spawning and restoring safe WP-Cron preload scheduling.
 
 = 1.5.7 =
 Recommended update: Multi-Builder Auto Critical CSS support for Gutenberg, Elementor, Divi, WPBakery, Beaver Builder, Bricks, Oxygen, and Spectra for instant 0ms FCP and 0 CLS.

@@ -4781,3 +4781,85 @@
         })();
     });
 })(jQuery);
+
+/* -------------------------------------------------------------------------
+ * Colour scheme (Dark / Light Theme Switcher)
+ *
+ * Toggles data-wpfl-theme between dark and light, syncing with localStorage
+ * and user system preferences.
+ * ------------------------------------------------------------------------- */
+(function () {
+    var STORAGE_KEY = 'fastlayer-admin-theme';
+    var root = document.documentElement;
+    var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+    function storedPreference() {
+        try {
+            var value = window.localStorage.getItem(STORAGE_KEY);
+            return value === 'dark' || value === 'light' ? value : 'auto';
+        } catch (e) {
+            return 'auto';
+        }
+    }
+
+    function resolvedTheme(preference) {
+        if (preference === 'dark' || preference === 'light') {
+            return preference;
+        }
+        return media && media.matches ? 'dark' : 'light';
+    }
+
+    function apply() {
+        var preference = storedPreference();
+        var theme = resolvedTheme(preference);
+
+        root.setAttribute('data-wpfl-theme', theme);
+        root.style.colorScheme = theme;
+
+        Array.prototype.forEach.call(document.querySelectorAll('.wpfl-wrap'), function (wrap) {
+            wrap.setAttribute('data-wpfl-theme', theme);
+        });
+
+        Array.prototype.forEach.call(document.querySelectorAll('[data-wpfl-theme-toggle]'), function (button) {
+            var label = theme === 'dark' ? 'Switch to light theme (White)' : 'Switch to dark theme';
+            button.setAttribute('title', label);
+            button.setAttribute('aria-label', label);
+            button.setAttribute('data-wpfl-pref', preference);
+        });
+    }
+
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest ? event.target.closest('[data-wpfl-theme-toggle]') : null;
+        if (!button) {
+            return;
+        }
+        event.preventDefault();
+        var currentTheme = resolvedTheme(storedPreference());
+        var next = currentTheme === 'dark' ? 'light' : 'dark';
+        try {
+            window.localStorage.setItem(STORAGE_KEY, next);
+        } catch (e) {
+            // Private mode fallback: the toggle still updates the active page view.
+        }
+        apply();
+    });
+
+    if (media) {
+        var onSystemChange = function () {
+            if (storedPreference() === 'auto') {
+                apply();
+            }
+        };
+        if (media.addEventListener) {
+            media.addEventListener('change', onSystemChange);
+        } else if (media.addListener) {
+            media.addListener(onSystemChange);
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', apply);
+    } else {
+        apply();
+    }
+})();
