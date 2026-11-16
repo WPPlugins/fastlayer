@@ -900,7 +900,7 @@ class Admin {
 			'enable_smart_gutenberg_css_optimization' => '1',
 			'enable_google_fonts_display'             => '1',
 			'enable_google_fonts_preconnect'          => '1',
-			'enable_elementor_icon_font_swap'         => '1',
+			'enable_elementor_icon_font_swap'         => '0',
 			'enable_local_font_display_swap'          => '1',
 			'enable_preload_fonts'                    => '1',
 			'enable_disable_dashicons'                => '0',
@@ -2843,6 +2843,9 @@ class Admin {
 
 
 	private function clear_minify_cache() {
+		if ( class_exists( 'FastLayer\\Bootstrap' ) ) {
+			Bootstrap::flush_all_minified_assets();
+		}
 		$upload_dir = wp_upload_dir();
 		$min_dir    = trailingslashit( $upload_dir['basedir'] ) . 'wp-fastlayer-min/';
 		$result     = $this->clear_cache_directory( $min_dir );
@@ -4026,6 +4029,7 @@ class Admin {
 								<span class="wpfl-toggle-label">Combine CSS Files</span>
 							</label>
 							<p class="description">Combine multiple CSS files into a single file to reduce HTTP requests while preserving media-specific styles.</p>
+							<p class="description" style="color: #b45309; font-weight: 500;">&#9888; <strong>High Risk / Advanced:</strong> On modern HTTP/2 and HTTP/3 hosts, combining CSS is not recommended and can break page builder layouts (Elementor, Divi). Elementor post styles and icon fonts are automatically protected.</p>
 						</div>
 						<div class="wpfl-field">
 							<label class="wpfl-toggle">
@@ -4292,6 +4296,7 @@ class Admin {
 								<span class="wpfl-toggle-label">Combine JavaScript Files</span>
 							</label>
 							<p class="description">Combine multiple JavaScript files into a single file to reduce HTTP requests. For compatibility and best results, this option is disabled when delay javascript execution is enabled.</p>
+							<p class="description" style="color: #b45309; font-weight: 500;">&#9888; <strong>High Risk / Advanced:</strong> On modern HTTP/2 and HTTP/3 hosts, combining JS is not needed and may cause script execution timing errors. Core jQuery and Elementor are automatically excluded.</p>
 						</div>
 						<div class="wpfl-field">
 							<label class="wpfl-toggle">
@@ -4316,6 +4321,7 @@ class Admin {
 								<span class="wpfl-toggle-label">Load JavaScript Asynchronously</span>
 							</label>
 							<p class="description">Use async loading for eligible scripts to improve execution speed. Safe mode and exclusions are still respected.</p>
+							<p class="description" style="color: #b45309; font-weight: 500;">&#9888; <strong>Notice:</strong> Asynchronous loading runs scripts out of order as soon as they download. Core jQuery and page builders are automatically protected.</p>
 						</div>
 						<div class="wpfl-field">
 							<label for="exclude_js_defer">Excluded JavaScript Files</label>

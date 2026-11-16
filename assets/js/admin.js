@@ -17,13 +17,26 @@
             event.preventDefault();
             var $notice = $(this).closest('.notice');
             var nonce = $(this).data('nonce') || '';
+            var url = (typeof ajaxurl !== 'undefined') ? ajaxurl : (settings.ajax_url || 'admin-ajax.php');
             if (nonce) {
-                $.post(ajaxurl, {
+                $.post(url, {
                     action: 'fastlayer_dismiss_nginx_webp_notice',
                     nonce: nonce
                 });
             }
-            $notice.remove();
+            $notice.slideUp(200, function () { $(this).remove(); });
+        });
+
+        $(document).on('click', '.wpfastlayer-notice[data-notice="fastlayer_nginx_webp"] .notice-dismiss', function () {
+            var $notice = $(this).closest('.notice');
+            var nonce = $notice.find('.fastlayer_dismiss_nginx_notice').data('nonce') || '';
+            var url = (typeof ajaxurl !== 'undefined') ? ajaxurl : (settings.ajax_url || 'admin-ajax.php');
+            if (nonce) {
+                $.post(url, {
+                    action: 'fastlayer_dismiss_nginx_webp_notice',
+                    nonce: nonce
+                });
+            }
         });
 
         $(document).on('click', '.wpfl-copy-example-btn', function (event) {

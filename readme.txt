@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, optimization, minify, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.5.9
+Stable tag: 1.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -276,6 +276,13 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 1.6.0 =
+* UI/UX: completely redesigned Nginx WebP delivery notice into a clean, collapsible card restricted exclusively to the Media settings screen, eliminating intrusive raw configuration code blocks across admin pages.
+* Reliability: added dual-layer dismissal support (AJAX + fallback admin-post action) ensuring Nginx notices remain permanently dismissed once closed.
+* Enhancement: enabled full-page HTML WebP rewriting for header logos, navbar icons, and template images outside the main post content.
+* Reliability: added fail-safe deactivation cleanup — automatically purges page caches, purges host edge caches (WP Engine, SiteGround, Kinsta, LiteSpeed), removes static JSON configs, cleans minified bundles, and unlinks advanced-cache.php so deactivating never leaves a site with broken layout.
+* Compatibility: built-in safe exclusions for CSS and JS combine, defer, and async optimizations — automatically protects core jQuery, Elementor frontend/page CSS, and WooCommerce checkout assets from script timing and styling breakage.
+
 = 1.5.9 =
 * Fix: restored Dark Mode / Light Mode theme switcher in admin header — resolves issue where clicking the colour scheme button failed to switch to the white/light theme.
 * Enhancement: one-click instant theme toggle between Dark and Light schemes with immediate DOM synchronization and browser localStorage persistence.
@@ -390,6 +397,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 1.6.0 =
+UI/UX, reliability and performance update: cleans up Nginx WebP notices into a compact collapsible card on the Media screen, enables full-page WebP rewriting, protects page builders with automatic jQuery and Elementor exclusions, and implements fail-safe deactivation cleanup to prevent layout distortion.
 
 = 1.5.9 =
 UI bugfix: restores Dark / Light theme switcher functionality in the admin settings header.

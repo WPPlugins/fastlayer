@@ -162,7 +162,18 @@ class Optimizer {
 			'jquery-core',
 			'jquery-migrate',
 			'elementor-frontend',
+			'elementor-pro-frontend',
+			'divi-custom-script',
+			'et-builder-modules-script',
+			'et-builder-modules-global-functions-script',
+			'et-shortcodes-js',
+			'hfe-frontend-js',
 			'swiper',
+			'swiper-js',
+			'gform_gravityforms',
+			'gravityforms',
+			'turnstile',
+			'cf-turnstile',
 			'wp-hooks',
 			'wp-i18n',
 			'wc-cart',
@@ -187,8 +198,17 @@ class Optimizer {
 	private function get_smart_delay_critical_keywords() {
 		return array(
 			'jquery',
-			'elementor-frontend',
+			'elementor',
+			'divi',
+			'et_pb',
+			'et-builder',
+			'hfe',
+			'header-footer',
 			'swiper',
+			'gravityforms',
+			'gform',
+			'turnstile',
+			'recaptcha',
 			'navigation',
 			'menu',
 			'interactivity',
@@ -609,11 +629,11 @@ class Optimizer {
 	}
 
 	public function maybe_add_async_attribute( $tag, $handle, $src ) {
-		if ( ! $this->is_async_enabled() || $this->is_defer_enabled() || $this->is_smart_delay_enabled() || is_admin() || empty( $src ) || false !== strpos( $tag, ' async' ) || false !== strpos( $tag, ' defer' ) ) {
+		if ( ! $this->is_async_enabled() || $this->is_defer_enabled() || $this->is_smart_delay_enabled() || is_admin() || empty( $src ) || false !== strpos( $tag, ' async' ) || false !== strpos( $tag, ' defer' ) || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) ) {
 			return $tag;
 		}
 
-		if ( $this->is_excluded_js( $src ) || $this->is_excluded_js_defer( $src ) ) {
+		if ( $this->is_excluded_js( $src, $handle ) || $this->is_excluded_js_defer( $src, $handle ) ) {
 			return $tag;
 		}
 
@@ -625,7 +645,7 @@ class Optimizer {
 	}
 
 	public function maybe_add_defer_attribute( $tag, $handle, $src ) {
-		if ( is_admin() || false !== strpos( $tag, ' defer' ) || false !== strpos( $tag, ' async' ) || false !== stripos( $tag, 'wpfastlayerlazyloadscript' ) ) {
+		if ( is_admin() || false !== strpos( $tag, ' defer' ) || false !== strpos( $tag, ' async' ) || false !== stripos( $tag, 'wpfastlayerlazyloadscript' ) || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) ) {
 			return $tag;
 		}
 
@@ -673,7 +693,7 @@ class Optimizer {
 			return $tag;
 		}
 
-		if ( $this->is_excluded_js( $src ) || $this->is_excluded_js_defer( $src ) ) {
+		if ( $this->is_excluded_js( $src, $handle ) || $this->is_excluded_js_defer( $src, $handle ) ) {
 			return $tag;
 		}
 
@@ -927,32 +947,181 @@ class Optimizer {
 		wp_add_inline_script( 'fastlayer-smart-delay-loader', $loader );
 	}
 
+	/**
+	 * Default core scripts that must NEVER be combined, async'd, or deferred by default
+	 * to prevent breaking inline scripts, page builders, and eCommerce carts.
+	 *
+	 * @return array
+	 */
+	private function get_default_js_exclusions() {
+		return array(
+			'jquery.js',
+			'jquery.min.js',
+			'jquery-core.js',
+			'jquery-migrate',
+			'wp-includes/js/jquery/',
+			'elementor/assets/js/frontend',
+			'elementor-pro/assets/js/frontend',
+			'header-footer-elementor',
+			'hfe-frontend-js',
+			'themes/Divi/',
+			'divi-custom-script',
+			'et-builder',
+			'et_pb',
+			'custom.unified.js',
+			'swiper',
+			'gravityforms',
+			'turnstile',
+			'webpack.runtime',
+			'wc-cart-fragments',
+			'woocommerce.min.js',
+		);
+	}
+
+	/**
+	 * Default stylesheets that must NEVER be combined by default to prevent layout distortion.
+	 *
+	 * @return array
+	 */
+	private function get_default_css_exclusions() {
+		return array(
+			'uploads/elementor/css/post-',
+			'elementor-frontend',
+			'elementor-icons',
+			'header-footer-elementor',
+			'hfe-style',
+			'hfe-widgets-style',
+			'themes/Divi/',
+			'divi-style',
+			'et-builder',
+			'et_pb',
+			'et-core-unified',
+			'swiper',
+			'gravityforms',
+			'turnstile',
+			'dashicons',
+			'admin-bar',
+			'woocommerce-layout',
+			'woocommerce-smallscreen',
+		);
+	}
+
 	private function get_exclude_css_patterns() {
-		$options = get_option( 'fastlayer_options', array() );
-		return isset( $options['exclude_css_files'] ) ? preg_split( '/\r?\n/', trim( $options['exclude_css_files'] ) ) : array();
+		$options       = get_option( 'fastlayer_options', array() );
+		$user_patterns = isset( $options['exclude_css_files'] ) ? preg_split( '/\r?\n/', trim( (string) $options['exclude_css_files'] ) ) : array();
+		$user_patterns = is_array( $user_patterns ) ? array_filter( array_map( 'trim', $user_patterns ) ) : array();
+		return array_merge( $this->get_default_css_exclusions(), $user_patterns );
 	}
 
 	private function get_exclude_js_patterns() {
-		$options = get_option( 'fastlayer_options', array() );
-		return isset( $options['exclude_js_files'] ) ? preg_split( '/\r?\n/', trim( $options['exclude_js_files'] ) ) : array();
+		$options       = get_option( 'fastlayer_options', array() );
+		$user_patterns = isset( $options['exclude_js_files'] ) ? preg_split( '/\r?\n/', trim( (string) $options['exclude_js_files'] ) ) : array();
+		$user_patterns = is_array( $user_patterns ) ? array_filter( array_map( 'trim', $user_patterns ) ) : array();
+		return array_merge( $this->get_default_js_exclusions(), $user_patterns );
 	}
 
 	private function get_exclude_js_defer_patterns() {
-		$options = get_option( 'fastlayer_options', array() );
-		return isset( $options['exclude_js_defer'] ) ? preg_split( '/\r?\n/', trim( $options['exclude_js_defer'] ) ) : array();
+		$options       = get_option( 'fastlayer_options', array() );
+		$user_patterns = isset( $options['exclude_js_defer'] ) ? preg_split( '/\r?\n/', trim( (string) $options['exclude_js_defer'] ) ) : array();
+		$user_patterns = is_array( $user_patterns ) ? array_filter( array_map( 'trim', $user_patterns ) ) : array();
+		return array_merge( $this->get_default_js_exclusions(), $user_patterns );
 	}
 
-	private function is_excluded_css( $url ) {
+	private function is_excluded_css( $url, $handle = '' ) {
+		$handle_lc = strtolower( (string) $handle );
+		$critical_handles = array(
+			'admin-bar',
+			'dashicons',
+			'elementor-frontend',
+			'elementor-icons',
+			'elementor-pro',
+			'hfe-style',
+			'hfe-widgets-style',
+			'divi-style',
+			'divi-style-parent',
+			'et-builder-modules-style',
+			'et-shortcodes-css',
+			'swiper',
+			'swiper-css',
+			'gform_gravityforms',
+			'gravity_forms',
+		);
+		if ( '' !== $handle_lc ) {
+			if ( in_array( $handle_lc, $critical_handles, true ) ) {
+				return true;
+			}
+			foreach ( array( 'divi', 'et-builder', 'hfe', 'elementor', 'swiper', 'turnstile', 'gform' ) as $prefix ) {
+				if ( false !== strpos( $handle_lc, $prefix ) ) {
+					return true;
+				}
+			}
+		}
 		$patterns = array_merge( $this->get_exclude_css_patterns(), $this->get_icon_css_exclusion_patterns() );
 
 		return $this->is_excluded_by_patterns( $url, $patterns );
 	}
 
-	private function is_excluded_js( $url ) {
+	private function is_excluded_js( $url, $handle = '' ) {
+		$handle_lc = strtolower( (string) $handle );
+		$critical_handles = array(
+			'jquery',
+			'jquery-core',
+			'jquery-migrate',
+			'elementor-frontend',
+			'elementor-pro-frontend',
+			'divi-custom-script',
+			'et-builder-modules-script',
+			'et-builder-modules-global-functions-script',
+			'et-shortcodes-js',
+			'hfe-frontend-js',
+			'swiper',
+			'swiper-js',
+			'turnstile',
+			'cf-turnstile',
+			'gform_gravityforms',
+		);
+		if ( '' !== $handle_lc ) {
+			if ( in_array( $handle_lc, $critical_handles, true ) ) {
+				return true;
+			}
+			foreach ( array( 'divi', 'et-builder', 'hfe', 'swiper', 'turnstile', 'gform' ) as $prefix ) {
+				if ( false !== strpos( $handle_lc, $prefix ) ) {
+					return true;
+				}
+			}
+		}
 		return $this->is_excluded_by_patterns( $url, $this->get_exclude_js_patterns() );
 	}
 
-	private function is_excluded_js_defer( $url ) {
+	private function is_excluded_js_defer( $url, $handle = '' ) {
+		$handle_lc = strtolower( (string) $handle );
+		$critical_handles = array(
+			'jquery',
+			'jquery-core',
+			'jquery-migrate',
+			'elementor-frontend',
+			'elementor-pro-frontend',
+			'divi-custom-script',
+			'et-builder-modules-script',
+			'et-builder-modules-global-functions-script',
+			'et-shortcodes-js',
+			'hfe-frontend-js',
+			'swiper',
+			'swiper-js',
+			'turnstile',
+			'cf-turnstile',
+			'gform_gravityforms',
+		);
+		if ( '' !== $handle_lc ) {
+			if ( in_array( $handle_lc, $critical_handles, true ) ) {
+				return true;
+			}
+			foreach ( array( 'divi', 'et-builder', 'hfe', 'swiper', 'turnstile', 'gform' ) as $prefix ) {
+				if ( false !== strpos( $handle_lc, $prefix ) ) {
+					return true;
+				}
+			}
+		}
 		return $this->is_excluded_by_patterns( $url, $this->get_exclude_js_defer_patterns() );
 	}
 
@@ -991,7 +1160,7 @@ class Optimizer {
 			return $tag;
 		}
 
-		if ( $this->is_excluded_css( $href ) || ! $this->is_internal_url( $href ) ) {
+		if ( $this->is_safe_mode_enabled() || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) || $this->is_excluded_css( $href, $handle ) || ! $this->is_internal_url( $href ) ) {
 			return $tag;
 		}
 
@@ -1066,7 +1235,7 @@ class Optimizer {
 			return $tag;
 		}
 
-		if ( $this->is_excluded_js( $src ) || ! $this->is_internal_url( $src ) ) {
+		if ( $this->is_safe_mode_enabled() || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) || $this->is_excluded_js( $src, $handle ) || ! $this->is_internal_url( $src ) ) {
 			return $tag;
 		}
 
@@ -1132,6 +1301,10 @@ class Optimizer {
 		global $wp_styles;
 		$groups = array();
 
+		if ( $this->is_safe_mode_enabled() || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) ) {
+			return $groups;
+		}
+
 		if ( ! isset( $wp_styles->queue ) || ! is_array( $wp_styles->queue ) ) {
 			return $groups;
 		}
@@ -1143,7 +1316,7 @@ class Optimizer {
 
 			$style = $wp_styles->registered[ $handle ];
 			$href  = $style->src;
-			if ( empty( $href ) || $this->is_excluded_css( $href ) || ! $this->is_internal_url( $href ) ) {
+			if ( empty( $href ) || $this->is_excluded_css( $href, $handle ) || ! $this->is_internal_url( $href ) ) {
 				continue;
 			}
 
@@ -1284,8 +1457,109 @@ class Optimizer {
 			return true;
 		}
 
-		$site = wp_parse_url( site_url() );
-		return isset( $site['host'] ) && strtolower( $parsed['host'] ) === strtolower( $site['host'] );
+		$host      = strtolower( (string) $parsed['host'] );
+		$site      = wp_parse_url( site_url() );
+		$home      = wp_parse_url( home_url() );
+		$site_host = isset( $site['host'] ) ? strtolower( (string) $site['host'] ) : '';
+		$home_host = isset( $home['host'] ) ? strtolower( (string) $home['host'] ) : '';
+
+		if ( $host === $site_host || $host === $home_host ) {
+			return true;
+		}
+
+		$norm_host = preg_replace( '/^www\./', '', $host );
+		if ( '' !== $site_host && $norm_host === preg_replace( '/^www\./', '', $site_host ) ) {
+			return true;
+		}
+		if ( '' !== $home_host && $norm_host === preg_replace( '/^www\./', '', $home_host ) ) {
+			return true;
+		}
+
+		return false;
+	}
+
+	private function is_already_minified_url( $url, $ext = 'css' ) {
+		if ( false !== strpos( (string) $url, 'wp-fastlayer-min/' ) ) {
+			return true;
+		}
+
+		$parsed = wp_parse_url( (string) $url );
+		$path   = isset( $parsed['path'] ) ? strtolower( (string) $parsed['path'] ) : '';
+		if ( '' === $path ) {
+			return false;
+		}
+
+		$expected_ext = '.' . ltrim( strtolower( (string) $ext ), '.' );
+		if ( substr( $path, -strlen( $expected_ext ) ) !== $expected_ext ) {
+			return false;
+		}
+
+		return (bool) preg_match( '/(?:[\.\-_]min|[\.\-_]prod)\.' . preg_quote( ltrim( $expected_ext, '.' ), '/' ) . '$/i', $path );
+	}
+
+	private function is_structural_stylesheet( $href, $handle = '' ) {
+		$handle_lc = strtolower( (string) $handle );
+		$href_lc   = strtolower( (string) $href );
+
+		$structural_handles = array(
+			'divi-style',
+			'divi-style-parent',
+			'elementor-frontend',
+			'elementor-icons',
+			'elementor-pro',
+			'hfe-style',
+			'hfe-widgets-style',
+			'dashicons',
+			'admin-bar',
+			'woocommerce-layout',
+			'woocommerce-smallscreen',
+			'wp-block-library',
+			'wp-block-library-theme',
+			'global-styles',
+		);
+
+		if ( '' !== $handle_lc ) {
+			if ( in_array( $handle_lc, $structural_handles, true ) ) {
+				return true;
+			}
+			if ( function_exists( 'get_stylesheet' ) && $handle_lc === strtolower( (string) get_stylesheet() ) ) {
+				return true;
+			}
+			if ( function_exists( 'get_template' ) && $handle_lc === strtolower( (string) get_template() ) ) {
+				return true;
+			}
+		}
+
+		if ( function_exists( 'get_stylesheet_uri' ) ) {
+			$stylesheet_uri = strtolower( (string) get_stylesheet_uri() );
+			if ( '' !== $stylesheet_uri && false !== strpos( $href_lc, $this->strip_url_domain( $stylesheet_uri ) ) ) {
+				return true;
+			}
+		}
+
+		if ( function_exists( 'get_template_directory_uri' ) ) {
+			$template_uri = strtolower( (string) get_template_directory_uri() );
+			if ( '' !== $template_uri && false !== strpos( $href_lc, $this->strip_url_domain( $template_uri ) . '/style' ) ) {
+				return true;
+			}
+		}
+
+		$structural_patterns = array(
+			'/themes\/[^\/]+\/style(?:\.min)?\.css/i',
+			'/elementor\/assets\/css\/frontend(?:\.min)?\.css/i',
+			'/header-footer-elementor/i',
+			'/themes\/Divi/i',
+			'/et-builder/i',
+			'/et-core-unified/i',
+		);
+
+		foreach ( $structural_patterns as $pattern ) {
+			if ( preg_match( $pattern, $href ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	public function minify_css() {
@@ -1299,7 +1573,7 @@ class Optimizer {
 		}
 
 		foreach ( $wp_styles->registered as $handle => $style ) {
-			if ( ! empty( $style->src ) && false !== strpos( $style->src, '.css' ) && ! $this->is_excluded_css( $style->src ) ) {
+			if ( ! empty( $style->src ) && false !== strpos( $style->src, '.css' ) && ! $this->is_excluded_css( $style->src, $handle ) ) {
 				if ( ! $this->is_internal_url( $style->src ) ) {
 					$this->debug_log(
 						'skipped_remote_stylesheet',
@@ -1311,7 +1585,7 @@ class Optimizer {
 					continue;
 				}
 
-				$style->src = $this->minify_css_content( $style->src );
+				$style->src = $this->minify_css_content( $style->src, $handle );
 			}
 		}
 	}
@@ -1327,15 +1601,31 @@ class Optimizer {
 		}
 
 		foreach ( $wp_scripts->registered as $handle => $script ) {
-			if ( ! empty( $script->src ) && false !== strpos( $script->src, '.js' ) && ! $this->is_excluded_js( $script->src ) ) {
-				$script->src = $this->minify_js_content( $script->src );
+			if ( ! empty( $script->src ) && false !== strpos( $script->src, '.js' ) && ! $this->is_excluded_js( $script->src, $handle ) ) {
+				$script->src = $this->minify_js_content( $script->src, $handle );
 			}
 		}
 	}
 
-	private function minify_css_content( $url ) {
+	private function minify_css_content( $url, $handle = '' ) {
 		if ( ! $this->is_internal_url( $url ) ) {
 			$this->debug_log( 'skipped_remote_stylesheet', array( 'url' => $url ) );
+			return $url;
+		}
+
+		if ( $this->is_already_minified_url( $url, 'css' ) ) {
+			return $url;
+		}
+
+		if ( '' !== $handle && $this->is_excluded_css( $url, $handle ) ) {
+			return $url;
+		}
+
+		if ( $this->is_icon_stylesheet( $url ) ) {
+			return $url;
+		}
+
+		if ( $this->is_structural_stylesheet( $url, $handle ) ) {
 			return $url;
 		}
 
@@ -1545,9 +1835,9 @@ class Optimizer {
 
 		$checks = array(
 			'/content\s*:\s*["\']\\[0-9a-f]{2,6}["\']/i',
-			'/font-family\s*:\s*["\']?(?:material\s*icons|material\s*symbols|font\s*awesome|fontawesome|eicons?|elementor-icons|dashicons|glyphicons|elegant-icons|ionicons|icomoon|linearicons|simple-line-icons|mdi|icon)["\']?/i',
-			'/\.(?:fa-[\w-]+|eicon-[\w-]+|mdi-[\w-]+|dashicons-[\w-]+|icon-[\w-]+)\b/i',
-			'/url\([^)]*(?:font-?awesome|ionicons|elegant-?icons|dashicons|material-icons|icomoon|glyphicons|eicons)[^)]*\.(?:woff2?|ttf|otf|eot)(?:[?#][^)]*)?\)/i',
+			'/font-family\s*:\s*["\']?(?:material\s*icons|material\s*symbols|font\s*awesome|fontawesome|eicons?|elementor-icons|etmodules|et-icons?|divi-icons?|dashicons|glyphicons|elegant-icons|ionicons|icomoon|linearicons|simple-line-icons|mdi|icon)["\']?/i',
+			'/\.(?:fa-[\w-]+|eicon-[\w-]+|et-pb-icon|mdi-[\w-]+|dashicons-[\w-]+|icon-[\w-]+)\b/i',
+			'/url\([^)]*(?:font-?awesome|ionicons|elegant-?icons|dashicons|material-icons|icomoon|glyphicons|eicons|etmodules)[^)]*\.(?:woff2?|ttf|otf|eot)(?:[?#][^)]*)?\)/i',
 		);
 
 		foreach ( $checks as $regex ) {
@@ -1559,7 +1849,19 @@ class Optimizer {
 		return false;
 	}
 
-	private function minify_js_content( $url ) {
+	private function minify_js_content( $url, $handle = '' ) {
+		if ( ! $this->is_internal_url( $url ) ) {
+			return $url;
+		}
+
+		if ( $this->is_already_minified_url( $url, 'js' ) ) {
+			return $url;
+		}
+
+		if ( '' !== $handle && $this->is_excluded_js( $url, $handle ) ) {
+			return $url;
+		}
+
 		$content = $this->get_file_content( $url, 'js' );
 		if ( ! $content ) {
 			return $url;
@@ -1802,8 +2104,12 @@ class Optimizer {
 			return $tag;
 		}
 
+		if ( $this->is_structural_stylesheet( $href, $handle ) ) {
+			return $tag;
+		}
+
 		$is_google_font = false !== strpos( strtolower( (string) $href ), 'fonts.googleapis.com' );
-		if ( $this->is_excluded_css( $href ) || ( ! $this->is_internal_url( $href ) && ! ( $is_google_font && $this->is_google_fonts_display_enabled() ) ) ) {
+		if ( $this->is_excluded_css( $href, $handle ) || ( ! $this->is_internal_url( $href ) && ! ( $is_google_font && $this->is_google_fonts_display_enabled() ) ) ) {
 			return $tag;
 		}
 
@@ -2429,6 +2735,8 @@ class Optimizer {
 		$filename = 'combined-' . $hash . '.css';
 		$filepath = $min_dir . $filename;
 
+		self::record_asset_manifest( $filename, $handles );
+
 		// Every group member must be readable, otherwise the bundle would be
 		// missing the rules of the file that could not be read while its tag has
 		// already been dropped. Returning '' makes the caller keep the
@@ -2507,6 +2815,8 @@ class Optimizer {
 		$filename = 'combined-' . $hash . '.js';
 		$filepath = $min_dir . $filename;
 
+		self::record_asset_manifest( $filename, $this->combined_js_handles );
+
 		$content = '';
 		foreach ( $this->combined_js_handles as $handle ) {
 			if ( ! isset( $wp_scripts->registered[ $handle ] ) ) {
@@ -2554,6 +2864,10 @@ class Optimizer {
 		global $wp_scripts;
 		$handles = array();
 
+		if ( $this->is_safe_mode_enabled() || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) ) {
+			return $handles;
+		}
+
 		if ( ! isset( $wp_scripts->queue ) || ! is_array( $wp_scripts->queue ) ) {
 			return $handles;
 		}
@@ -2563,8 +2877,12 @@ class Optimizer {
 				continue;
 			}
 
+			if ( in_array( $handle, array( 'jquery', 'jquery-core', 'jquery-migrate', 'elementor-frontend', 'elementor-pro-frontend' ), true ) ) {
+				continue;
+			}
+
 			$script = $wp_scripts->registered[ $handle ];
-			if ( empty( $script->src ) || $this->is_excluded_js( $script->src ) || ! $this->is_internal_url( $script->src ) ) {
+			if ( empty( $script->src ) || $this->is_excluded_js( $script->src, $handle ) || ! $this->is_internal_url( $script->src ) ) {
 				continue;
 			}
 
@@ -2638,9 +2956,60 @@ class Optimizer {
 				. "Order allow,deny\n"
 				. "Deny from all\n"
 				. "</IfModule>\n"
-				. "</FilesMatch>\n";
+				. "</FilesMatch>\n"
+				. "<IfModule mod_headers.c>\n"
+				. "<FilesMatch \"\\.(?:ttf|ttc|otf|eot|woff|woff2|css|js)$\">\n"
+				. "Header set Access-Control-Allow-Origin \"*\"\n"
+				. "</FilesMatch>\n"
+				. "</IfModule>\n";
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- writes static .htaccess guard inside uploads/wp-fastlayer-min/ during frontend asset minification where WP_Filesystem is not loaded.
 			file_put_contents( $htaccess_file, $rules, LOCK_EX );
+		}
+	}
+
+	/**
+	 * Records an asset mapping in uploads/wp-fastlayer-min/manifest.json.
+	 *
+	 * Allows universal self-healing: if an external proxy, CDN, or browser cache
+	 * requests a minified asset that is temporarily missing, FastLayer can automatically
+	 * resolve and restore the original stylesheet/script without 404 errors.
+	 *
+	 * @param string $filename Minified filename (e.g. hash.css).
+	 * @param string|array $original_source Original asset URL or handle list.
+	 * @return void
+	 */
+	public static function record_asset_manifest( $filename, $original_source ) {
+		$upload_dir = wp_upload_dir();
+		if ( empty( $upload_dir['basedir'] ) ) {
+			return;
+		}
+
+		$min_dir       = trailingslashit( wp_normalize_path( (string) $upload_dir['basedir'] ) ) . 'wp-fastlayer-min/';
+		$manifest_file = $min_dir . 'manifest.json';
+
+		$manifest = array();
+		if ( file_exists( $manifest_file ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_get_contents -- read local JSON manifest during asset generation.
+			$raw = @file_get_contents( $manifest_file );
+			if ( is_string( $raw ) && '' !== $raw ) {
+				$decoded = json_decode( $raw, true );
+				if ( is_array( $decoded ) ) {
+					$manifest = $decoded;
+				}
+			}
+		}
+
+		$manifest[ $filename ] = $original_source;
+
+		// Keep manifest bounded to the most recent 1000 assets to prevent unbounded file growth.
+		if ( count( $manifest ) > 1000 ) {
+			$manifest = array_slice( $manifest, -1000, null, true );
+		}
+
+		$encoded = wp_json_encode( $manifest, JSON_UNESCAPED_SLASHES );
+		if ( is_string( $encoded ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- write local JSON manifest during asset generation.
+			@file_put_contents( $manifest_file, $encoded, LOCK_EX );
 		}
 	}
 
@@ -2771,6 +3140,8 @@ class Optimizer {
 		$filename = sanitize_file_name( md5( $content ) . '.' . $type );
 		$filepath = $min_dir . $filename;
 
+		self::record_asset_manifest( $filename, $original_url );
+
 		if ( file_exists( $filepath ) ) {
 			return Bootstrap::set_url_scheme( $upload_dir['baseurl'] . '/wp-fastlayer-min/' . $filename, $original_url );
 		}
@@ -2833,7 +3204,7 @@ class Optimizer {
 	}
 
 	public function start_html_buffer() {
-		if ( ! $this->should_start_buffer() || is_admin() || is_feed() || is_preview() ) {
+		if ( ! $this->should_start_buffer() || is_admin() || is_feed() || is_preview() || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) ) {
 			return;
 		}
 
@@ -3037,6 +3408,10 @@ class Optimizer {
 			'/@font-face\s*\{([^}]+)\}/i',
 			function ( $matches ) {
 				$content = $matches[1];
+				if ( preg_match( '/font-family\s*:\s*["\']?(?:ETmodules|et-icons?|divi-icons?|eicons?|elementor-icons|font\s*awesome|fontawesome|dashicons|material\s*icons|material\s*symbols|glyphicons|icomoon|linearicons|themify|ionicons|revicons|icon)/i', $content ) ) {
+					return $matches[0];
+				}
+
 				if ( preg_match( '/font-display\s*:/i', $content ) ) {
 					$content = preg_replace( '/font-display\s*:\s*(auto|block|fallback|optional)/i', 'font-display: swap', $content );
 				} else {
@@ -3100,18 +3475,8 @@ class Optimizer {
 	}
 
 	public function print_font_display_overrides() {
-		if ( is_admin() || is_feed() ) {
-			return;
-		}
-
-		$options          = get_option( 'fastlayer_options', array() );
-		$enable_elementor = isset( $options['enable_elementor_icon_font_swap'] ) && '1' === (string) $options['enable_elementor_icon_font_swap'];
-
-		if ( ! $enable_elementor ) {
-			return;
-		}
-
-		echo '<style id="wpfl-font-display-swap">@font-face{font-family:"Font Awesome 5 Free";font-display:swap;}@font-face{font-family:"Font Awesome 5 Brands";font-display:swap;}@font-face{font-family:"FontAwesome";font-display:swap;}@font-face{font-family:"eicons";font-display:swap;}</style>' . "\n";
+		// Intentionally no-op: declaring bare @font-face rules without src creates
+		// invalid rules under W3C specifications and breaks browser font engines for icon fonts.
 	}
 
 	public function maybe_dequeue_dashicons() {
@@ -3248,12 +3613,48 @@ class Optimizer {
 			$content
 		);
 
-		$before_count = preg_match_all( '/<img([^>]+)src=/i', $content );
-		$content      = preg_replace( '/<img([^>]+)src=/i', '<img$1data-src=', $content );
+		// Transform <img> tags safely without stripping src or breaking logos/headers
+		$content = preg_replace_callback(
+			'/<img\b([^>]*?)>/i',
+			function ( $matches ) {
+				$tag   = $matches[0];
+				$attrs = $matches[1];
 
-		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-			\fastlayer_debug_log( '[WP FastLayer Lazyload] src_converted_to_data_src | count=' . absint( $before_count ) );
-		}
+				if ( preg_match( '/\b(?:custom-logo|site-logo|header-logo|divi-logo|skip-lazy|no-lazy|wpfl-lcp-candidate)\b/i', $attrs )
+					|| preg_match( '/\b(?:data-no-lazy|fetchpriority=["\']high["\']|loading=["\']eager["\'])/i', $attrs )
+					|| false !== stripos( $attrs, 'data:image/' )
+				) {
+					return $tag;
+				}
+
+				if ( false !== stripos( $attrs, 'data-src=' ) ) {
+					return $tag;
+				}
+
+				if ( preg_match( '/\bsrc\s*=\s*(["\'])(.*?)\1/i', $attrs, $src_match ) ) {
+					$original_src = $src_match[2];
+					$placeholder  = 'data:image/svg+xml,%3Csvg%20xmlns=\'http://www.w3.org/2000/svg\'%20viewBox=\'0%200%201%201\'%3E%3C/svg%3E';
+
+					$new_attrs = str_replace( $src_match[0], 'src="' . $placeholder . '" data-src="' . esc_url( $original_src ) . '"', $attrs );
+
+					if ( false === stripos( $new_attrs, 'loading=' ) ) {
+						$new_attrs .= ' loading="lazy"';
+					}
+					if ( false === stripos( $new_attrs, 'decoding=' ) ) {
+						$new_attrs .= ' decoding="async"';
+					}
+					if ( preg_match( '/\bclass\s*=\s*(["\'])(.*?)\1/i', $new_attrs, $class_match ) ) {
+						$new_attrs = str_replace( $class_match[0], 'class="' . trim( $class_match[2] ) . ' lazyload"', $new_attrs );
+					} else {
+						$new_attrs .= ' class="lazyload"';
+					}
+					return '<img ' . trim( $new_attrs ) . '>';
+				}
+
+				return $tag;
+			},
+			$content
+		);
 
 		if ( ! empty( $placeholders ) ) {
 			$content = str_replace( array_keys( $placeholders ), array_values( $placeholders ), $content );
@@ -3374,6 +3775,28 @@ class Optimizer {
 	 * @return bool
 	 */
 	private function is_rucss_excluded( $css, $attrs ) {
+		$default_exclusions = array(
+			'elementor',
+			'et_pb',
+			'et-builder',
+			'divi',
+			'hfe',
+			'header-footer',
+			'gravityforms',
+			'gform',
+			'wpforms',
+			'woocommerce',
+			'wc-',
+			'swiper',
+			'slick',
+		);
+
+		foreach ( $default_exclusions as $needle ) {
+			if ( false !== stripos( $css, $needle ) || false !== stripos( $attrs, $needle ) ) {
+				return true;
+			}
+		}
+
 		$options = get_option( 'fastlayer_options', array() );
 		if ( empty( $options['rucss_exclusions'] ) ) {
 			return false;

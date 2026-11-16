@@ -51,6 +51,7 @@ class Webp {
 			add_action( 'admin_notices', array( $this, 'print_upload_conversion_notice' ) );
 			add_action( 'admin_notices', array( $this, 'print_nginx_webp_notice' ) );
 			add_action( 'wp_ajax_fastlayer_dismiss_nginx_webp_notice', array( $this, 'ajax_dismiss_nginx_webp_notice' ) );
+			add_action( 'admin_post_fastlayer_dismiss_nginx_webp_notice', array( $this, 'handle_dismiss_nginx_webp_notice_post' ) );
 		}
 	}
 
@@ -1091,6 +1092,21 @@ class Webp {
 			return;
 		}
 
+		// Only display on the FastLayer Media settings screen, never pollute other admin screens.
+		$is_media_screen = false;
+		if ( isset( $_GET['page'] ) && 'wp-fastlayer-media' === $_GET['page'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$is_media_screen = true;
+		} elseif ( function_exists( 'get_current_screen' ) ) {
+			$screen = get_current_screen();
+			if ( $screen && false !== strpos( (string) $screen->id, 'wp-fastlayer-media' ) ) {
+				$is_media_screen = true;
+			}
+		}
+
+		if ( ! $is_media_screen ) {
+			return;
+		}
+
 		$dismissed = get_user_meta( get_current_user_id(), 'fastlayer_dismissed_nginx_webp_notice', true );
 		if ( $dismissed ) {
 			return;
@@ -1132,54 +1148,57 @@ NGINX;
 # runs, and WebP delivery silently stays switched off while
 # nginx still starts cleanly and every request still succeeds.
 # ============================================================
-# FastLayer stores the WebP copy next to the original with the
-# extension replaced:
-#
-#   /wp-content/uploads/2026/08/photo.jpg   (original)
-#   /wp-content/uploads/2026/08/photo.webp  (FastLayer copy)
-#
-# So the request for "photo.jpg" must look for "photo.webp", NOT
-# for "photo.jpg.webp". The capture below strips the original
-# extension before the .webp suffix is appended.
-#
-# Scope is limited to JPEG and PNG. CSS, JS, fonts, PDF, XML and
-# SVG are untouched, and a direct request for a .webp file is
-# served normally by your existing rules.
-#
 location ~* ^(?<fastlayer_image_base>.+)\.(?:jpe?g|png)$ {
     add_header Vary Accept always;
-
-    # try_files tests the generated WebP sibling first, then the
-    # original image.
-    #
-    # $fastlayer_webp_suffix is ".webp" only when the client sends
-    # "Accept: image/webp", and empty otherwise. With an empty suffix
-    # the first candidate becomes the extensionless path (photo),
-    # which does not exist, so the second candidate $uri - the
-    # original image - is served.
-    #
-    # The regular expression capture strips the original extension
-    # first, so this resolves photo.jpg -> photo.webp rather than
-    # photo.jpg -> photo.jpg.webp.
-    #
-    # When FastLayer has not generated a WebP copy, the first
-    # candidate is simply missing and $uri is served unchanged.
     try_files $fastlayer_image_base$fastlayer_webp_suffix $uri =404;
 }
 NGINX;
 
-		$message = sprintf(
-			/* translators: %1$s: uploads path, %2$s: nginx http context config, %3$s: nginx server block config */
-			__( '<strong>FastLayer WebP Delivery:</strong> Your server appears to be nginx (or another server that does not process .htaccess). nginx serves existing static images directly and never reaches WordPress, so direct image requests need two small server-level rules. Your generated WebP files live in %1$s. Paste the two blocks below exactly where indicated &mdash; the <code>map</code> block goes in the <code>http</code> context and the <code>location</code> block goes in your <code>server</code> block. Placing the <code>map</code> block inside <code>server</code> will stop nginx from starting. The <code>location</code> block must be placed <strong>above</strong> any existing <code>jpg</code>/<code>jpeg</code>/<code>png</code> location block, because nginx only ever runs the first location that matches. Step 1 of 2:%2$s Step 2 of 2:%3$s', 'fastlayer' ),
-			esc_html( $uploads_path ),
-			'<pre style="background:#f1f1f1;padding:1em;overflow:auto;margin:1em 0;">' . esc_html( $nginx_http_config ) . '</pre>',
-			'<pre style="background:#f1f1f1;padding:1em;overflow:auto;margin:1em 0;">' . esc_html( $nginx_server_config ) . '</pre>'
+		$dismiss_url = wp_nonce_url(
+			admin_url( 'admin-post.php?action=fastlayer_dismiss_nginx_webp_notice' ),
+			'fastlayer_dismiss_nginx_webp_notice'
 		);
+		$nonce = wp_create_nonce( 'fastlayer_dismiss_nginx_webp_notice' );
 
-		echo '<div class="notice notice-info wpfastlayer-notice is-dismissible" data-notice="fastlayer_nginx_webp">';
-		echo '<p>' . wp_kses_post( $message ) . '</p>';
-		echo '<p><a href="#" class="button button-secondary fastlayer_dismiss_nginx_notice" data-nonce="' . esc_attr( wp_create_nonce( 'fastlayer_dismiss_nginx_webp_notice' ) ) . '">' . esc_html__( 'Dismiss', 'fastlayer' ) . '</a></p>';
+		echo '<div class="notice notice-info wpfastlayer-notice is-dismissible" data-notice="fastlayer_nginx_webp" style="padding: 14px 18px; margin: 15px 0 20px;">';
+		echo '<p style="margin: 0 0 10px; font-size: 13px; line-height: 1.5;">';
+		echo '<strong>' . esc_html__( 'FastLayer WebP Delivery:', 'fastlayer' ) . '</strong> ';
+		echo esc_html__( 'Your server appears to be Nginx. FastLayer automatically delivers WebP images via modern HTML <picture> tags without needing server configuration. If you also want direct image file URLs (e.g. photo.jpg) to rewrite to WebP at the web server level, optional Nginx rules are available.', 'fastlayer' );
+		echo '</p>';
+
+		echo '<details style="margin: 10px 0; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 14px;">';
+		echo '<summary style="cursor: pointer; font-weight: 600; color: #0284c7; outline: none; font-size: 13px;">';
+		echo esc_html__( '▶ View Optional Nginx Server Rules (Step 1 & Step 2)', 'fastlayer' );
+		echo '</summary>';
+		echo '<div style="margin-top: 10px;">';
+		echo '<p style="margin: 0 0 6px; font-size: 12px; color: #475569;"><strong>' . esc_html__( 'Step 1 of 2 — Place inside http { ... } context in nginx.conf:', 'fastlayer' ) . '</strong></p>';
+		echo '<pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 4px; overflow-x: auto; font-size: 12px; margin: 0 0 12px;">' . esc_html( $nginx_http_config ) . '</pre>';
+		echo '<p style="margin: 0 0 6px; font-size: 12px; color: #475569;"><strong>' . esc_html__( 'Step 2 of 2 — Place inside your server { ... } block above existing image locations:', 'fastlayer' ) . '</strong></p>';
+		echo '<pre style="background: #1e293b; color: #f8fafc; padding: 12px; border-radius: 4px; overflow-x: auto; font-size: 12px; margin: 0;">' . esc_html( $nginx_server_config ) . '</pre>';
 		echo '</div>';
+		echo '</details>';
+
+		echo '<p style="margin: 10px 0 0;">';
+		echo '<a href="' . esc_url( $dismiss_url ) . '" class="button button-secondary fastlayer_dismiss_nginx_notice" data-nonce="' . esc_attr( $nonce ) . '">' . esc_html__( 'Dismiss Notice', 'fastlayer' ) . '</a>';
+		echo '</p>';
+		echo '</div>';
+	}
+
+	public function handle_dismiss_nginx_webp_notice_post() {
+		check_admin_referer( 'fastlayer_dismiss_nginx_webp_notice' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Insufficient permissions.', 'fastlayer' ) );
+		}
+
+		update_user_meta( get_current_user_id(), 'fastlayer_dismissed_nginx_webp_notice', true );
+
+		$redirect = wp_get_referer();
+		if ( ! $redirect ) {
+			$redirect = admin_url( 'admin.php?page=wp-fastlayer-media' );
+		}
+		wp_safe_redirect( $redirect );
+		exit;
 	}
 
 	public function ajax_dismiss_nginx_webp_notice() {

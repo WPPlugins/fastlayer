@@ -295,7 +295,15 @@ class Page_Cache {
 			return true;
 		}
 
+		if ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) {
+			return true;
+		}
+
 		if ( function_exists( '\is_preview' ) && \is_preview() ) {
+			return true;
+		}
+
+		if ( function_exists( '\is_customize_preview' ) && \is_customize_preview() ) {
 			return true;
 		}
 
@@ -1343,6 +1351,9 @@ class Page_Cache {
 				$stats['bytes_deleted'] += (int) $item->getSize();
 				++$stats['files_deleted'];
 				wp_delete_file( $item->getPathname() );
+				if ( file_exists( $item->getPathname() ) ) {
+					@unlink( $item->getPathname() );
+				}
 				continue;
 			}
 
@@ -1355,6 +1366,10 @@ class Page_Cache {
 	}
 
 	public function clear_all_cache() {
+		if ( class_exists( 'FastLayer\\Bootstrap' ) ) {
+			Bootstrap::flush_all_minified_assets();
+		}
+
 		if ( ! is_dir( $this->cache_dir ) ) {
 			$this->purge_third_party_host_caches();
 			delete_transient( 'fastlayer_auto_critical_css' );
@@ -1486,7 +1501,32 @@ class Page_Cache {
 		// 5. Cloudflare Plugin.
 		\do_action( 'cloudflare_purge_cache' );
 
-		// 6. Generic extensible action for custom hosts/proxies.
+		// 6. Sucuri Cloudproxy / Sucuri Security plugin.
+		\do_action( 'sucuri_clear_cache' );
+		\do_action( 'sucuri_purge_all' );
+		if ( class_exists( '\\SucuriScan' ) && method_exists( '\\SucuriScan', 'purgeCache' ) ) {
+			\SucuriScan::purgeCache();
+		}
+		if ( class_exists( '\\SucuriScanAPI' ) && method_exists( '\\SucuriScanAPI', 'clearCache' ) ) {
+			\SucuriScanAPI::clearCache();
+		}
+		if ( function_exists( 'sucuri_purge_cache' ) ) {
+			sucuri_purge_cache();
+		}
+
+		// 7. Nginx Cache (Nginx Helper plugin by rtCamp).
+		\do_action( 'rt_nginx_helper_purge_all' );
+
+		// 8. Cache Enabler plugin.
+		\do_action( 'ce_clear_cache' );
+
+		// 9. Breeze cache plugin.
+		\do_action( 'breeze_clear_all_cache' );
+
+		// 10. SpinupWP.
+		\do_action( 'spinupwp_purge_site' );
+
+		// 11. Generic extensible action for custom hosts/proxies.
 		\do_action( 'fastlayer_after_purge_cache', $url );
 	}
 

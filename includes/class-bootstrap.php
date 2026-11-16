@@ -34,6 +34,7 @@ class Bootstrap {
 		add_action( 'update_option_fastlayer_options', array( $this, 'sync_static_config' ), 10, 3 );
 		add_action( 'add_option_fastlayer_options', array( $this, 'sync_static_config' ), 10, 2 );
 		add_action( 'update_option_fastlayer_options', array( $this, 'maybe_auto_preload_on_cache_enable' ), 20, 3 );
+		add_action( 'update_option_fastlayer_options', array( __CLASS__, 'flush_all_minified_assets' ), 25 );
 
 		// On multisite each site keeps its own config file. A site created after
 		// activation must be added to the network index at creation time, or the
@@ -174,6 +175,52 @@ class Bootstrap {
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only front-end preview query flag; no state changes.
 		return isset( $_GET['fastlayer_safe_preview'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['fastlayer_safe_preview'] ) );
+	}
+
+	/**
+	 * Determines whether the current request is inside a page builder editor, customizer preview,
+	 * or interactive preview context where optimizations and caching must be bypassed.
+	 *
+	 * @return bool
+	 */
+	public static function is_builder_or_preview_request() {
+		if ( is_admin() ) {
+			return true;
+		}
+
+		if ( function_exists( 'is_preview' ) && is_preview() ) {
+			return true;
+		}
+
+		if ( function_exists( 'is_customize_preview' ) && is_customize_preview() ) {
+			return true;
+		}
+
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only query classification; no state changes.
+		if ( ! empty( $_GET['elementor-preview'] ) || ! empty( $_GET['et_fb'] ) || ! empty( $_GET['fl_builder'] ) || ! empty( $_GET['bricks'] ) || ! empty( $_GET['ct_builder'] ) ) {
+			return true;
+		}
+
+		if ( isset( $_GET['action'] ) && in_array( sanitize_text_field( wp_unslash( $_GET['action'] ) ), array( 'elementor', 'elementor_ajax' ), true ) ) {
+			return true;
+		}
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+		if ( function_exists( 'et_core_is_fb_enabled' ) && et_core_is_fb_enabled() ) {
+			return true;
+		}
+
+		if ( function_exists( 'et_builder_is_active' ) && et_builder_is_active() ) {
+			return true;
+		}
+
+		if ( class_exists( '\\Elementor\\Plugin' ) && isset( \Elementor\Plugin::$instance->editor ) && method_exists( \Elementor\Plugin::$instance->editor, 'is_edit_mode' ) ) {
+			if ( \Elementor\Plugin::$instance->editor->is_edit_mode() ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -437,6 +484,8 @@ class Bootstrap {
 
 	public function init() {
 		try {
+			$this->handle_legacy_min_asset_fallback();
+			$this->maybe_auto_flush_minified_assets();
 			$this->create_cache_directory();
 			$this->create_logs_directory();
 			$this->migrate_legacy_state();
@@ -447,6 +496,164 @@ class Bootstrap {
 		} catch ( \Throwable $e ) {
 			\fastlayer_debug_log( 'WP FastLayer init error: ' . $e->getMessage() );
 		}
+	}
+
+	/**
+	 * Handles graceful responses for missing or purged minified assets.
+	 *
+	 * When minified files are purged or regenerated, external CDNs, edge proxies
+	 * (e.g. Sucuri, Cloudflare) or browser caches may still request the old URL.
+	 * Rather than letting WordPress return a 404 HTML error page (which causes
+	 * console errors and MIME-type syntax errors in browsers), return an empty
+	 * 200 OK stylesheet/script with strict no-cache headers.
+	 *
+	 * @return void
+	 */
+	public function handle_legacy_min_asset_fallback() {
+		if ( empty( $_SERVER['REQUEST_URI'] ) ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only request URI check for asset routing.
+		$raw_uri = sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) );
+		if ( false === strpos( $raw_uri, 'wp-fastlayer-min/' ) ) {
+			return;
+		}
+
+		$path = wp_parse_url( $raw_uri, PHP_URL_PATH );
+		if ( ! is_string( $path ) || ! preg_match( '#/wp-fastlayer-min/([a-zA-Z0-9_\-]+)\.(css|js)$#', $path, $matches ) ) {
+			return;
+		}
+
+		$filename  = basename( $path );
+		$extension = strtolower( $matches[2] );
+
+		$upload_dir = wp_upload_dir();
+		if ( empty( $upload_dir['basedir'] ) ) {
+			return;
+		}
+
+		$min_file = trailingslashit( wp_normalize_path( (string) $upload_dir['basedir'] ) ) . 'wp-fastlayer-min/' . $filename;
+
+		if ( is_file( $min_file ) ) {
+			return;
+		}
+
+		// 1. Universal Self-Healing via Manifest:
+		$manifest_file = $min_dir . 'manifest.json';
+		if ( is_file( $manifest_file ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_get_contents -- read local JSON manifest for asset resolution.
+			$raw_manifest = @file_get_contents( $manifest_file );
+			if ( is_string( $raw_manifest ) && '' !== $raw_manifest ) {
+				$manifest = json_decode( $raw_manifest, true );
+				if ( is_array( $manifest ) && ! empty( $manifest[ $filename ] ) ) {
+					$original_source = $manifest[ $filename ];
+
+					if ( is_string( $original_source ) ) {
+						$local_path = self::url_to_path( $original_source );
+						if ( is_string( $local_path ) && is_file( $local_path ) && is_readable( $local_path ) ) {
+							// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_get_contents -- read local original asset file.
+							$content = @file_get_contents( $local_path );
+							if ( false !== $content ) {
+								// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- write re-materialized bundle.
+								@file_put_contents( $min_file, $content, LOCK_EX );
+								$content_type = ( 'css' === $extension ) ? 'text/css; charset=UTF-8' : 'application/javascript; charset=UTF-8';
+								status_header( 200 );
+								header( 'Content-Type: ' . $content_type );
+								header( 'Cache-Control: public, max-age=3600' );
+								echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+								exit;
+							}
+						}
+
+						// If local file could not be read directly, redirect browser/proxy to original URL.
+						wp_safe_redirect( $original_source, 302 );
+						exit;
+					}
+				}
+			}
+		}
+
+		// 2. Universal Fallback: return empty 200 OK bundle with no-cache headers.
+		$content_type = ( 'css' === $extension ) ? 'text/css; charset=UTF-8' : 'application/javascript; charset=UTF-8';
+
+		status_header( 200 );
+		header( 'Content-Type: ' . $content_type );
+		header( 'Cache-Control: no-cache, no-store, must-revalidate, max-age=0' );
+		header( 'Pragma: no-cache' );
+		header( 'Expires: 0' );
+		header( 'X-FastLayer-Asset-Status: flushed' );
+
+		echo "/* fastlayer: asset expired */\n";
+		exit;
+	}
+
+	/**
+	 * Auto-flushes minified assets once per build revision so that stale bundles
+	 * never linger on disk after an update or when optimizations are refreshed.
+	 *
+	 * @return void
+	 */
+	private function maybe_auto_flush_minified_assets() {
+		$target_rev = FASTLAYER_VERSION . '-20261116-v1';
+		$saved_rev  = get_option( 'fastlayer_min_assets_build', '' );
+
+		if ( $saved_rev !== $target_rev ) {
+			self::flush_all_minified_assets();
+			if ( class_exists( 'FastLayer\\Page_Cache' ) ) {
+				Page_Cache::get_instance()->clear_all_cache();
+			}
+			update_option( 'fastlayer_min_assets_build', $target_rev, false );
+		}
+	}
+
+	/**
+	 * Purges generated CSS and JS files from the uploads/wp-fastlayer-min directory.
+	 *
+	 * When $force is false, retains recent files created within the last 24 hours
+	 * so external CDN/proxy edge caches (Sucuri, Cloudflare, Akamai) or browser
+	 * tabs holding recently cached HTML never suffer 404 broken layouts.
+	 * When $force is true (e.g. manual full purge or reset), prunes all assets.
+	 *
+	 * Preserves directory security guards (.htaccess and index.php) and the manifest.
+	 *
+	 * @param bool $force Whether to force-delete all assets regardless of age.
+	 * @return int Number of files deleted.
+	 */
+	public static function flush_all_minified_assets( $force = false ) {
+		$upload_dir = wp_upload_dir();
+		if ( empty( $upload_dir['basedir'] ) ) {
+			return 0;
+		}
+
+		$min_dir = trailingslashit( wp_normalize_path( (string) $upload_dir['basedir'] ) ) . 'wp-fastlayer-min/';
+		if ( ! is_dir( $min_dir ) ) {
+			return 0;
+		}
+
+		$deleted = 0;
+		$cutoff  = time() - DAY_IN_SECONDS; // 24-hour retention grace period for edge CDN drains.
+		$files   = glob( $min_dir . '*.*' );
+		if ( is_array( $files ) ) {
+			foreach ( $files as $file ) {
+				$basename = basename( $file );
+				if ( is_file( $file ) && 'index.php' !== $basename && '.htaccess' !== $basename && 'manifest.json' !== $basename ) {
+					if ( $force || filemtime( $file ) < $cutoff ) {
+						if ( @unlink( $file ) ) {
+							$deleted++;
+						}
+					}
+				}
+			}
+		}
+
+		if ( class_exists( 'FastLayer\\Optimizer' ) ) {
+			Optimizer::ensure_min_directory_protection( $min_dir );
+		}
+
+		delete_transient( 'fastlayer_auto_critical_css' );
+
+		return $deleted;
 	}
 
 	/**
@@ -1485,6 +1692,15 @@ class Bootstrap {
 		wp_clear_scheduled_hook( 'wp_fastlayer_preload_cache' );
 		wp_clear_scheduled_hook( 'wp_fastlayer_preload_batch' );
 		wp_clear_scheduled_hook( 'fastlayer_scheduled_db_cleanup' );
+
+		// Clear all cached HTML pages and notify hosting edge caches (WP Engine, SiteGround, Kinsta, LiteSpeed).
+		if ( class_exists( __NAMESPACE__ . '\\Page_Cache' ) ) {
+			Page_Cache::get_instance()->clear_all_cache();
+		}
+
+		// Purge static config, remaining HTML cache files, and minified bundles so no drop-in ever serves stale cache.
+		self::cleanup_cache_on_deactivate();
+
 		self::remove_advanced_cache_dropin();
 		self::remove_wp_cache_constant();
 		// Clear FastLayer's WebP rewrite directives too: once the plugin is
@@ -1630,7 +1846,57 @@ class Bootstrap {
 		$dest = self::ADVANCED_CACHE_DROPIN;
 		if ( file_exists( $dest ) && self::is_our_advanced_cache_dropin( $dest ) ) {
 			wp_delete_file( $dest );
+			if ( file_exists( $dest ) ) {
+				@unlink( $dest );
+			}
 		}
+	}
+
+	/**
+	 * Cleans up generated cache files, static config, and minified bundles on deactivation.
+	 *
+	 * @return void
+	 */
+	public static function cleanup_cache_on_deactivate() {
+		$cache_dir = wp_normalize_path( FASTLAYER_CACHE_DIR );
+		if ( is_dir( $cache_dir ) ) {
+			// Invalidate config.json immediately so any lingering drop-in refuses to serve cache.
+			$config_file = $cache_dir . 'config.json';
+			if ( file_exists( $config_file ) ) {
+				@unlink( $config_file );
+			}
+			$sites_file = $cache_dir . 'sites.json';
+			if ( file_exists( $sites_file ) ) {
+				@unlink( $sites_file );
+			}
+
+			// Delete all cached HTML files.
+			$files = glob( $cache_dir . '*.html' );
+			if ( is_array( $files ) ) {
+				foreach ( $files as $file ) {
+					if ( is_file( $file ) ) {
+						@unlink( $file );
+					}
+				}
+			}
+
+			// Clean up any multisite site subdirectories.
+			$sites_dir = $cache_dir . 'sites/';
+			if ( is_dir( $sites_dir ) ) {
+				$site_files = glob( $sites_dir . '*.json' );
+				if ( is_array( $site_files ) ) {
+					foreach ( $site_files as $sf ) {
+						if ( is_file( $sf ) ) {
+							@unlink( $sf );
+						}
+					}
+				}
+				@rmdir( $sites_dir );
+			}
+		}
+
+		// Prune expired minified assets (older than 24 hours); retain recent ones so active CDN caches do not break.
+		self::flush_all_minified_assets( false );
 	}
 
 	/**

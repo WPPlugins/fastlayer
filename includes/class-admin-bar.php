@@ -487,6 +487,10 @@ class Admin_Bar {
 	}
 
 	private function clear_assets_cache() {
+		if ( class_exists( 'FastLayer\\Bootstrap' ) ) {
+			Bootstrap::flush_all_minified_assets();
+			return;
+		}
 		$upload_dir = wp_upload_dir();
 		$min_dir    = trailingslashit( $upload_dir['basedir'] ) . 'wp-fastlayer-min/';
 

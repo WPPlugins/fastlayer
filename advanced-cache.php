@@ -13,6 +13,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// If the FastLayer plugin directory or main file has been removed or disabled, do not serve cache.
+if ( defined( 'WP_PLUGIN_DIR' ) && ! file_exists( WP_PLUGIN_DIR . '/fastlayer/wp-fastlayer.php' ) ) {
+	return;
+}
+
 $fastlayer_cache_dir = WP_CONTENT_DIR . '/cache/wp-fastlayer/';
 $fastlayer_options   = array();
 
