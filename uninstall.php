@@ -38,6 +38,11 @@ $fastlayer_option_names = array(
 	'fastlayer_deactivation_feedback_log',
 	'fastlayer_options_backup',
 	'fastlayer_db_last_scheduled_run',
+	'fastlayer_pending_local_fonts',
+	'fastlayer_pagespeed_last_audit_mobile',
+	'fastlayer_pagespeed_last_audit_desktop',
+	'fastlayer_onboarding_completed',
+	'fastlayer_discovered_assets',
 );
 $fastlayer_site_ids     = array( 0 );
 if ( function_exists( 'is_multisite' ) && is_multisite() && function_exists( 'get_sites' ) ) {
@@ -70,16 +75,27 @@ foreach ( $fastlayer_site_ids as $fastlayer_site_id ) {
 // Transients are per site too, so run the removal under each site as well.
 $fastlayer_transient_prefixes = array(
 	'fastlayer_write_failures',
+	'fastlayer_cache_block_notice',
 	'fastlayer_cache_debug_trace',
 	'fastlayer_cache_debug_test_result',
 	'fastlayer_imagekit_test_notice',
 	'fastlayer_dismissed_nginx_webp_notice',
+	'fastlayer_addon_test_notice',
+	'fastlayer_addon_sync_status',
 	'fastlayer_image_debug_report_payload',
 	'fastlayer_lcp_last_report',
 	'fastlayer_webp_summary',
 	'fastlayer_webp_upload_notice_',
 	'fastlayer_bulk_webp_batch',
 	'fastlayer_activation_redirect',
+	'fastlayer_auto_critical_css',
+	'fastlayer_auto_critical_css_front',
+	'fastlayer_auto_critical_css_home',
+	'fastlayer_auto_critical_css_page',
+	'fastlayer_auto_critical_css_single',
+	'fastlayer_auto_critical_css_archive',
+	'fastlayer_auto_critical_css_product',
+	'fastlayer_auto_critical_css_search',
 );
 foreach ( $fastlayer_site_ids as $fastlayer_site_id ) {
 	$fastlayer_switched = false;
@@ -107,6 +123,8 @@ if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
 	wp_clear_scheduled_hook( 'fastlayer_preload_batch' );
 	wp_clear_scheduled_hook( 'wp_fastlayer_preload_batch' );
 	wp_clear_scheduled_hook( 'fastlayer_scheduled_db_cleanup' );
+	wp_clear_scheduled_hook( 'fastlayer_download_local_fonts' );
+	wp_clear_scheduled_hook( 'fastlayer_rucss_gc' );
 }
 
 // Remove generated cache files. The multisite layout nests per-site configs
@@ -142,6 +160,12 @@ if ( is_dir( $fastlayer_min_dir ) && $fastlayer_filesystem ) {
 $fastlayer_preload_dir = wp_upload_dir()['basedir'] . '/wp-fastlayer-preload/';
 if ( is_dir( $fastlayer_preload_dir ) && $fastlayer_filesystem ) {
 	$fastlayer_filesystem->delete( $fastlayer_preload_dir, true );
+}
+
+// Remove locally self-hosted Google Fonts directory.
+$fastlayer_fonts_dir = wp_upload_dir()['basedir'] . '/wp-fastlayer-fonts/';
+if ( is_dir( $fastlayer_fonts_dir ) && $fastlayer_filesystem ) {
+	$fastlayer_filesystem->delete( $fastlayer_fonts_dir, true );
 }
 
 // Remove advanced-cache.php drop-in only if it belongs to WP FastLayer.
@@ -207,8 +231,12 @@ if ( $fastlayer_filesystem && function_exists( 'get_home_path' ) && function_exi
 	$fastlayer_root_htaccess = trailingslashit( get_home_path() ) . '.htaccess';
 	if ( file_exists( $fastlayer_root_htaccess ) && wp_is_writable( $fastlayer_root_htaccess ) ) {
 		$fastlayer_root_htaccess_contents = $fastlayer_filesystem->get_contents( $fastlayer_root_htaccess );
-		if ( is_string( $fastlayer_root_htaccess_contents ) && false !== strpos( $fastlayer_root_htaccess_contents, '# BEGIN WP FastLayer WebP' ) ) {
-			insert_with_markers( $fastlayer_root_htaccess, 'WP FastLayer WebP', array() );
+		if ( is_string( $fastlayer_root_htaccess_contents ) ) {
+			foreach ( array( 'WP FastLayer WebP', 'FastLayer Browser Cache' ) as $fastlayer_htaccess_marker ) {
+				if ( false !== strpos( $fastlayer_root_htaccess_contents, '# BEGIN ' . $fastlayer_htaccess_marker ) ) {
+					insert_with_markers( $fastlayer_root_htaccess, $fastlayer_htaccess_marker, array() );
+				}
+			}
 		}
 	}
 }

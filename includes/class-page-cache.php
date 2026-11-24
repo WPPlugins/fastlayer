@@ -140,11 +140,36 @@ class Page_Cache {
 	const PRELOAD_STATE_OPTION      = 'fastlayer_preload_state';
 	const PRELOAD_LOCK_OPTION       = 'fastlayer_preload_lock';
 	const PRELOAD_BATCH_LOCK_OPTION = 'fastlayer_preload_batch_lock';
+	const CACHE_FILE_EXTENSIONS     = array( 'html', 'gz' );
+	const PURGE_AGGREGATOR_MAX_URLS = 100;
+	const PURGE_PAGINATION_DEPTH    = 3;
+	const PRELOAD_MOBILE_USER_AGENT = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36 WP FastLayer Preloader';
 
 	private $preload_state_option      = self::PRELOAD_STATE_OPTION;
 	private $preload_lock_option       = self::PRELOAD_LOCK_OPTION;
 	private $preload_batch_lock_option = self::PRELOAD_BATCH_LOCK_OPTION;
 	private $preload_batch_hook        = self::PRELOAD_BATCH_HOOK;
+
+	/**
+	 * Pending URLs queued for partial purge during the current request (R6).
+	 *
+	 * @var array<string,bool>
+	 */
+	private $pending_purge_urls = array();
+
+	/**
+	 * Whether a full-site purge was requested or triggered by URL overflow.
+	 *
+	 * @var bool
+	 */
+	private $pending_full_purge = false;
+
+	/**
+	 * Post IDs already processed by purge hooks during the current request.
+	 *
+	 * @var array<int,bool>
+	 */
+	private $processed_post_ids = array();
 
 	/**
 	 * The batch lock value claimed by this process, so the batch running now can
@@ -172,18 +197,46 @@ class Page_Cache {
 		\add_action( 'template_redirect', array( $this, 'maybe_serve_cache' ), 1 );
 		\add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_frontend_debug_script' ), 9999 );
 		\add_action( 'shutdown', array( $this, 'flush_output_buffer' ), 5 );
+		\add_action( 'shutdown', array( $this, 'flush_pending_purges' ), 998 );
 		\add_action( 'shutdown', array( $this, 'save_cache' ), 999 );
 
+		\add_action( 'transition_post_status', array( $this, 'on_transition_post_status' ), 10, 3 );
 		\add_action( 'save_post', array( $this, 'clear_cache_on_post_update' ), 10, 2 );
+		\add_action( 'before_delete_post', array( $this, 'clear_cache_on_post_delete' ) );
 		\add_action( 'deleted_post', array( $this, 'clear_cache_on_post_delete' ) );
 		\add_action( 'edit_post', array( $this, 'clear_cache_on_post_update' ), 10, 2 );
-		\add_action( 'switch_theme', array( $this, 'clear_all_cache' ) );
 		\add_action( 'wp_trash_post', array( $this, 'clear_cache_on_post_delete' ) );
+
 		\add_action( 'comment_post', array( $this, 'clear_cache_on_comment' ), 10, 3 );
 		\add_action( 'edit_comment', array( $this, 'clear_cache_on_comment' ), 10, 2 );
-		\add_action( 'create_term', array( $this, 'clear_all_cache' ), 10, 3 );
-		\add_action( 'edit_term', array( $this, 'clear_all_cache' ), 10, 3 );
-		\add_action( 'delete_term', array( $this, 'clear_all_cache' ), 10, 3 );
+		\add_action( 'transition_comment_status', array( $this, 'on_transition_comment_status' ), 10, 3 );
+		\add_action( 'delete_comment', array( $this, 'clear_cache_on_comment' ), 10, 1 );
+		\add_action( 'trash_comment', array( $this, 'clear_cache_on_comment' ), 10, 1 );
+		\add_action( 'spam_comment', array( $this, 'clear_cache_on_comment' ), 10, 1 );
+
+		\add_action( 'switch_theme', array( $this, 'queue_full_purge' ) );
+		\add_action( 'wp_update_nav_menu', array( $this, 'queue_full_purge' ) );
+		\add_action( 'customize_save_after', array( $this, 'queue_full_purge' ) );
+		\add_action( 'update_option_sidebars_widgets', array( $this, 'queue_full_purge' ) );
+		\add_action( 'create_term', array( $this, 'queue_full_purge' ), 10, 3 );
+		\add_action( 'edit_term', array( $this, 'queue_full_purge' ), 10, 3 );
+		\add_action( 'delete_term', array( $this, 'queue_full_purge' ), 10, 3 );
+
+		// WooCommerce stock & product updates (zero-cost when WooCommerce is inactive).
+		\add_action( 'woocommerce_product_set_stock', array( $this, 'on_woocommerce_product_change' ), 10, 1 );
+		\add_action( 'woocommerce_variation_set_stock', array( $this, 'on_woocommerce_product_change' ), 10, 1 );
+		\add_action( 'woocommerce_update_product', array( $this, 'on_woocommerce_product_change' ), 10, 1 );
+
+		// Page builder editor saves & CSS cache regeneration (zero-cost when inactive).
+		\add_action( 'elementor/editor/after_save', array( $this, 'on_elementor_after_save' ), 10, 1 );
+		\add_action( 'elementor/core/files/clear_cache', array( $this, 'on_elementor_clear_cache' ) );
+		\add_action( 'fl_builder_after_save_layout', array( $this, 'on_builder_post_saved' ), 10, 1 );
+		\add_action( 'fl_builder_cache_cleared', array( $this, 'queue_full_purge' ) );
+		\add_action( 'brizy_post_saved', array( $this, 'on_builder_post_saved' ), 10, 1 );
+		\add_action( 'et_core_page_resource_auto_clear', array( $this, 'queue_full_purge' ) );
+		\add_action( 'bricks/settings/save', array( $this, 'queue_full_purge' ) );
+		\add_action( 'uagb_delete_page_assets', array( $this, 'queue_full_purge' ) );
+		\add_action( 'kadence_blocks_clear_cache', array( $this, 'queue_full_purge' ) );
 
 		\add_action( 'fastlayer_preload_cache', array( $this, 'preload_cache' ) );
 		\add_action( $this->preload_batch_hook, array( $this, 'process_preload_batch' ) );
@@ -261,6 +314,10 @@ class Page_Cache {
 		if ( file_exists( $cache_file ) ) {
 			if ( $this->is_cache_expired( $cache_file ) ) {
 				wp_delete_file( $cache_file );
+				$gz_file = $cache_file . '.gz';
+				if ( file_exists( $gz_file ) ) {
+					wp_delete_file( $gz_file );
+				}
 				$this->debug_trace['save_result'] = 'expired_removed';
 				$this->maybe_persist_debug_trace();
 				\fastlayer_debug_log( 'WP FastLayer: maybe_serve_cache expired cache removed: ' . \wp_normalize_path( $cache_file ) );
@@ -539,15 +596,149 @@ class Page_Cache {
 		return $protocol . '://' . $host . $request_uri;
 	}
 
-	private function generate_cache_key( $url, $variant = null ) {
+	private function generate_cache_key( $url, $variant = null, $device = null ) {
 		if ( null === $variant ) {
 			$variant = $this->get_accept_cache_variant();
+		}
+
+		if ( null === $device ) {
+			$device = ( $this->is_mobile_cache_enabled() && $this->is_mobile_request() ) ? 'mobile' : 'desktop';
+		}
+
+		if ( 'mobile' === $device ) {
+			$variant .= '|mobile';
 		}
 
 		// Campaign parameters do not change the rendered page, so they are
 		// dropped before hashing: the same page requested with and without
 		// utm_* shares one cache entry instead of creating a new file per link.
 		return md5( $this->strip_tracking_args( $url ) . '|' . $variant );
+	}
+
+	/**
+	 * Whether a User-Agent / Sec-CH-UA-Mobile pair represents a mobile device.
+	 *
+	 * Mirrors WordPress core wp_is_mobile() and MUST stay identical to
+	 * fastlayer_is_mobile_user_agent() in advanced-cache.php.
+	 *
+	 * @param string $user_agent       HTTP User-Agent string.
+	 * @param string $sec_ch_ua_mobile HTTP Sec-CH-UA-Mobile header value.
+	 * @return bool
+	 */
+	private function is_mobile_user_agent( $user_agent, $sec_ch_ua_mobile = '' ) {
+		if ( is_string( $sec_ch_ua_mobile ) && '' !== $sec_ch_ua_mobile ) {
+			return '?1' === $sec_ch_ua_mobile;
+		}
+
+		if ( ! is_string( $user_agent ) || '' === $user_agent ) {
+			return false;
+		}
+
+		return (
+			false !== strpos( $user_agent, 'Mobile' )
+			|| false !== strpos( $user_agent, 'Android' )
+			|| false !== strpos( $user_agent, 'Silk/' )
+			|| false !== strpos( $user_agent, 'Kindle' )
+			|| false !== strpos( $user_agent, 'BlackBerry' )
+			|| false !== strpos( $user_agent, 'Opera Mini' )
+			|| false !== strpos( $user_agent, 'Opera Mobi' )
+		);
+	}
+
+	/**
+	 * Whether separate mobile cache keys are active for the given options array.
+	 *
+	 * ImageKit CDN computes device-dependent widths via wp_is_mobile(), so mobile
+	 * key splitting activates automatically whenever ImageKit CDN is enabled.
+	 * MUST stay identical to fastlayer_mobile_cache_enabled_for_options() in
+	 * advanced-cache.php.
+	 *
+	 * @param array $options Plugin options array.
+	 * @return bool
+	 */
+	private function mobile_cache_enabled_for_options( $options ) {
+		if ( ! is_array( $options ) ) {
+			return false;
+		}
+
+		if ( isset( $options['enable_mobile_cache'] ) && '1' === (string) $options['enable_mobile_cache'] ) {
+			return true;
+		}
+
+		if ( isset( $options['enable_imagekit_cdn'] ) && '1' === (string) $options['enable_imagekit_cdn'] ) {
+			return true;
+		}
+
+		return false;
+	}
+
+	private function is_mobile_cache_enabled() {
+		$options = \get_option( 'fastlayer_options', array() );
+		return $this->mobile_cache_enabled_for_options( $options );
+	}
+
+	private function is_cache_gzip_enabled() {
+		$options = \get_option( 'fastlayer_options', array() );
+		return isset( $options['enable_cache_gzip'] ) && '1' === (string) $options['enable_cache_gzip'];
+	}
+
+	private function is_mobile_request() {
+		$sec_ch = ( isset( $_SERVER['HTTP_SEC_CH_UA_MOBILE'] ) && is_string( $_SERVER['HTTP_SEC_CH_UA_MOBILE'] ) ) ? \sanitize_text_field( \wp_unslash( $_SERVER['HTTP_SEC_CH_UA_MOBILE'] ) ) : '';
+		$ua     = ( isset( $_SERVER['HTTP_USER_AGENT'] ) && is_string( $_SERVER['HTTP_USER_AGENT'] ) ) ? \sanitize_text_field( \wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
+
+		return $this->is_mobile_user_agent( $ua, $sec_ch );
+	}
+
+	private function can_serve_gzip( $html_file ) {
+		if ( ! $this->is_cache_gzip_enabled() ) {
+			return false;
+		}
+
+		$accept_encoding = ( isset( $_SERVER['HTTP_ACCEPT_ENCODING'] ) && is_string( $_SERVER['HTTP_ACCEPT_ENCODING'] ) ) ? \sanitize_text_field( \wp_unslash( $_SERVER['HTTP_ACCEPT_ENCODING'] ) ) : '';
+		if ( '' === $accept_encoding || false === stripos( $accept_encoding, 'gzip' ) ) {
+			return false;
+		}
+
+		$zlib = ini_get( 'zlib.output_compression' );
+		if ( ! empty( $zlib ) && 'off' !== strtolower( (string) $zlib ) && '0' !== (string) $zlib ) {
+			return false;
+		}
+
+		if ( function_exists( 'ob_list_handlers' ) && in_array( 'ob_gzhandler', ob_list_handlers(), true ) ) {
+			return false;
+		}
+
+		$gz_file = $html_file . '.gz';
+		if ( ! file_exists( $gz_file ) || ! $this->is_safe_path( $gz_file ) ) {
+			return false;
+		}
+
+		$html_mtime = @filemtime( $html_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- concurrent purge may remove the file between existence check and stat.
+		$gz_mtime   = @filemtime( $gz_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- concurrent purge may remove the file between existence check and stat.
+		if ( false === $html_mtime || false === $gz_mtime || $gz_mtime < $html_mtime ) {
+			return false;
+		}
+
+		return true;
+	}
+
+	private function get_vary_header_value() {
+		$parts = array( 'Accept' );
+		if ( $this->is_cache_gzip_enabled() ) {
+			$parts[] = 'Accept-Encoding';
+		}
+		if ( $this->is_mobile_cache_enabled() ) {
+			$parts[] = 'User-Agent';
+		}
+
+		return implode( ', ', $parts );
+	}
+
+	private function get_cache_control_header_value( $expiration ) {
+		$expiration = max( 0, (int) $expiration );
+		$s_maxage   = $this->is_mobile_cache_enabled() ? 0 : $expiration;
+
+		return 'public, max-age=' . $expiration . ', s-maxage=' . $s_maxage;
 	}
 
 	/**
@@ -750,10 +941,11 @@ class Page_Cache {
 	/**
 	 * Checks if an active, unexpired static cache file exists on disk for a given URL.
 	 *
-	 * @param string $url Full canonical URL to test.
+	 * @param string $url    Full canonical URL to test.
+	 * @param string $device Optional device bucket ('desktop' or 'mobile'). Default 'desktop'.
 	 * @return bool True if cached file exists and has not expired.
 	 */
-	public function is_url_cached( $url ) {
+	public function is_url_cached( $url, $device = 'desktop' ) {
 		if ( empty( $url ) || ! is_string( $url ) ) {
 			return false;
 		}
@@ -762,8 +954,9 @@ class Page_Cache {
 		$variants  = $this->get_accept_cache_variants();
 
 		foreach ( $variants as $variant ) {
-			$key  = $this->generate_cache_key( $url, $variant );
+			$key  = $this->generate_cache_key( $url, $variant, $device );
 			$file = $cache_dir . $key . '.html';
+			clearstatcache( true, $file );
 			if ( file_exists( $file ) && ! $this->is_cache_expired( $file ) ) {
 				return true;
 			}
@@ -777,12 +970,25 @@ class Page_Cache {
 	}
 
 	private function serve_cache( $file ) {
+		$serve_file = $file;
+		$serve_gzip = $this->can_serve_gzip( $file );
+		if ( $serve_gzip ) {
+			$serve_file = $file . '.gz';
+		}
+
 		if ( ! headers_sent() ) {
 			$expiration = $this->get_cache_expiration();
 			$this->send_accept_vary_header();
 			header( 'X-Cache-Status: HIT' );
-			header( 'Cache-Control: public, max-age=' . $expiration . ', s-maxage=' . $expiration );
+			header( 'Cache-Control: ' . $this->get_cache_control_header_value( $expiration ) );
 			header( 'X-Cache-Generated: yes' );
+			if ( $serve_gzip ) {
+				header( 'Content-Encoding: gzip' );
+				$gz_size = @filesize( $serve_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best-effort Content-Length on verified cache file.
+				if ( false !== $gz_size ) {
+					header( 'Content-Length: ' . $gz_size );
+				}
+			}
 			$options = get_option( 'fastlayer_options', array() );
 			if ( ! isset( $options['enable_security_headers'] ) || '1' === (string) $options['enable_security_headers'] ) {
 				header( 'X-Content-Type-Options: nosniff' );
@@ -793,8 +999,8 @@ class Page_Cache {
 				}
 			}
 		}
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- WP_Filesystem cannot stream; get_contents() would load the whole cached page into memory. readfile() streams the verified cache file and the request ends here.
-		readfile( $file );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- WP_Filesystem cannot stream; get_contents() would load the whole cached page into memory. readfile() streams the verified cache file and the request ends here.
+		readfile( $serve_file );
 		exit;
 	}
 
@@ -877,6 +1083,7 @@ class Page_Cache {
 		if ( '' !== $block_reason ) {
 			$this->debug_trace['skip_reason'] = $block_reason;
 			$this->maybe_persist_debug_trace();
+			$this->record_cache_block_notice( $block_reason, $url );
 			\fastlayer_debug_log( 'WP FastLayer: save_cache skipping save, response not storable: ' . $block_reason );
 			return;
 		}
@@ -928,7 +1135,7 @@ class Page_Cache {
 			return;
 		}
 
-		$written = $this->write_cache_file( $cache_file, $content );
+		$written = $this->write_cache_entry( $cache_file, $content );
 		if ( false === $written ) {
 			$error                            = error_get_last();
 			$this->debug_trace['save_result'] = 'write_failure';
@@ -937,11 +1144,52 @@ class Page_Cache {
 			return;
 		}
 
+		if ( false !== \get_transient( 'fastlayer_cache_block_notice' ) ) {
+			\delete_transient( 'fastlayer_cache_block_notice' );
+		}
+
 		$exists                           = \file_exists( $cache_file ) ? 'yes' : 'no';
 		$this->debug_trace['save_result'] = 'wrote_cache';
 		$this->debug_trace['cache_file']  = \wp_normalize_path( $cache_file );
 		$this->maybe_persist_debug_trace();
 		\fastlayer_debug_log( 'WP FastLayer: save_cache wrote cache file: ' . \wp_normalize_path( $cache_file ) . ' (' . \size_format( $written ) . ') ; exists: ' . $exists );
+	}
+
+	/**
+	 * Writes the .html cache entry and, when pre-compression is enabled, its
+	 * sibling .html.gz artifact atomically.
+	 *
+	 * The .html file is renamed into place first and the .html.gz file second so
+	 * that filemtime( .html.gz ) >= filemtime( .html ) always holds for a fresh
+	 * gzip pair. If gzip creation is disabled or fails, any stale .html.gz is
+	 * deleted so the drop-in always serves fresh HTML.
+	 *
+	 * @param string $cache_file Final .html cache file path.
+	 * @param string $content    HTML to store.
+	 * @return int|false Bytes written to the .html file, or false on failure.
+	 */
+	private function write_cache_entry( $cache_file, $content ) {
+		$written = $this->write_cache_file( $cache_file, $content );
+		if ( false === $written ) {
+			return false;
+		}
+
+		$gz_file = $cache_file . '.gz';
+		if ( $this->is_cache_gzip_enabled() && function_exists( 'gzencode' ) ) {
+			$compressed = gzencode( $content, 6 );
+			if ( is_string( $compressed ) && '' !== $compressed ) {
+				$gz_written = $this->write_cache_file( $gz_file, $compressed );
+				if ( false === $gz_written && file_exists( $gz_file ) ) {
+					\wp_delete_file( $gz_file );
+				}
+			} elseif ( file_exists( $gz_file ) ) {
+				\wp_delete_file( $gz_file );
+			}
+		} elseif ( file_exists( $gz_file ) ) {
+			\wp_delete_file( $gz_file );
+		}
+
+		return $written;
 	}
 
 	/**
@@ -1001,6 +1249,11 @@ class Page_Cache {
 	 *
 	 * @return string
 	 */
+	private function is_php_session_cache_block_ignored() {
+		$options = \get_option( 'fastlayer_options', array() );
+		return isset( $options['ignore_php_session_cache_block'] ) && '1' === (string) $options['ignore_php_session_cache_block'];
+	}
+
 	private function get_unstoreable_response_reason() {
 		$status = (int) \http_response_code();
 		if ( $status > 0 && 200 !== $status ) {
@@ -1011,6 +1264,8 @@ class Page_Cache {
 			return '';
 		}
 
+		$ignore_php_session = $this->is_php_session_cache_block_ignored();
+
 		foreach ( (array) \headers_list() as $header ) {
 			if ( ! \is_string( $header ) ) {
 				continue;
@@ -1019,7 +1274,10 @@ class Page_Cache {
 			$lower = \strtolower( $header );
 
 			if ( 0 === \strpos( $lower, 'cache-control:' ) ) {
-				if ( false !== \strpos( $lower, 'no-store' ) || false !== \strpos( $lower, 'private' ) ) {
+				if ( false !== \strpos( $lower, 'private' ) ) {
+					return 'cache_control';
+				}
+				if ( false !== \strpos( $lower, 'no-store' ) && ! $ignore_php_session ) {
 					return 'cache_control';
 				}
 
@@ -1034,6 +1292,10 @@ class Page_Cache {
 			$equals = \strpos( $cookie, '=' );
 			$name   = strtolower( ( false === $equals ) ? $cookie : \substr( $cookie, 0, $equals ) );
 			$name   = \trim( $name );
+
+			if ( $ignore_php_session && 'phpsessid' === $name ) {
+				continue;
+			}
 
 			foreach ( $this->session_cookie_prefixes() as $prefix ) {
 				if ( '' !== $name && 0 === \strpos( $name, $prefix ) ) {
@@ -1062,6 +1324,61 @@ class Page_Cache {
 			'phpsessid',
 			'laravel_session',
 			'ci_session',
+		);
+	}
+
+	/**
+	 * Records a short-lived admin-visible notice when an otherwise cacheable
+	 * guest response is blocked from being cached by response headers.
+	 *
+	 * @param string $block_reason Reason returned by get_unstoreable_response_reason().
+	 * @param string $url          Current request URL.
+	 * @return void
+	 */
+	private function record_cache_block_notice( $block_reason, $url ) {
+		if ( \is_user_logged_in() || ! \in_array( $block_reason, array( 'cache_control', 'session_cookie' ), true ) ) {
+			return;
+		}
+
+		$details = array();
+		if ( \function_exists( 'headers_list' ) ) {
+			foreach ( (array) \headers_list() as $header ) {
+				if ( ! \is_string( $header ) ) {
+					continue;
+				}
+				$lower = \strtolower( $header );
+				if ( 0 === \strpos( $lower, 'cache-control:' ) && ( false !== \strpos( $lower, 'no-store' ) || false !== \strpos( $lower, 'private' ) ) ) {
+					$details[] = \sanitize_text_field( \trim( $header ) );
+				} elseif ( 0 === \strpos( $lower, 'set-cookie:' ) ) {
+					$cookie = \trim( \substr( $header, 11 ) );
+					$equals = \strpos( $cookie, '=' );
+					$name   = \trim( ( false === $equals ) ? $cookie : \substr( $cookie, 0, $equals ) );
+					$lname  = \strtolower( $name );
+					foreach ( $this->session_cookie_prefixes() as $prefix ) {
+						if ( '' !== $lname && 0 === \strpos( $lname, $prefix ) ) {
+							$details[] = 'Set-Cookie: ' . \sanitize_text_field( $name );
+							break;
+						}
+					}
+				}
+			}
+		}
+
+		$detail   = \substr( \implode( '; ', \array_unique( $details ) ), 0, 220 );
+		$existing = \get_transient( 'fastlayer_cache_block_notice' );
+		if ( \is_array( $existing ) && isset( $existing['reason'], $existing['detail'] ) && $existing['reason'] === $block_reason && $existing['detail'] === $detail ) {
+			return;
+		}
+
+		\set_transient(
+			'fastlayer_cache_block_notice',
+			array(
+				'reason' => $block_reason,
+				'detail' => $detail,
+				'url'    => \esc_url_raw( (string) $url ),
+				'time'   => \time(),
+			),
+			HOUR_IN_SECONDS
 		);
 	}
 
@@ -1187,7 +1504,7 @@ class Page_Cache {
 			return;
 		}
 
-		header( 'Vary: Accept', false );
+		header( 'Vary: ' . $this->get_vary_header_value() );
 	}
 
 	public function enqueue_frontend_debug_script() {
@@ -1262,31 +1579,184 @@ class Page_Cache {
 			|| 0 === strpos( $realpath, $base . '/' );
 	}
 
+	/**
+	 * Handles post status transitions (publish, unpublish, trash, private).
+	 *
+	 * Draft-to-draft edits do not touch the front-end cache. Any transition
+	 * involving 'publish' (entering, staying in, or leaving 'publish') queues a
+	 * smart partial purge of the post and its archives.
+	 *
+	 * @param string   $new_status New post status.
+	 * @param string   $old_status Previous post status.
+	 * @param \WP_Post $post       Post object.
+	 * @return void
+	 */
+	public function on_transition_post_status( $new_status, $old_status, $post ) {
+		if ( ! $post instanceof \WP_Post ) {
+			return;
+		}
+
+		if ( wp_is_post_revision( $post->ID ) || wp_is_post_autosave( $post->ID ) ) {
+			return;
+		}
+
+		if ( in_array( $post->post_type, array( 'nav_menu_item', 'custom_css' ), true ) ) {
+			$this->queue_full_purge();
+			return;
+		}
+
+		if ( in_array( $post->post_type, array( 'revision', 'customize_changeset', 'oembed_cache' ), true ) ) {
+			return;
+		}
+
+		if ( 'publish' !== $new_status && 'publish' !== $old_status ) {
+			return;
+		}
+
+		$this->queue_post_for_purge( $post->ID, true );
+	}
+
 	public function clear_cache_on_post_update( $post_id, $post ) {
 		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) {
 			return;
 		}
 
-		if ( $this->is_cacheable_post( $post ) ) {
-			$this->clear_cache_by_post( $post_id );
+		if ( ! $post instanceof \WP_Post ) {
+			$post = get_post( $post_id );
+		}
+
+		if ( ! $post instanceof \WP_Post ) {
 			return;
 		}
 
-		$this->clear_all_cache();
+		if ( in_array( $post->post_type, array( 'nav_menu_item', 'custom_css' ), true ) ) {
+			$this->queue_full_purge();
+			return;
+		}
+
+		if ( $this->is_cacheable_post( $post ) ) {
+			$this->queue_post_for_purge( $post->ID, false );
+		}
 	}
 
 	public function clear_cache_on_post_delete( $post_id ) {
-		$this->clear_cache_by_post( $post_id );
+		$this->queue_post_for_purge( $post_id, true );
 	}
 
 	public function clear_cache_on_comment( $comment_id ) {
 		$comment = get_comment( $comment_id );
 		if ( $comment && ! empty( $comment->comment_post_ID ) ) {
-			$this->clear_cache_by_post( $comment->comment_post_ID );
+			$this->queue_post_for_purge( $comment->comment_post_ID, false );
 			return;
 		}
 
-		$this->clear_all_cache();
+		$this->queue_full_purge();
+	}
+
+	/**
+	 * Purges the parent post when a comment is approved, unapproved, trashed or spammed.
+	 *
+	 * @param string      $new_status New comment status.
+	 * @param string      $old_status Previous comment status.
+	 * @param \WP_Comment $comment    Comment object.
+	 * @return void
+	 */
+	public function on_transition_comment_status( $new_status, $old_status, $comment ) {
+		if ( $new_status === $old_status ) {
+			return;
+		}
+
+		if ( is_object( $comment ) && ! empty( $comment->comment_post_ID ) ) {
+			$this->queue_post_for_purge( (int) $comment->comment_post_ID, false );
+		}
+	}
+
+	/**
+	 * Purges affected product, shop and category URLs on WooCommerce stock/product updates.
+	 *
+	 * @param mixed $product WC_Product instance or product ID.
+	 * @return void
+	 */
+	public function on_woocommerce_product_change( $product ) {
+		$product_id = 0;
+		if ( is_numeric( $product ) ) {
+			$product_id = (int) $product;
+		} elseif ( is_object( $product ) ) {
+			if ( method_exists( $product, 'is_type' ) && $product->is_type( 'variation' ) && method_exists( $product, 'get_parent_id' ) ) {
+				$product_id = (int) $product->get_parent_id();
+			} elseif ( method_exists( $product, 'get_id' ) ) {
+				$product_id = (int) $product->get_id();
+			}
+		}
+
+		if ( $product_id > 0 ) {
+			$this->queue_post_for_purge( $product_id, true );
+		}
+
+		if ( function_exists( 'wc_get_page_id' ) ) {
+			$shop_id = (int) \wc_get_page_id( 'shop' );
+			if ( $shop_id > 0 ) {
+				$shop_url = get_permalink( $shop_id );
+				if ( is_string( $shop_url ) && '' !== $shop_url ) {
+					$this->queue_url_for_purge( $shop_url );
+					foreach ( $this->get_paginated_urls( $shop_url ) as $paged_url ) {
+						$this->queue_url_for_purge( $paged_url );
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Purges cached pages when Elementor saves a document or global template/kit.
+	 *
+	 * @param int $post_id Saved Elementor document post ID.
+	 * @return void
+	 */
+	public function on_elementor_after_save( $post_id ) {
+		$post_id = (int) $post_id;
+		if ( $post_id <= 0 ) {
+			return;
+		}
+
+		$post_type = get_post_type( $post_id );
+		if ( 'elementor_library' === $post_type ) {
+			// Global Header, Footer, Kit, or Theme Builder template affects the whole site.
+			$this->queue_full_purge();
+			return;
+		}
+
+		$this->queue_post_for_purge( $post_id, true );
+	}
+
+	/**
+	 * Queues a full cache purge when Elementor regenerates its CSS & data cache.
+	 *
+	 * @return void
+	 */
+	public function on_elementor_clear_cache() {
+		$this->queue_full_purge();
+	}
+
+	/**
+	 * Purges a page when Beaver Builder, Brizy, or another visual builder saves a layout.
+	 *
+	 * @param mixed $post_or_id Saved post ID or WP_Post object.
+	 * @return void
+	 */
+	public function on_builder_post_saved( $post_or_id ) {
+		$post_id = 0;
+		if ( is_numeric( $post_or_id ) ) {
+			$post_id = (int) $post_or_id;
+		} elseif ( is_object( $post_or_id ) && isset( $post_or_id->ID ) ) {
+			$post_id = (int) $post_or_id->ID;
+		}
+
+		if ( $post_id > 0 ) {
+			$this->queue_post_for_purge( $post_id, true );
+		} else {
+			$this->queue_full_purge();
+		}
 	}
 
 	private function is_cacheable_post( $post ) {
@@ -1301,24 +1771,228 @@ class Page_Cache {
 		return ! in_array( $post->post_type, array( 'revision', 'nav_menu_item', 'custom_css', 'customize_changeset', 'oembed_cache' ), true );
 	}
 
-	private function clear_cache_by_post( $post_id ) {
-		$post = get_post( $post_id );
-		if ( ! $post || ! $this->is_cacheable_post( $post ) ) {
-			return;
+	/**
+	 * Builds paginated URL variants (/page/2/ .. /page/N/) for an archive or index URL.
+	 *
+	 * @param string $base_url Base archive URL.
+	 * @return array<int,string>
+	 */
+	private function get_paginated_urls( $base_url ) {
+		$base_url = trim( (string) $base_url );
+		if ( '' === $base_url || false !== strpos( $base_url, '?' ) ) {
+			return array();
 		}
+
+		$urls    = array();
+		$trimmed = \trailingslashit( $base_url );
+		for ( $page = 2; $page <= self::PURGE_PAGINATION_DEPTH; $page++ ) {
+			$urls[] = $trimmed . 'page/' . $page . '/';
+		}
+
+		return $urls;
+	}
+
+	/**
+	 * Computes the full set of URLs affected by a change to a post.
+	 *
+	 * Includes: post permalink, home page (+ pages 2-3), posts page (+ pages 2-3),
+	 * post type archive (+ pages 2-3), every public taxonomy term archive assigned
+	 * to the post (+ pages 2-3), and the author archive (+ pages 2-3).
+	 *
+	 * @param \WP_Post|int $post              Post object or ID.
+	 * @param bool         $allow_non_publish Whether trashed/unpublished posts are eligible.
+	 * @return array<int,string>
+	 */
+	private function get_urls_for_post_purge( $post, $allow_non_publish = false ) {
+		if ( ! $post instanceof \WP_Post ) {
+			$post = get_post( $post );
+		}
+
+		if ( ! $post instanceof \WP_Post ) {
+			return array();
+		}
+
+		if ( in_array( $post->post_type, array( 'revision', 'nav_menu_item', 'custom_css', 'customize_changeset', 'oembed_cache' ), true ) ) {
+			return array();
+		}
+
+		if ( ! $allow_non_publish && 'publish' !== $post->post_status ) {
+			return array();
+		}
+
+		$urls = array();
 
 		$permalink = get_permalink( $post );
-		if ( false !== $permalink && '' !== $permalink ) {
-			$this->clear_cache_by_url( $permalink );
+		if ( is_string( $permalink ) && '' !== $permalink ) {
+			$urls[] = $permalink;
 		}
 
-		$this->clear_cache_by_url( home_url( '/' ) );
+		$home_url = home_url( '/' );
+		if ( is_string( $home_url ) && '' !== $home_url ) {
+			$urls[] = $home_url;
+			$urls   = array_merge( $urls, $this->get_paginated_urls( $home_url ) );
+		}
+
+		$posts_page_id = (int) \get_option( 'page_for_posts', 0 );
+		if ( $posts_page_id > 0 ) {
+			$posts_page_url = get_permalink( $posts_page_id );
+			if ( is_string( $posts_page_url ) && '' !== $posts_page_url ) {
+				$urls[] = $posts_page_url;
+				$urls   = array_merge( $urls, $this->get_paginated_urls( $posts_page_url ) );
+			}
+		}
 
 		if ( function_exists( 'get_post_type_archive_link' ) ) {
 			$archive_url = get_post_type_archive_link( $post->post_type );
-			if ( $archive_url ) {
-				$this->clear_cache_by_url( $archive_url );
+			if ( is_string( $archive_url ) && '' !== $archive_url ) {
+				$urls[] = $archive_url;
+				$urls   = array_merge( $urls, $this->get_paginated_urls( $archive_url ) );
 			}
+		}
+
+		if ( function_exists( 'get_object_taxonomies' ) && function_exists( 'wp_get_post_terms' ) && function_exists( 'get_term_link' ) ) {
+			$taxonomies = get_object_taxonomies( $post->post_type, 'objects' );
+			if ( is_array( $taxonomies ) ) {
+				foreach ( $taxonomies as $tax_name => $tax_obj ) {
+					if ( is_object( $tax_obj ) && empty( $tax_obj->public ) && empty( $tax_obj->publicly_queryable ) ) {
+						continue;
+					}
+					$terms = wp_get_post_terms( $post->ID, $tax_name );
+					if ( is_array( $terms ) && ! is_wp_error( $terms ) ) {
+						foreach ( $terms as $term ) {
+							$term_link = get_term_link( $term );
+							if ( is_string( $term_link ) && '' !== $term_link && ! is_wp_error( $term_link ) ) {
+								$urls[] = $term_link;
+								$urls   = array_merge( $urls, $this->get_paginated_urls( $term_link ) );
+							}
+						}
+					}
+				}
+			}
+		}
+
+		if ( ! empty( $post->post_author ) && function_exists( 'get_author_posts_url' ) ) {
+			$author_url = get_author_posts_url( (int) $post->post_author );
+			if ( is_string( $author_url ) && '' !== $author_url ) {
+				$urls[] = $author_url;
+				$urls   = array_merge( $urls, $this->get_paginated_urls( $author_url ) );
+			}
+		}
+
+		/**
+		 * Filters the list of URLs queued for partial purge when a post changes.
+		 *
+		 * @param array<int,string> $urls Candidate URLs to purge.
+		 * @param \WP_Post          $post Post object.
+		 */
+		$urls = \apply_filters( 'fastlayer_post_purge_urls', $urls, $post );
+
+		$deduped = array();
+		if ( is_array( $urls ) ) {
+			foreach ( $urls as $candidate ) {
+				if ( is_string( $candidate ) && '' !== trim( $candidate ) ) {
+					$deduped[ trim( $candidate ) ] = true;
+				}
+			}
+		}
+
+		return array_keys( $deduped );
+	}
+
+	/**
+	 * Queues all URLs affected by a post change into the request-level aggregator.
+	 *
+	 * @param int  $post_id           Post ID.
+	 * @param bool $allow_non_publish Whether trashed/deleted posts are included.
+	 * @return void
+	 */
+	private function queue_post_for_purge( $post_id, $allow_non_publish = false ) {
+		$post_id = (int) $post_id;
+		if ( $post_id <= 0 || $this->pending_full_purge ) {
+			return;
+		}
+
+		if ( isset( $this->processed_post_ids[ $post_id ] ) ) {
+			return;
+		}
+		$this->processed_post_ids[ $post_id ] = true;
+
+		$urls = $this->get_urls_for_post_purge( $post_id, $allow_non_publish );
+		foreach ( $urls as $url ) {
+			$this->queue_url_for_purge( $url );
+		}
+	}
+
+	/**
+	 * Adds one URL to the request-level purge set; collapses to full purge above the cap.
+	 *
+	 * @param string $url URL to purge at shutdown.
+	 * @return void
+	 */
+	public function queue_url_for_purge( $url ) {
+		if ( $this->pending_full_purge || ! is_string( $url ) ) {
+			return;
+		}
+
+		$url = trim( $url );
+		if ( '' === $url ) {
+			return;
+		}
+
+		$this->pending_purge_urls[ $url ] = true;
+
+		if ( count( $this->pending_purge_urls ) > self::PURGE_AGGREGATOR_MAX_URLS ) {
+			$this->queue_full_purge();
+		}
+	}
+
+	/**
+	 * Marks the current request for a single full-site cache purge at shutdown.
+	 *
+	 * @return void
+	 */
+	public function queue_full_purge() {
+		$this->pending_full_purge = true;
+		$this->pending_purge_urls = array();
+	}
+
+	/**
+	 * Executes all aggregated purges once at shutdown (or when invoked explicitly).
+	 *
+	 * @return string One of: 'noop', 'partial', 'full'.
+	 */
+	public function flush_pending_purges() {
+		if ( $this->pending_full_purge ) {
+			$this->pending_full_purge = false;
+			$this->pending_purge_urls = array();
+			$this->processed_post_ids = array();
+			$this->clear_all_cache();
+			return 'full';
+		}
+
+		if ( empty( $this->pending_purge_urls ) ) {
+			return 'noop';
+		}
+
+		$urls                     = array_keys( $this->pending_purge_urls );
+		$this->pending_purge_urls = array();
+		$this->processed_post_ids = array();
+
+		foreach ( $urls as $url ) {
+			$this->clear_cache_by_url( $url );
+		}
+
+		if ( $this->is_preload_enabled() ) {
+			$this->preload_urls( $urls, 'partial_purge' );
+		}
+
+		return 'partial';
+	}
+
+	private function clear_cache_by_post( $post_id ) {
+		$urls = $this->get_urls_for_post_purge( $post_id, true );
+		foreach ( $urls as $url ) {
+			$this->clear_cache_by_url( $url );
 		}
 	}
 
@@ -1351,9 +2025,6 @@ class Page_Cache {
 				$stats['bytes_deleted'] += (int) $item->getSize();
 				++$stats['files_deleted'];
 				wp_delete_file( $item->getPathname() );
-				if ( file_exists( $item->getPathname() ) ) {
-					@unlink( $item->getPathname() );
-				}
 				continue;
 			}
 
@@ -1365,7 +2036,7 @@ class Page_Cache {
 		return $stats;
 	}
 
-	public function clear_all_cache() {
+	public function clear_all_cache( $schedule_preload = true ) {
 		if ( class_exists( 'FastLayer\\Bootstrap' ) ) {
 			Bootstrap::flush_all_minified_assets();
 		}
@@ -1373,7 +2044,7 @@ class Page_Cache {
 		if ( ! is_dir( $this->cache_dir ) ) {
 			$this->purge_third_party_host_caches();
 			delete_transient( 'fastlayer_auto_critical_css' );
-			if ( $this->is_preload_enabled() ) {
+			if ( $schedule_preload && $this->is_preload_enabled() ) {
 				$this->release_preload_lock();
 				$this->release_preload_batch_lock();
 				$this->preload_cache( 'clear_all_cache' );
@@ -1389,9 +2060,15 @@ class Page_Cache {
 		}
 
 		$this->purge_third_party_host_caches();
-		delete_transient( 'fastlayer_auto_critical_css' );
+		if ( class_exists( 'FastLayer\\Optimizer' ) ) {
+			foreach ( Optimizer::get_critical_css_transient_keys() as $ccss_key ) {
+				delete_transient( $ccss_key );
+			}
+		} else {
+			delete_transient( 'fastlayer_auto_critical_css' );
+		}
 
-		if ( $this->is_preload_enabled() ) {
+		if ( $schedule_preload && $this->is_preload_enabled() ) {
 			$this->release_preload_lock();
 			$this->release_preload_batch_lock();
 			$this->preload_cache( 'clear_all_cache' );
@@ -1410,11 +2087,11 @@ class Page_Cache {
 					continue;
 				}
 
-				// Only cached pages are purgeable. config.json, sites.json,
-				// sites/*.json, .htaccess and index.php must survive a clear:
-				// the drop-in depends on them and rewriting config after a
+				// Only cached pages (.html and .html.gz) are purgeable. config.json,
+				// sites.json, sites/*.json, .htaccess and index.php must survive a
+				// clear: the drop-in depends on them and rewriting config after a
 				// purge is not guaranteed on every code path.
-				if ( 'html' !== strtolower( $file->getExtension() ) ) {
+				if ( ! in_array( strtolower( $file->getExtension() ), self::CACHE_FILE_EXTENSIONS, true ) ) {
 					continue;
 				}
 
@@ -1439,11 +2116,16 @@ class Page_Cache {
 	}
 
 	public function clear_cache_by_url( $url ) {
+		$cache_dir = \trailingslashit( \wp_normalize_path( $this->cache_dir ) );
 		foreach ( $this->get_accept_cache_variants() as $variant ) {
-			$cache_key  = $this->generate_cache_key( $url, $variant );
-			$cache_file = $this->cache_dir . $cache_key . '.html';
-			if ( file_exists( $cache_file ) ) {
-				wp_delete_file( $cache_file );
+			foreach ( array( 'desktop', 'mobile' ) as $device ) {
+				$cache_key = $this->generate_cache_key( $url, $variant, $device );
+				foreach ( array( '.html', '.html.gz' ) as $suffix ) {
+					$cache_file = $cache_dir . $cache_key . $suffix;
+					if ( file_exists( $cache_file ) ) {
+						wp_delete_file( $cache_file );
+					}
+				}
 			}
 		}
 
@@ -1594,6 +2276,94 @@ class Page_Cache {
 	}
 
 	/**
+	 * Queues a targeted set of purged URLs for background re-warming without
+	 * re-crawling the entire sitemap.
+	 *
+	 * If a preload job is already active, the URLs are merged at the front of its
+	 * queue (deduplicated and capped at PRELOAD_MAX_URLS). Otherwise a lightweight
+	 * preload job is started with queue_built = true.
+	 *
+	 * @param array<int,string> $urls   URLs to warm.
+	 * @param string            $source Job source label for diagnostics.
+	 * @return string One of: started, merged, disabled, noop, busy.
+	 */
+	public function preload_urls( $urls, $source = 'partial_purge' ) {
+		if ( ! $this->is_preload_enabled() ) {
+			return 'disabled';
+		}
+
+		if ( ! is_array( $urls ) || empty( $urls ) ) {
+			return 'noop';
+		}
+
+		$warmable = array();
+		$seen     = array();
+		foreach ( $urls as $url ) {
+			if ( ! is_string( $url ) ) {
+				continue;
+			}
+			$url = \esc_url_raw( trim( $url ) );
+			if ( '' === $url || isset( $seen[ $url ] ) ) {
+				continue;
+			}
+			if ( ! $this->is_preloadable_url( $url ) ) {
+				continue;
+			}
+			$seen[ $url ] = true;
+			$warmable[]   = $url;
+			if ( count( $warmable ) >= self::PRELOAD_MAX_URLS ) {
+				break;
+			}
+		}
+
+		if ( empty( $warmable ) ) {
+			return 'noop';
+		}
+
+		$state = $this->get_preload_state();
+		if ( $this->is_preload_job_active( $state ) ) {
+			$existing_queue = isset( $state['queue'] ) && is_array( $state['queue'] ) ? $state['queue'] : array();
+			$merged         = array_values( array_unique( array_merge( $warmable, $existing_queue ) ) );
+			if ( count( $merged ) > self::PRELOAD_MAX_URLS ) {
+				$merged = array_slice( $merged, 0, self::PRELOAD_MAX_URLS );
+			}
+			$added_count         = max( 0, count( $merged ) - count( $existing_queue ) );
+			$state['queue']      = $merged;
+			$state['total']      = ( isset( $state['total'] ) ? (int) $state['total'] : 0 ) + $added_count;
+			$state['updated_at'] = time();
+			$this->save_preload_state( $state );
+			$this->schedule_preload_batch();
+			return 'merged';
+		}
+
+		if ( ! $this->acquire_preload_lock( $source ) ) {
+			return 'busy';
+		}
+
+		$this->save_preload_state(
+			array(
+				'status'      => 'queued',
+				'queue_built' => true,
+				'total'       => count( $warmable ),
+				'processed'   => 0,
+				'succeeded'   => 0,
+				'failed'      => 0,
+				'queue'       => $warmable,
+				'errors'      => array(),
+				'source'      => $source,
+				'message'     => __( 'Targeted cache warming queued for recently updated pages.', 'fastlayer' ),
+				'started_at'  => time(),
+				'updated_at'  => time(),
+				'finished_at' => 0,
+			)
+		);
+
+		$this->schedule_preload_batch();
+
+		return 'started';
+	}
+
+	/**
 	 * Warms one bounded batch of the queued pages.
 	 *
 	 * The batch stops on whichever limit is reached first, the page count or the
@@ -1731,7 +2501,8 @@ class Page_Cache {
 			// This ends the batch only. It never ends the job: a page that is
 			// slow or unresponsive must not be able to strand the pages queued
 			// behind it, so the remaining queue is carried into the next batch.
-			if ( $elapsed >= self::PRELOAD_URL_SLOW_SECONDS ) {
+			$slow_threshold = self::PRELOAD_URL_SLOW_SECONDS * ( $this->is_mobile_cache_enabled() ? 2 : 1 );
+			if ( $elapsed >= $slow_threshold ) {
 				$yield_reason = 'contended';
 				break;
 			}
@@ -1832,8 +2603,14 @@ class Page_Cache {
 	 * A job counts as active while it still holds a live job lock. The lock is
 	 * what prevents two jobs from running at once, so it, and not the recorded
 	 * status alone, is the authority on whether work is in flight.
+	 *
+	 * @param array|null $state Optional preload state array.
+	 * @return bool
 	 */
-	private function is_preload_job_active( $state ) {
+	public function is_preload_job_active( $state = null ) {
+		if ( ! is_array( $state ) ) {
+			$state = $this->get_preload_state();
+		}
 		if ( empty( $state['status'] ) ) {
 			return false;
 		}
@@ -1842,7 +2619,47 @@ class Page_Cache {
 			return false;
 		}
 
-		return $this->is_preload_lock_live();
+		if ( ! $this->is_preload_lock_live() ) {
+			return false;
+		}
+
+		// If the job has not made any update within 2x the batch lock TTL and no
+		// batch lock or scheduled cron event is live, treat it as abandoned so
+		// users are not stuck unable to restart preload for 15 minutes.
+		$updated_at = isset( $state['updated_at'] ) ? (int) $state['updated_at'] : 0;
+		if ( $updated_at > 0 && ( time() - $updated_at ) > ( self::PRELOAD_BATCH_LOCK_TTL * 2 ) && ! $this->is_another_preload_batch_live() && ! \wp_next_scheduled( $this->preload_batch_hook ) ) {
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Transitions an abandoned queued/running preload state to stopped when its lock
+	 * has expired or gone stale so admin UI polling can stop cleanly.
+	 *
+	 * @return array
+	 */
+	public function sync_stale_preload_state() {
+		$state = $this->get_preload_state();
+		if ( ! empty( $state['status'] ) && in_array( $state['status'], array( 'queued', 'running' ), true ) && ! $this->is_preload_job_active( $state ) ) {
+			$processed            = isset( $state['processed'] ) ? (int) $state['processed'] : 0;
+			$total                = isset( $state['total'] ) ? (int) $state['total'] : 0;
+			$state['status']      = 'stopped';
+			$state['finished_at'] = time();
+			$state['updated_at']  = time();
+			$state['message']     = sprintf(
+				/* translators: 1: processed URLs, 2: total URLs */
+				__( 'Background preload paused after warming %1$d of %2$d URLs because the cron worker stopped. Click Start Cache Warming to resume.', 'fastlayer' ),
+				$processed,
+				$total
+			);
+			$this->save_preload_state( $state );
+			$this->release_preload_batch_lock();
+			$this->release_preload_lock();
+		}
+
+		return $state;
 	}
 
 	private function is_preload_lock_live() {
@@ -1863,12 +2680,13 @@ class Page_Cache {
 		$locked_at = (int) \get_option( $this->preload_lock_option, 0 );
 
 		if ( $locked_at > 0 ) {
-			if ( ( time() - $locked_at ) < self::PRELOAD_LOCK_TTL ) {
+			$state = $this->get_preload_state();
+			if ( ( time() - $locked_at ) < self::PRELOAD_LOCK_TTL && $this->is_preload_job_active( $state ) ) {
 				return false;
 			}
 
-			// The previous job never finished, most likely because the process
-			// handling it was killed. Recover rather than staying blocked.
+			// The previous job never finished or went stale, most likely because
+			// the worker handling it stopped. Recover rather than staying blocked.
 			\delete_option( $this->preload_lock_option );
 		}
 
@@ -2395,11 +3213,40 @@ class Page_Cache {
 			return 'not_warmable';
 		}
 
-		// Fast-path: If an active static cache file already exists on disk, it is already warm.
-		if ( $this->is_url_cached( $url ) ) {
+		$mobile_enabled = $this->is_mobile_cache_enabled();
+		$desktop_warm   = $this->is_url_cached( $url, 'desktop' );
+		$mobile_warm    = ! $mobile_enabled || $this->is_url_cached( $url, 'mobile' );
+
+		// Fast-path: If every active device variant already exists on disk, it is warm.
+		if ( $desktop_warm && $mobile_warm ) {
 			return true;
 		}
 
+		if ( ! $desktop_warm ) {
+			$desktop_result = $this->fetch_preload_variant( $url, 'WP FastLayer Preloader' );
+			if ( true !== $desktop_result ) {
+				return $desktop_result;
+			}
+		}
+
+		if ( $mobile_enabled && ! $mobile_warm ) {
+			$mobile_result = $this->fetch_preload_variant( $url, self::PRELOAD_MOBILE_USER_AGENT );
+			if ( true !== $mobile_result ) {
+				return $mobile_result;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Performs one bounded HTTP GET to warm a single device variant of a URL.
+	 *
+	 * @param string $url        URL to warm.
+	 * @param string $user_agent User-Agent string (desktop or mobile).
+	 * @return true|string True on success, otherwise a failure reason.
+	 */
+	private function fetch_preload_variant( $url, $user_agent ) {
 		$response = \wp_remote_get(
 			$url,
 			array(
@@ -2407,7 +3254,7 @@ class Page_Cache {
 				'connect_timeout' => self::PRELOAD_URL_CONNECT_TIMEOUT,
 				'sslverify'       => \apply_filters( 'fastlayer_preload_sslverify', ! function_exists( 'wp_get_environment_type' ) || 'local' !== \wp_get_environment_type() ),
 				'redirection'     => 3,
-				'user-agent'      => 'WP FastLayer Preloader',
+				'user-agent'      => $user_agent,
 				// Warming must be counted by the page cache exactly like a visitor
 				// request would be, so this request is deliberately NOT marked as
 				// preload discovery. The marker is reserved for the sitemap reads,
@@ -2428,6 +3275,22 @@ class Page_Cache {
 		if ( ! $this->is_html_response( $response ) ) {
 			$this->clear_cache_by_url( $url );
 			return 'not_html';
+		}
+
+		$variant = ( self::PRELOAD_MOBILE_USER_AGENT === $user_agent ) ? 'mobile' : 'desktop';
+		if ( ! $this->is_url_cached( $url, $variant ) ) {
+			$cache_control = strtolower( (string) \wp_remote_retrieve_header( $response, 'cache-control' ) );
+			$set_cookie    = \wp_remote_retrieve_header( $response, 'set-cookie' );
+			$cookie_text   = is_array( $set_cookie ) ? strtolower( implode( '; ', $set_cookie ) ) : strtolower( (string) $set_cookie );
+
+			if ( false !== strpos( $cookie_text, 'phpsessid=' ) ) {
+				return 'cache_blocked_php_session';
+			}
+			if ( false !== strpos( $cache_control, 'no-store' ) || false !== strpos( $cache_control, 'private' ) ) {
+				return 'cache_blocked_no_store';
+			}
+
+			return 'not_cached';
 		}
 
 		return true;

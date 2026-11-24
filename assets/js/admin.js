@@ -1807,7 +1807,7 @@
         }
 
         /* -------------------------------------------------------------------------
-         * WP Rocket-Style Option Details & Examples Modal Hub
+         * Interactive Option Details & Examples Modal Hub
          * ---------------------------------------------------------------------- */
         var OPTION_GUIDES = {
             /* ===================== CACHE TAB ===================== */
@@ -1829,6 +1829,201 @@
                     }
                 ],
                 tip: 'If you update theme templates via FTP, click "Purge All Cache" in the top admin bar or Dashboard so visitors immediately see the new layout.'
+            },
+            enable_cache_gzip: {
+                title: 'Pre-Compressed Gzip Cache (.html.gz)',
+                category: 'Page Cache',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Writes an atomic .html.gz file alongside each cached HTML page so the drop-in streams pre-compressed responses directly to gzip-capable browsers without burning PHP CPU per request.',
+                recommendation: 'Enable when Page Caching is active. FastLayer automatically skips gzip output if zlib.output_compression or ob_gzhandler is already active to prevent double compression.',
+                examples: [
+                    {
+                        label: 'Response Headers on Gzip Cache Hit',
+                        code: 'X-Cache-Status: HIT\nContent-Encoding: gzip\nVary: Accept, Accept-Encoding'
+                    }
+                ],
+                tip: 'Clearing cache removes both .html and .html.gz files atomically.'
+            },
+            enable_mobile_cache: {
+                title: 'Separate Cache Files for Mobile Devices',
+                category: 'Page Cache',
+                impact: 'Medium Impact · Conditional',
+                impactType: 'optional',
+                overview: 'Splits cached HTML into separate desktop and mobile buckets using the same User-Agent and Sec-CH-UA-Mobile rules as WordPress wp_is_mobile(). Automatically activates when ImageKit CDN is enabled.',
+                recommendation: 'Enable if your theme or plugins serve different markup on mobile vs desktop. FastLayer emits Vary: User-Agent and s-maxage=0 so reverse proxies do not mix mobile and desktop responses.',
+                examples: [
+                    {
+                        label: 'Proxy-Safe Mobile Cache Headers',
+                        code: 'Vary: Accept, User-Agent\nCache-Control: public, max-age=36000, s-maxage=0'
+                    }
+                ],
+                tip: 'When enabled, cache preloading warms both desktop and mobile variants automatically.'
+            },
+            enable_browser_cache: {
+                title: 'Enable Browser Caching (.htaccess)',
+                category: 'Page Cache',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Writes safe <IfModule mod_expires.c> and Cache-Control directives into the site-root .htaccess file on Apache and LiteSpeed servers so repeat visitors load CSS, JS, fonts, and images from local browser cache.',
+                recommendation: 'Enable on Apache or LiteSpeed hosting. HTML stays at 0 seconds so updates show immediately while static assets cache for 1 year. Removed cleanly on deactivation.',
+                examples: [
+                    {
+                        label: 'Apache Marker Block',
+                        code: '# BEGIN FastLayer Browser Cache\n<IfModule mod_expires.c>\nExpiresActive On\n</IfModule>\n# END FastLayer Browser Cache'
+                    }
+                ],
+                tip: 'On Nginx servers, copy the Nginx snippet displayed in this section into your server block instead.'
+            },
+            enable_htaccess_gzip: {
+                title: 'Enable Server Gzip & Brotli Compression (.htaccess)',
+                category: 'Page Cache',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Adds <IfModule mod_deflate.c> and <IfModule mod_brotli.c> directives inside the FastLayer Browser Cache .htaccess block to compress CSS, JS, JSON, SVG, and font assets at the web server layer.',
+                recommendation: 'Enable on Apache or LiteSpeed servers when host-level compression is not already configured. Safe on servers without mod_brotli because every block is wrapped in <IfModule>.',
+                examples: [
+                    {
+                        label: 'Verify Compression in DevTools',
+                        code: 'Content-Encoding: gzip (or br)\nVary: Accept-Encoding'
+                    }
+                ],
+                tip: 'FastLayer automatically backs up .htaccess before writing and removes its directives on deactivation.'
+            },
+            enable_youtube_facade: {
+                title: 'Replace YouTube Iframes with Preview Facade',
+                category: 'Media',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Replaces heavy YouTube embed iframes with a lightweight thumbnail and accessible play button. The real iframe player only loads when a visitor clicks.',
+                recommendation: 'Enable on any site embedding YouTube videos. Saves 500 KB–1 MB of third-party scripts per video and dramatically improves LCP and TBT.',
+                examples: [
+                    {
+                        label: 'Skip Facade for a Specific Iframe',
+                        code: '<iframe src="https://www.youtube.com/embed/VIDEO_ID" data-no-lazy="1"></iframe>'
+                    }
+                ],
+                tip: 'Preconnects to YouTube on pointer hover so video playback starts immediately on click.'
+            },
+            enable_image_dimensions: {
+                title: 'Add Missing Image Dimensions (Zero CLS)',
+                category: 'Media',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Resolves intrinsic width and height for local images missing dimension attributes using zero-I/O filename sizing and bounded local file inspection, preventing Cumulative Layout Shift (CLS).',
+                recommendation: 'Safe to enable on every site. External URLs, SVGs, data URIs, and already-dimensioned images are automatically skipped.',
+                examples: [
+                    {
+                        label: 'Injected Attributes',
+                        code: '<img src="/wp-content/uploads/hero-1200x800.jpg" width="1200" height="800">'
+                    }
+                ],
+                tip: 'Never stores transients in wp_options and caps filesystem lookups at 50 per page.'
+            },
+            enable_lazyload_bg_images: {
+                title: 'Lazy Load CSS Background Images',
+                category: 'Media',
+                impact: 'Medium Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Defers off-screen inline background-image styles via IntersectionObserver while automatically preserving LCP hero backgrounds and logos.',
+                recommendation: 'Enable on pages with multiple background banners below the fold.',
+                examples: [
+                    {
+                        label: 'Opt Out a Specific Section',
+                        code: '<section class="banner skip-lazy" style="background-image:url(...)">'
+                    }
+                ],
+                tip: 'Add class names or image filenames to Lazy Load Exclusions if an above-the-fold background should load immediately.'
+            },
+            enable_js_delay_inline: {
+                title: 'Delay Raw HTML Third-Party Scripts',
+                category: 'JS Optimization',
+                impact: 'High Impact · Test Layout',
+                impactType: 'caution',
+                overview: 'Delays raw inline and hardcoded <script> tags matching safe analytics, tag manager, pixel, and chat widget patterns until first user interaction, with scoped listener replay and non-link click replay.',
+                recommendation: 'Test interactive widgets and analytics firing after enabling. Cookie consent managers (Cookiebot, CookieYes, Complianz, OneTrust, Borlabs, iubenda), JSON-LD, and document.write() scripts are never delayed.',
+                examples: [
+                    {
+                        label: 'Opt Out a Custom Inline Script',
+                        code: '<script data-no-delay="1">/* runs immediately */</script>'
+                    }
+                ],
+                tip: 'Requires Enable Smart JS Delay to be turned on.'
+            },
+            enable_google_fonts_local: {
+                title: 'Self-Host Google Fonts Locally',
+                category: 'Fonts',
+                impact: 'High Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Queues Google Fonts stylesheets for non-blocking background download into uploads/wp-fastlayer-fonts/ via WP-Cron, serving local .woff2 files with font-display: swap from your own origin.',
+                recommendation: 'Eliminates external fonts.googleapis.com / fonts.gstatic.com requests without slowing down first-visit TTFB.',
+                examples: [
+                    {
+                        label: 'Local Storage Directory',
+                        code: 'wp-content/uploads/wp-fastlayer-fonts/gf-<hash>.css'
+                    }
+                ],
+                tip: 'The local fonts folder survives normal page cache clears and is removed automatically on uninstall.'
+            },
+            enable_rucss_external: {
+                title: 'Prune Local External Stylesheets (RUCSS)',
+                category: 'HTML & CSS',
+                impact: 'Medium Impact · Test Layout',
+                impactType: 'caution',
+                overview: 'Applies FastLayer\'s conservative unused-CSS pruner to local external stylesheets and caches pruned copies under uploads/wp-fastlayer-min/rucss/ with automatic 7-day garbage collection.',
+                recommendation: 'Sheets containing @media, @supports, @keyframes, or unbalanced braces are kept byte-for-byte unchanged for layout safety.',
+                examples: [
+                    {
+                        label: 'Cache Directory & Cap',
+                        code: 'wp-content/uploads/wp-fastlayer-min/rucss/ (max 500 files, 7-day GC)'
+                    }
+                ],
+                tip: 'Requires Smart Unused CSS Engine (RUCSS) to be enabled.'
+            },
+            enable_cloudflare_addon: {
+                title: 'Enable Cloudflare Automatic Cache Purge',
+                category: 'Add-ons',
+                impact: 'High Impact · Conditional',
+                impactType: 'optional',
+                overview: 'Synchronizes FastLayer cache clears with Cloudflare edge caches in non-blocking batches of 30 URLs or full purge. API tokens are read exclusively from the FASTLAYER_CF_API_TOKEN constant in wp-config.php.',
+                recommendation: 'Enable if your domain is proxied through Cloudflare. Keep the token in wp-config.php so credentials never touch the database.',
+                examples: [
+                    {
+                        label: 'Define Token in wp-config.php',
+                        code: "define( 'FASTLAYER_CF_API_TOKEN', 'your-zone-cache-purge-token' );"
+                    }
+                ],
+                tip: 'Non-blocking 3-second timeout ensures post saves never stall if Cloudflare API is slow.'
+            },
+            enable_varnish_addon: {
+                title: 'Enable Varnish HTTP PURGE Sync',
+                category: 'Add-ons',
+                impact: 'High Impact · Conditional',
+                impactType: 'optional',
+                overview: 'Sends non-blocking HTTP PURGE requests with the site Host header to your local Varnish proxy whenever FastLayer clears a page or the full cache.',
+                recommendation: 'Enable only on servers running Varnish in front of Apache/Nginx.',
+                examples: [
+                    {
+                        label: 'Default Localhost Varnish',
+                        code: '127.0.0.1 (or 127.0.0.1:6081)'
+                    }
+                ],
+                tip: 'Ensure your Varnish VCL permits PURGE requests from localhost.'
+            },
+            enable_speculation_rules: {
+                title: 'Enable Browser Speculation Rules',
+                category: 'Add-ons',
+                impact: 'Medium Impact · Recommended',
+                impactType: 'recommended',
+                overview: 'Configures WordPress 6.8+ core Speculation Rules (or emits native <script type="speculationrules"> on earlier WP versions) using conservative prefetch by default and automatically stepping Instant Click aside.',
+                recommendation: 'Keep Conservative Prefetch selected to avoid analytics double-counting; opt into Prerender only after verifying analytics behavior.',
+                examples: [
+                    {
+                        label: 'Default Conservative Prefetch',
+                        code: '{"prefetch":[{"source":"document","eagerness":"conservative"}]}'
+                    }
+                ],
+                tip: 'Checkout, cart, my-account, admin, and logout URLs are automatically excluded.'
             },
             cache_expiration: {
                 title: 'Cache Expiration (Hours)',
@@ -3414,7 +3609,7 @@
             };
         }
 
-        // Only show "Details & Examples" button on fields that genuinely need exclusion patterns, URLs, handles, or advanced compatibility guidance (WP Rocket style)
+        // Only show "Details & Examples" button on fields that genuinely need exclusion patterns, URLs, handles, or advanced compatibility guidance
         var GUIDE_ENABLED_KEYS = {
             // CSS Tab
             enable_css_delivery: true,
@@ -4128,10 +4323,12 @@
                 enable_css_delivery: true,
                 enable_critical_css: true,
                 enable_rucss: true,
+                enable_rucss_external: true,
                 enable_js_combine: true,
                 enable_js_defer: true,
                 enable_js_async: true,
                 enable_js_smart_delay: true,
+                enable_js_delay_inline: true,
                 enable_script_manager: true
             };
 
@@ -4231,8 +4428,8 @@
                 proCount++;
             });
 
-            // Tag non-active Advanced Rules tab in top nav for Beginner View
-            $('.wpfl-top-nav a[href*="wp-fastlayer-advanced"]:not(.is-active)').each(function () {
+            // Tag non-active Advanced Rules tab in sidebar nav for Beginner View
+            $('.wpfl-page-navigation a[href*="wp-fastlayer-advanced"]:not(.is-active)').each(function () {
                 $(this).addClass('wpfl-is-pro-nav');
             });
 
@@ -4358,6 +4555,8 @@
                 var status = state.status || 'idle';
                 var total = parseInt(state.total, 10) || 0;
                 var processed = parseInt(state.processed, 10) || 0;
+                var failed = parseInt(state.failed, 10) || 0;
+                var firstErrorReason = (state.errors && state.errors.length && state.errors[0].reason) ? state.errors[0].reason : '';
 
                 var discoveredTotal = (res.discovered !== undefined) ? parseInt(res.discovered, 10) : total;
                 var actualCached = (res.cached !== undefined) ? parseInt(res.cached, 10) : (parseInt(res.files, 10) || 0);
@@ -4395,7 +4594,11 @@
                     $startBtn.prop('disabled', true);
                     $startText.text('Warming in Progress...');
                     $headline.text('Background Preload Warming In Progress');
-                    $desc.text('Warmed ' + actualCached + ' of ' + discoveredTotal + ' discovered URLs. Continuing in background.');
+                    if (failed > 0 && actualCached === 0) {
+                        $desc.text('Processed ' + processed + ' of ' + (total || discoveredTotal) + ' URLs (0 cached on disk, ' + failed + ' blocked/failed' + (firstErrorReason ? ': ' + firstErrorReason : '') + ').');
+                    } else {
+                        $desc.text('Warmed ' + actualCached + ' of ' + discoveredTotal + ' discovered URLs (' + processed + ' of ' + (total || discoveredTotal) + ' processed). Continuing in background.');
+                    }
                     $queueMsg.text(remaining + ' URLs queued for warming');
                     if ($kpiPending.length) {
                         $kpiPending.text(remaining);
@@ -4426,6 +4629,15 @@
                         $statusText.text('Partially Warmed');
                         $headline.text('Static HTML Cache & Speed Delivery');
                         $desc.text(actualCached + ' of ' + discoveredTotal + ' public pages are cached in high-speed static HTML ready for instant delivery.');
+                        $queueMsg.text(remaining + ' pages pending warm-up');
+                        if ($kpiPending.length) {
+                            $kpiPending.text(remaining);
+                        }
+                    } else if (status === 'failed' || status === 'stopped' || status === 'completed_with_errors') {
+                        $badge.attr('class', 'wpfl-warmup-status-badge is-partial');
+                        $statusText.text(status === 'stopped' ? 'Warming Paused / Stopped' : 'Caching Blocked / Errors');
+                        $headline.text('Static HTML Cache & Speed Delivery');
+                        $desc.text((state.message || 'Pages could not be cached.') + (firstErrorReason ? ' (' + firstErrorReason + ')' : ''));
                         $queueMsg.text(remaining + ' pages pending warm-up');
                         if ($kpiPending.length) {
                             $kpiPending.text(remaining);
@@ -4577,7 +4789,7 @@
 
                 $purgeBtn.prop('disabled', true);
                 $.post(ajaxUrl, {
-                    action: 'fastlayer_clear_cache',
+                    action: 'fastlayer_clear_cache_ajax',
                     nonce: nonce
                 }).done(function (res) {
                     $purgeBtn.prop('disabled', false);
@@ -4791,6 +5003,55 @@
             if ($dash.attr('data-is-active') === '1') {
                 startPolling();
             }
+        })();
+
+        // -----------------------------------------------------------------
+        // 3-Step Quick Setup Onboarding Modal
+        // -----------------------------------------------------------------
+        (function () {
+            var $modal = $('#wpfl-onboarding-modal');
+            if (!$modal.length) {
+                return;
+            }
+            var ajaxUrl = window.fastLayerAdmin && window.fastLayerAdmin.ajax_url ? window.fastLayerAdmin.ajax_url : 'admin-ajax.php';
+            var presetNonce = window.fastLayerAdmin && window.fastLayerAdmin.preset_nonce ? window.fastLayerAdmin.preset_nonce : '';
+
+            function dismissOnboarding() {
+                $modal.removeClass('is-open').hide();
+                if (presetNonce) {
+                    $.post(ajaxUrl, {
+                        action: 'fastlayer_dismiss_onboarding',
+                        nonce: presetNonce
+                    });
+                }
+            }
+
+            $modal.on('click', '[data-wpfl-onboarding-dismiss]', function (e) {
+                e.preventDefault();
+                dismissOnboarding();
+            });
+
+            $modal.on('click', '.wpfl-onboarding-choose', function (e) {
+                e.preventDefault();
+                var presetKey = $(this).data('preset');
+                $modal.find('.wpfl-onboarding-step').hide();
+                $modal.find('.wpfl-onboarding-step[data-step="2"]').show();
+
+                $.post(ajaxUrl, {
+                    action: 'fastlayer_apply_preset_ajax',
+                    preset: presetKey,
+                    nonce: presetNonce
+                }).always(function () {
+                    if (presetNonce) {
+                        $.post(ajaxUrl, {
+                            action: 'fastlayer_dismiss_onboarding',
+                            nonce: presetNonce
+                        });
+                    }
+                    $modal.find('.wpfl-onboarding-step').hide();
+                    $modal.find('.wpfl-onboarding-step[data-step="3"]').show();
+                });
+            });
         })();
     });
 })(jQuery);

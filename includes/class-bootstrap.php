@@ -8,11 +8,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Bootstrap {
 	private static $instance = null;
 	private $is_debug_mode;
-	private $singular_page_settings    = array();
-	const ADVANCED_CACHE_DROPIN        = WP_CONTENT_DIR . '/advanced-cache.php';
-	const ADVANCED_CACHE_DROPIN_MARKER = 'wp-fastlayer:advanced-cache-dropin';
-	const WP_CACHE_OWNER_MARKER        = 'wp-fastlayer:owned-wp-cache';
-	const WRITE_FAILURE_TRANSIENT      = 'fastlayer_write_failures';
+	private $singular_page_settings     = array();
+	const ADVANCED_CACHE_DROPIN         = WP_CONTENT_DIR . '/advanced-cache.php';
+	const ADVANCED_CACHE_DROPIN_MARKER  = 'wp-fastlayer:advanced-cache-dropin';
+	const WP_CACHE_OWNER_MARKER         = 'wp-fastlayer:owned-wp-cache';
+	const WRITE_FAILURE_TRANSIENT       = 'fastlayer_write_failures';
+	const HTACCESS_BROWSER_CACHE_MARKER = 'FastLayer Browser Cache';
 
 	/** Option holding the plugin version whose drop-in is installed. */
 	const DROPIN_VERSION_OPTION = 'fastlayer_dropin_version';
@@ -33,6 +34,8 @@ class Bootstrap {
 
 		add_action( 'update_option_fastlayer_options', array( $this, 'sync_static_config' ), 10, 3 );
 		add_action( 'add_option_fastlayer_options', array( $this, 'sync_static_config' ), 10, 2 );
+		add_action( 'update_option_fastlayer_options', array( $this, 'sync_browser_cache_htaccess_on_option_change' ), 15, 3 );
+		add_action( 'add_option_fastlayer_options', array( $this, 'sync_browser_cache_htaccess_on_option_change' ), 15, 2 );
 		add_action( 'update_option_fastlayer_options', array( $this, 'maybe_auto_preload_on_cache_enable' ), 20, 3 );
 		add_action( 'update_option_fastlayer_options', array( __CLASS__, 'flush_all_minified_assets' ), 25 );
 
@@ -134,6 +137,19 @@ class Bootstrap {
 				}
 			}
 		}
+
+		$screen            = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		$on_fastlayer_page = is_object( $screen ) && isset( $screen->id ) && false !== strpos( (string) $screen->id, 'wp-fastlayer' );
+		if ( ! $on_fastlayer_page && class_exists( __NAMESPACE__ . '\\Admin' ) ) {
+			$conflicts = Admin::get_detected_conflicts();
+			if ( ! empty( $conflicts ) ) {
+				echo '<div class="notice notice-warning wpfastlayer-notice is-dismissible"><p><strong>' . esc_html__( 'FastLayer Conflict Alert:', 'fastlayer' ) . '</strong> ' . esc_html__( 'Issues are limiting your site speed:', 'fastlayer' ) . '</p><ul style="list-style: disc; margin-left: 2em;">';
+				foreach ( $conflicts as $conflict ) {
+					echo '<li><strong>' . esc_html( $conflict['title'] ) . '</strong> &mdash; ' . esc_html( $conflict['message'] ) . '</li>';
+				}
+				echo '</ul><p><a class="button button-secondary" href="' . esc_url( admin_url( 'admin.php?page=wp-fastlayer' ) ) . '">' . esc_html__( 'Open FastLayer Dashboard', 'fastlayer' ) . '</a></p></div>';
+			}
+		}
 	}
 
 	private function is_cache_directory_writable() {
@@ -197,8 +213,36 @@ class Bootstrap {
 		}
 
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only query classification; no state changes.
-		if ( ! empty( $_GET['elementor-preview'] ) || ! empty( $_GET['et_fb'] ) || ! empty( $_GET['fl_builder'] ) || ! empty( $_GET['bricks'] ) || ! empty( $_GET['ct_builder'] ) ) {
-			return true;
+		$builder_query_flags = array(
+			'elementor-preview',
+			'et_fb',
+			'et_pb_preview',
+			'fl_builder',
+			'fl_builder_ui',
+			'fl_builder_preview',
+			'bricks',
+			'bricks_preview',
+			'ct_builder',
+			'oxygen_iframe',
+			'breakdance',
+			'breakdance_iframe',
+			'brizy-edit',
+			'brizy-edit-iframe',
+			'is-editor-iframe',
+			'vc_editable',
+			'vc_action',
+			'tve',
+			'cornerstone_preview',
+			'siteorigin_panels_live_editor',
+		);
+		foreach ( $builder_query_flags as $flag ) {
+			if ( isset( $_GET[ $flag ] ) && '' !== $_GET[ $flag ] ) {
+				return true;
+			}
+			// Beaver Builder (?fl_builder) and Brizy (?brizy-edit) often pass an empty-value query flag.
+			if ( isset( $_GET[ $flag ] ) && in_array( $flag, array( 'fl_builder', 'fl_builder_ui', 'brizy-edit', 'brizy-edit-iframe', 'breakdance' ), true ) ) {
+				return true;
+			}
 		}
 
 		if ( isset( $_GET['action'] ) && in_array( sanitize_text_field( wp_unslash( $_GET['action'] ) ), array( 'elementor', 'elementor_ajax' ), true ) ) {
@@ -211,6 +255,14 @@ class Bootstrap {
 		}
 
 		if ( function_exists( 'et_builder_is_active' ) && et_builder_is_active() ) {
+			return true;
+		}
+
+		if ( class_exists( '\\FLBuilderModel' ) && method_exists( '\\FLBuilderModel', 'is_builder_active' ) && \FLBuilderModel::is_builder_active() ) {
+			return true;
+		}
+
+		if ( function_exists( 'bricks_is_builder_main' ) && bricks_is_builder_main() ) {
 			return true;
 		}
 
@@ -429,24 +481,29 @@ class Bootstrap {
 			$modules = array(
 				'Database_Optimization',
 				'Admin_Bar',
+				'Addons',
 			);
 		} elseif ( self::is_frontend_safe_preview_request() ) {
 			add_filter( 'option_fastlayer_options', array( $this, 'filter_safe_preview_options' ), 20 );
 			$modules = array(
 				'Optimizer',
+				'Media_Optimizer',
 				'Database_Optimization',
 				'Admin_Bar',
 				'Webp',
 				'CDN',
+				'Addons',
 			);
 		} else {
 			$modules = array(
 				'Page_Cache',
 				'Optimizer',
+				'Media_Optimizer',
 				'Database_Optimization',
 				'Admin_Bar',
 				'Webp',
 				'CDN',
+				'Addons',
 			);
 		}
 
@@ -533,7 +590,8 @@ class Bootstrap {
 			return;
 		}
 
-		$min_file = trailingslashit( wp_normalize_path( (string) $upload_dir['basedir'] ) ) . 'wp-fastlayer-min/' . $filename;
+		$min_dir  = trailingslashit( wp_normalize_path( (string) $upload_dir['basedir'] ) ) . 'wp-fastlayer-min/';
+		$min_file = $min_dir . $filename;
 
 		if ( is_file( $min_file ) ) {
 			return;
@@ -541,9 +599,9 @@ class Bootstrap {
 
 		// 1. Universal Self-Healing via Manifest:
 		$manifest_file = $min_dir . 'manifest.json';
-		if ( is_file( $manifest_file ) ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_get_contents -- read local JSON manifest for asset resolution.
-			$raw_manifest = @file_get_contents( $manifest_file );
+		if ( is_file( $manifest_file ) && is_readable( $manifest_file ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- read local JSON manifest for asset resolution.
+			$raw_manifest = file_get_contents( $manifest_file );
 			if ( is_string( $raw_manifest ) && '' !== $raw_manifest ) {
 				$manifest = json_decode( $raw_manifest, true );
 				if ( is_array( $manifest ) && ! empty( $manifest[ $filename ] ) ) {
@@ -552,11 +610,13 @@ class Bootstrap {
 					if ( is_string( $original_source ) ) {
 						$local_path = self::url_to_path( $original_source );
 						if ( is_string( $local_path ) && is_file( $local_path ) && is_readable( $local_path ) ) {
-							// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_get_contents -- read local original asset file.
-							$content = @file_get_contents( $local_path );
+							// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- read local original asset file.
+							$content = file_get_contents( $local_path );
 							if ( false !== $content ) {
-								// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- write re-materialized bundle.
-								@file_put_contents( $min_file, $content, LOCK_EX );
+								if ( wp_is_writable( $min_dir ) ) {
+									// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- write re-materialized bundle.
+									file_put_contents( $min_file, $content, LOCK_EX );
+								}
 								$content_type = ( 'css' === $extension ) ? 'text/css; charset=UTF-8' : 'application/javascript; charset=UTF-8';
 								status_header( 200 );
 								header( 'Content-Type: ' . $content_type );
@@ -566,9 +626,12 @@ class Bootstrap {
 							}
 						}
 
-						// If local file could not be read directly, redirect browser/proxy to original URL.
-						wp_safe_redirect( $original_source, 302 );
-						exit;
+						$parsed_src = wp_parse_url( $original_source );
+						if ( is_array( $parsed_src ) && ! empty( $parsed_src['scheme'] ) && in_array( strtolower( (string) $parsed_src['scheme'] ), array( 'http', 'https' ), true ) && ! empty( $parsed_src['host'] ) ) {
+							// If local file could not be read directly, redirect browser/proxy to validated original URL.
+							wp_safe_redirect( esc_url_raw( $original_source ), 302 );
+							exit;
+						}
 					}
 				}
 			}
@@ -639,8 +702,9 @@ class Bootstrap {
 				$basename = basename( $file );
 				if ( is_file( $file ) && 'index.php' !== $basename && '.htaccess' !== $basename && 'manifest.json' !== $basename ) {
 					if ( $force || filemtime( $file ) < $cutoff ) {
-						if ( @unlink( $file ) ) {
-							$deleted++;
+						wp_delete_file( $file );
+						if ( ! file_exists( $file ) ) {
+							++$deleted;
 						}
 					}
 				}
@@ -651,7 +715,13 @@ class Bootstrap {
 			Optimizer::ensure_min_directory_protection( $min_dir );
 		}
 
-		delete_transient( 'fastlayer_auto_critical_css' );
+		if ( class_exists( 'FastLayer\\Optimizer' ) ) {
+			foreach ( Optimizer::get_critical_css_transient_keys() as $ccss_key ) {
+				delete_transient( $ccss_key );
+			}
+		} else {
+			delete_transient( 'fastlayer_auto_critical_css' );
+		}
 
 		return $deleted;
 	}
@@ -785,14 +855,32 @@ class Bootstrap {
 	public static function get_default_options() {
 		return array(
 			'enable_cache'                            => '0',
+			'enable_cache_gzip'                       => '0',
+			'enable_mobile_cache'                     => '0',
+			'ignore_php_session_cache_block'          => '0',
+			'enable_browser_cache'                    => '0',
+			'enable_htaccess_gzip'                    => '0',
+			'enable_cloudflare_addon'                 => '0',
+			'cloudflare_zone_id'                      => '',
+			'enable_varnish_addon'                    => '0',
+			'varnish_host'                            => '127.0.0.1',
+			'enable_speculation_rules'                => '0',
+			'speculation_mode'                        => 'prefetch',
 			'enable_preload'                          => '0',
 			'enable_minify'                           => '0',
 			'enable_minify_css'                       => '0',
 			'enable_minify_js'                        => '0',
 			'enable_instant_click'                    => '1',
 			'enable_lazyload'                         => '0',
+			'lazyload_mode'                           => 'native',
+			'lazyload_skip_first'                     => 2,
+			'lazyload_exclusions'                     => '',
 			'enable_lazyload_iframes'                 => '0',
 			'enable_lazyload_videos'                  => '0',
+			'enable_lazyload_bg_images'               => '0',
+			'enable_youtube_facade'                   => '0',
+			'enable_vimeo_facade'                     => '0',
+			'enable_image_dimensions'                 => '0',
 			'enable_smart_lcp_optimization'           => '0',
 			'enable_lcp_preload'                      => '1',
 			'enable_lcp_hero_background'              => '1',
@@ -828,6 +916,8 @@ class Bootstrap {
 			'enable_google_fonts_display'             => '1',
 			'enable_google_fonts_preconnect'          => '1',
 			'enable_google_fonts_combine'             => '0',
+			'enable_google_fonts_local'               => '0',
+			'dns_prefetch_list'                       => '',
 			'enable_local_font_display_swap'          => '1',
 			'enable_elementor_icon_font_swap'         => '1',
 			'enable_preload_fonts'                    => '1',
@@ -839,6 +929,7 @@ class Bootstrap {
 			'enable_auto_critical_css'                => '0',
 			'critical_css_custom'                     => '',
 			'enable_rucss'                            => '0',
+			'enable_rucss_external'                   => '0',
 			'rucss_exclusions'                        => '',
 			'exclude_css_files'                       => '',
 			'enable_js_combine'                       => '0',
@@ -847,6 +938,9 @@ class Bootstrap {
 			'enable_js_async'                         => '0',
 			'enable_js_safe_mode'                     => '0',
 			'enable_js_smart_delay'                   => '0',
+			'enable_js_delay_inline'                  => '0',
+			'enable_js_delay_click_replay'            => '1',
+			'smart_js_delay_inline_patterns'          => '',
 			'enable_js_smart_delay_debug'             => '0',
 			'exclude_js_files'                        => '',
 			'exclude_js_defer'                        => '',
@@ -870,6 +964,10 @@ class Bootstrap {
 			'enable_block_bad_queries'                => '1',
 			'enable_block_user_enumeration'           => '1',
 			'enable_disable_application_passwords'    => '1',
+			'enable_disable_emojis'                   => '0',
+			'enable_disable_oembeds'                  => '0',
+			'enable_disable_jquery_migrate'           => '0',
+			'enable_clean_wp_head'                    => '0',
 			'debug_mode'                              => '0',
 			'db_clean_post_revisions'                 => '0',
 			'db_clean_trashed_posts'                  => '0',
@@ -1401,19 +1499,19 @@ class Bootstrap {
 			return true;
 		}
 
-		if ( isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === strtolower( (string) $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ) {
+		if ( isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === strtolower( sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ) ) ) {
 			return true;
 		}
 
-		if ( isset( $_SERVER['HTTP_X_FORWARDED_SSL'] ) && 'on' === strtolower( (string) $_SERVER['HTTP_X_FORWARDED_SSL'] ) ) {
+		if ( isset( $_SERVER['HTTP_X_FORWARDED_SSL'] ) && 'on' === strtolower( sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_SSL'] ) ) ) ) {
 			return true;
 		}
 
-		if ( isset( $_SERVER['HTTP_CF_VISITOR'] ) && false !== strpos( (string) $_SERVER['HTTP_CF_VISITOR'], '"scheme":"https"' ) ) {
+		if ( isset( $_SERVER['HTTP_CF_VISITOR'] ) && false !== strpos( sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_VISITOR'] ) ), '"scheme":"https"' ) ) {
 			return true;
 		}
 
-		if ( isset( $_SERVER['REQUEST_SCHEME'] ) && 'https' === strtolower( (string) $_SERVER['REQUEST_SCHEME'] ) ) {
+		if ( isset( $_SERVER['REQUEST_SCHEME'] ) && 'https' === strtolower( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_SCHEME'] ) ) ) ) {
 			return true;
 		}
 
@@ -1692,17 +1790,20 @@ class Bootstrap {
 		wp_clear_scheduled_hook( 'wp_fastlayer_preload_cache' );
 		wp_clear_scheduled_hook( 'wp_fastlayer_preload_batch' );
 		wp_clear_scheduled_hook( 'fastlayer_scheduled_db_cleanup' );
+		wp_clear_scheduled_hook( 'fastlayer_download_local_fonts' );
+		wp_clear_scheduled_hook( 'fastlayer_rucss_gc' );
 
-		// Clear all cached HTML pages and notify hosting edge caches (WP Engine, SiteGround, Kinsta, LiteSpeed).
+		// Clear all cached HTML/Gzip pages and notify hosting edge caches (without re-scheduling preload).
 		if ( class_exists( __NAMESPACE__ . '\\Page_Cache' ) ) {
-			Page_Cache::get_instance()->clear_all_cache();
+			Page_Cache::get_instance()->clear_all_cache( false );
 		}
 
-		// Purge static config, remaining HTML cache files, and minified bundles so no drop-in ever serves stale cache.
+		// Purge static config, remaining HTML/Gzip cache files, and minified bundles so no drop-in ever serves stale cache.
 		self::cleanup_cache_on_deactivate();
 
 		self::remove_advanced_cache_dropin();
 		self::remove_wp_cache_constant();
+		self::remove_browser_cache_htaccess_rules();
 		// Clear FastLayer's WebP rewrite directives too: once the plugin is
 		// unloaded the init-time self-heal can no longer run, so the WebP
 		// rules would otherwise stay active. The call is guarded and
@@ -1744,21 +1845,90 @@ class Bootstrap {
 			|| false !== strpos( $head, 'function wp_fastlayer_should_skip_cache' );
 	}
 
-	public static function install_advanced_cache_dropin() {
+	public static function detect_foreign_advanced_cache_dropin() {
+		$file = self::ADVANCED_CACHE_DROPIN;
+		if ( ! is_file( $file ) || ! is_readable( $file ) || self::is_our_advanced_cache_dropin( $file ) ) {
+			return '';
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- reads local wp-content/advanced-cache.php header to identify a foreign drop-in.
+		$head = (string) file_get_contents( $file, false, null, 0, 4096 );
+		$sigs = array(
+			'WP Rocket'               => array( 'WP_ROCKET', 'wp-rocket' ),
+			'W3 Total Cache'          => array( 'W3TC', 'w3-total-cache' ),
+			'WP Super Cache'          => array( 'WPCACHEHOME', 'wp-super-cache' ),
+			'LiteSpeed Cache'         => array( 'LSCWP', 'litespeed-cache' ),
+			'Breeze'                  => array( 'BREEZE_', 'breeze' ),
+			'FlyingPress'             => array( 'FLYING_PRESS', 'flying-press' ),
+			'WP Fastest Cache'        => array( 'WPFC', 'wp-fastest-cache' ),
+			'SiteGround Optimizer'    => array( 'SG_CachePress', 'sg-cachepress' ),
+			'NitroPack'               => array( 'NITROPACK', 'nitropack' ),
+			'Hummingbird Performance' => array( 'WPHB_', 'hummingbird' ),
+		);
+
+		foreach ( $sigs as $label => $tokens ) {
+			foreach ( $tokens as $token ) {
+				if ( false !== stripos( $head, $token ) ) {
+					return $label;
+				}
+			}
+		}
+
+		return __( 'Another caching plugin', 'fastlayer' );
+	}
+
+	/**
+	 * Checks wp-config.php for WP_CACHE status and returns 'false', 'commented', 'missing', or ''.
+	 *
+	 * @return string
+	 */
+	public static function get_wp_cache_config_issue() {
+		$config_file = ABSPATH . 'wp-config.php';
+		$content     = self::read_wp_config( $config_file );
+		if ( false === $content ) {
+			return '';
+		}
+
+		if ( preg_match( '/^[ \t]*define\s*\(\s*[\'"]WP_CACHE[\'"]\s*,\s*true\s*\)/mi', $content ) ) {
+			return '';
+		}
+
+		if ( preg_match( '/^[ \t]*define\s*\(\s*[\'"]WP_CACHE[\'"]\s*,\s*false\s*\)/mi', $content ) ) {
+			return 'false';
+		}
+
+		if ( preg_match( '/define\s*\(\s*[\'"]WP_CACHE[\'"]\s*,/i', $content ) ) {
+			return 'commented';
+		}
+
+		return 'missing';
+	}
+
+	public static function install_advanced_cache_dropin( $force = false ) {
 		$source = FASTLAYER_PATH . 'advanced-cache.php';
 		$dest   = self::ADVANCED_CACHE_DROPIN;
 
 		if ( ! file_exists( $source ) ) {
-			return;
+			return false;
 		}
 
-		// Never overwrite a drop-in owned by another caching plugin.
-		if ( file_exists( $dest ) && ! self::is_our_advanced_cache_dropin( $dest ) ) {
+		// Never overwrite a drop-in owned by another caching plugin unless explicitly requested.
+		if ( ! $force && file_exists( $dest ) && ! self::is_our_advanced_cache_dropin( $dest ) ) {
 			\fastlayer_debug_log( 'WP FastLayer: a foreign advanced-cache.php drop-in is installed; leaving it untouched.' );
-			return;
+			return false;
 		}
 
-		self::copy_dropin_file( $source, $dest );
+		$copied = self::copy_dropin_file( $source, $dest );
+		if ( ! $copied ) {
+			self::record_write_failure( 'advanced-cache.php', 'could not install the FastLayer cache drop-in into wp-content/advanced-cache.php.' );
+			return false;
+		}
+
+		if ( $force && function_exists( 'update_option' ) ) {
+			\update_option( self::DROPIN_VERSION_OPTION, FASTLAYER_VERSION, true );
+		}
+
+		return true;
 	}
 
 	/**
@@ -1846,9 +2016,6 @@ class Bootstrap {
 		$dest = self::ADVANCED_CACHE_DROPIN;
 		if ( file_exists( $dest ) && self::is_our_advanced_cache_dropin( $dest ) ) {
 			wp_delete_file( $dest );
-			if ( file_exists( $dest ) ) {
-				@unlink( $dest );
-			}
 		}
 	}
 
@@ -1863,19 +2030,21 @@ class Bootstrap {
 			// Invalidate config.json immediately so any lingering drop-in refuses to serve cache.
 			$config_file = $cache_dir . 'config.json';
 			if ( file_exists( $config_file ) ) {
-				@unlink( $config_file );
+				wp_delete_file( $config_file );
 			}
 			$sites_file = $cache_dir . 'sites.json';
 			if ( file_exists( $sites_file ) ) {
-				@unlink( $sites_file );
+				wp_delete_file( $sites_file );
 			}
 
-			// Delete all cached HTML files.
-			$files = glob( $cache_dir . '*.html' );
-			if ( is_array( $files ) ) {
-				foreach ( $files as $file ) {
-					if ( is_file( $file ) ) {
-						@unlink( $file );
+			// Delete all cached HTML and Gzip files.
+			foreach ( array( '*.html', '*.html.gz' ) as $pattern ) {
+				$files = glob( $cache_dir . $pattern );
+				if ( is_array( $files ) ) {
+					foreach ( $files as $file ) {
+						if ( is_file( $file ) ) {
+							wp_delete_file( $file );
+						}
 					}
 				}
 			}
@@ -1887,16 +2056,353 @@ class Bootstrap {
 				if ( is_array( $site_files ) ) {
 					foreach ( $site_files as $sf ) {
 						if ( is_file( $sf ) ) {
-							@unlink( $sf );
+							wp_delete_file( $sf );
 						}
 					}
 				}
-				@rmdir( $sites_dir );
+				self::delete_empty_directory( $sites_dir );
 			}
 		}
 
 		// Prune expired minified assets (older than 24 hours); retain recent ones so active CDN caches do not break.
 		self::flush_all_minified_assets( false );
+	}
+
+	/**
+	 * Whether the current web server processes .htaccess files (Apache or LiteSpeed).
+	 *
+	 * @return bool
+	 */
+	public static function server_honours_htaccess() {
+		$honours = false;
+		if ( ! empty( $GLOBALS['is_apache'] ) ) {
+			$honours = true;
+		} else {
+			$server_software = ( isset( $_SERVER['SERVER_SOFTWARE'] ) && is_string( $_SERVER['SERVER_SOFTWARE'] ) ) ? strtolower( sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ) ) : '';
+			if ( '' !== $server_software && ( false !== strpos( $server_software, 'apache' ) || false !== strpos( $server_software, 'litespeed' ) ) ) {
+				$honours = true;
+			}
+		}
+
+		/**
+		 * Filters whether FastLayer considers the web server capable of reading .htaccess files.
+		 *
+		 * @param bool $honours True on Apache/LiteSpeed, false otherwise.
+		 */
+		return (bool) apply_filters( 'fastlayer_server_honours_htaccess', $honours );
+	}
+
+	/**
+	 * Whether FastLayer is allowed to modify the site-root .htaccess file.
+	 *
+	 * Multisite subsites never touch the shared network root .htaccess (R16).
+	 *
+	 * @return bool
+	 */
+	public static function can_modify_root_htaccess() {
+		if ( function_exists( 'is_multisite' ) && is_multisite() && function_exists( 'is_main_site' ) && ! is_main_site() ) {
+			return false;
+		}
+
+		return self::server_honours_htaccess();
+	}
+
+	/**
+	 * Returns the absolute path to the site-root .htaccess file.
+	 *
+	 * @return string
+	 */
+	public static function get_root_htaccess_path() {
+		$home_path = function_exists( 'get_home_path' ) ? get_home_path() : ( defined( 'ABSPATH' ) ? constant( 'ABSPATH' ) : '' );
+		$path      = trailingslashit( (string) $home_path ) . '.htaccess';
+
+		/**
+		 * Filters the site-root .htaccess path used by FastLayer.
+		 *
+		 * @param string $path Absolute path to .htaccess.
+		 */
+		return (string) apply_filters( 'fastlayer_root_htaccess_path', $path );
+	}
+
+	/**
+	 * Whether .htaccess contents contain the given marker block.
+	 *
+	 * @param string $contents File contents.
+	 * @param string $marker   Marker name without '# BEGIN '.
+	 * @return bool
+	 */
+	public static function contains_htaccess_marker( $contents, $marker ) {
+		return is_string( $contents ) && false !== strpos( $contents, '# BEGIN ' . $marker );
+	}
+
+	/**
+	 * Builds the Apache/LiteSpeed browser-caching and compression directive lines.
+	 *
+	 * Every directive is wrapped in an <IfModule> block so missing server modules
+	 * can never trigger an HTTP 500 error.
+	 *
+	 * @param array $options Plugin options array.
+	 * @return array<int,string>
+	 */
+	public static function build_browser_cache_htaccess_rules( $options ) {
+		$options              = is_array( $options ) ? $options : array();
+		$enable_browser_cache = isset( $options['enable_browser_cache'] ) && '1' === (string) $options['enable_browser_cache'];
+		$enable_gzip          = isset( $options['enable_htaccess_gzip'] ) && '1' === (string) $options['enable_htaccess_gzip'];
+
+		$rules = array();
+
+		if ( $enable_browser_cache ) {
+			$rules = array_merge(
+				$rules,
+				array(
+					'<IfModule mod_expires.c>',
+					'ExpiresActive On',
+					'ExpiresDefault "access plus 1 month"',
+					'ExpiresByType text/html "access plus 0 seconds"',
+					'ExpiresByType application/xml "access plus 0 seconds"',
+					'ExpiresByType text/xml "access plus 0 seconds"',
+					'ExpiresByType application/json "access plus 0 seconds"',
+					'ExpiresByType application/rss+xml "access plus 1 hour"',
+					'ExpiresByType application/atom+xml "access plus 1 hour"',
+					'ExpiresByType text/css "access plus 1 year"',
+					'ExpiresByType text/javascript "access plus 1 year"',
+					'ExpiresByType application/javascript "access plus 1 year"',
+					'ExpiresByType application/x-javascript "access plus 1 year"',
+					'ExpiresByType image/jpeg "access plus 1 year"',
+					'ExpiresByType image/jpg "access plus 1 year"',
+					'ExpiresByType image/png "access plus 1 year"',
+					'ExpiresByType image/gif "access plus 1 year"',
+					'ExpiresByType image/webp "access plus 1 year"',
+					'ExpiresByType image/avif "access plus 1 year"',
+					'ExpiresByType image/svg+xml "access plus 1 year"',
+					'ExpiresByType image/x-icon "access plus 1 year"',
+					'ExpiresByType font/woff2 "access plus 1 year"',
+					'ExpiresByType font/woff "access plus 1 year"',
+					'ExpiresByType font/ttf "access plus 1 year"',
+					'ExpiresByType font/otf "access plus 1 year"',
+					'ExpiresByType application/font-woff2 "access plus 1 year"',
+					'ExpiresByType application/font-woff "access plus 1 year"',
+					'ExpiresByType video/mp4 "access plus 1 year"',
+					'ExpiresByType video/webm "access plus 1 year"',
+					'</IfModule>',
+					'<IfModule mod_headers.c>',
+					'Header unset ETag',
+					'<FilesMatch "\.(css|js|jpe?g|png|gif|webp|avif|svg|ico|woff2?|ttf|otf)$">',
+					'Header set Cache-Control "public, max-age=31536000"',
+					'</FilesMatch>',
+					'</IfModule>',
+					'FileETag None',
+				)
+			);
+		}
+
+		if ( $enable_gzip ) {
+			$rules = array_merge(
+				$rules,
+				array(
+					'<IfModule mod_deflate.c>',
+					'AddOutputFilterByType DEFLATE text/plain',
+					'AddOutputFilterByType DEFLATE text/html',
+					'AddOutputFilterByType DEFLATE text/xml',
+					'AddOutputFilterByType DEFLATE text/css',
+					'AddOutputFilterByType DEFLATE text/javascript',
+					'AddOutputFilterByType DEFLATE application/xml',
+					'AddOutputFilterByType DEFLATE application/xhtml+xml',
+					'AddOutputFilterByType DEFLATE application/rss+xml',
+					'AddOutputFilterByType DEFLATE application/javascript',
+					'AddOutputFilterByType DEFLATE application/x-javascript',
+					'AddOutputFilterByType DEFLATE application/json',
+					'AddOutputFilterByType DEFLATE image/svg+xml',
+					'AddOutputFilterByType DEFLATE font/ttf',
+					'AddOutputFilterByType DEFLATE font/otf',
+					'AddOutputFilterByType DEFLATE application/vnd.ms-fontobject',
+					'</IfModule>',
+					'<IfModule mod_brotli.c>',
+					'AddOutputFilterByType BROTLI_COMPRESS text/html text/plain text/xml text/css text/javascript application/javascript application/json application/xml image/svg+xml',
+					'</IfModule>',
+					'<IfModule mod_headers.c>',
+					'Header append Vary Accept-Encoding',
+					'</IfModule>',
+				)
+			);
+		}
+
+		/**
+		 * Filters the Apache/LiteSpeed directives written under FastLayer Browser Cache.
+		 *
+		 * @param array<int,string> $rules   Directive lines.
+		 * @param array             $options Plugin options array.
+		 */
+		return (array) apply_filters( 'fastlayer_browser_cache_htaccess_rules', $rules, $options );
+	}
+
+	/**
+	 * Copies the current .htaccess file to the system temp directory before modifying it.
+	 *
+	 * @param string $htaccess_file Absolute path to .htaccess.
+	 * @return bool True on backup success, false otherwise.
+	 */
+	private static function backup_htaccess_file( $htaccess_file ) {
+		if ( ! is_file( $htaccess_file ) || ! is_readable( $htaccess_file ) ) {
+			return false;
+		}
+
+		$backup_path = rtrim( sys_get_temp_dir(), '/\\' ) . '/fastlayer-htaccess-backup-' . md5( $htaccess_file ) . '.bak';
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best-effort backup before insert_with_markers().
+		return (bool) @copy( $htaccess_file, $backup_path );
+	}
+
+	/**
+	 * Loads the WordPress admin helpers required by insert_with_markers().
+	 *
+	 * @return bool True when insert_with_markers() is available.
+	 */
+	private static function ensure_htaccess_helpers_loaded() {
+		$base_dir = defined( 'ABSPATH' ) ? constant( 'ABSPATH' ) : '';
+		if ( ! function_exists( 'insert_with_markers' ) && '' !== $base_dir ) {
+			$misc_file = trailingslashit( $base_dir ) . 'wp-admin/includes/misc.php';
+			if ( file_exists( $misc_file ) ) {
+				require_once $misc_file;
+			}
+		}
+		if ( ! function_exists( 'get_home_path' ) && '' !== $base_dir ) {
+			$file_include = trailingslashit( $base_dir ) . 'wp-admin/includes/file.php';
+			if ( file_exists( $file_include ) ) {
+				require_once $file_include;
+			}
+		}
+
+		return function_exists( 'insert_with_markers' );
+	}
+
+	/**
+	 * Installs or removes the `# BEGIN FastLayer Browser Cache` .htaccess block
+	 * based on the current plugin options.
+	 *
+	 * @param array|null $options Optional options array; reads fastlayer_options when null.
+	 * @return bool True when rules were synced or no write was needed, false on write failure.
+	 */
+	public static function sync_browser_cache_htaccess_rules( $options = null ) {
+		if ( ! self::can_modify_root_htaccess() ) {
+			return true;
+		}
+
+		if ( ! self::ensure_htaccess_helpers_loaded() ) {
+			return false;
+		}
+
+		$htaccess_file = self::get_root_htaccess_path();
+		if ( ! file_exists( $htaccess_file ) ) {
+			return true;
+		}
+
+		if ( null === $options ) {
+			$options = get_option( 'fastlayer_options', array() );
+		}
+
+		$rules = self::build_browser_cache_htaccess_rules( $options );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- reads local .htaccess before updating markers.
+		$existing   = is_readable( $htaccess_file ) ? (string) file_get_contents( $htaccess_file ) : '';
+		$has_marker = self::contains_htaccess_marker( $existing, self::HTACCESS_BROWSER_CACHE_MARKER );
+
+		if ( empty( $rules ) && ! $has_marker ) {
+			return true;
+		}
+
+		if ( ! wp_is_writable( $htaccess_file ) ) {
+			self::record_write_failure( '.htaccess', 'FastLayer Browser Cache rules could not be updated because ' . $htaccess_file . ' is not writable.' );
+			return false;
+		}
+
+		self::backup_htaccess_file( $htaccess_file );
+
+		if ( ! insert_with_markers( $htaccess_file, self::HTACCESS_BROWSER_CACHE_MARKER, $rules ) ) {
+			self::record_write_failure( '.htaccess', 'insert_with_markers() failed while updating FastLayer Browser Cache rules in ' . $htaccess_file . '.' );
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Removes FastLayer Browser Cache directives from .htaccess on deactivation.
+	 *
+	 * @return void
+	 */
+	public static function remove_browser_cache_htaccess_rules() {
+		try {
+			self::sync_browser_cache_htaccess_rules(
+				array(
+					'enable_browser_cache' => '0',
+					'enable_htaccess_gzip' => '0',
+				)
+			);
+		} catch ( \Throwable $e ) {
+			\fastlayer_debug_log( 'WP FastLayer: deactivation browser-cache .htaccess cleanup failed: ' . $e->getMessage() );
+		}
+	}
+
+	/**
+	 * Syncs .htaccess browser cache & compression rules when fastlayer_options changes.
+	 *
+	 * @param mixed $first  Old value (update_option) or option name (add_option).
+	 * @param mixed $second New value.
+	 * @return void
+	 */
+	public function sync_browser_cache_htaccess_on_option_change( $first, $second = null ) {
+		$new_options = is_array( $second ) ? $second : ( is_array( $first ) ? $first : null );
+		if ( ! is_array( $new_options ) ) {
+			return;
+		}
+
+		self::sync_browser_cache_htaccess_rules( $new_options );
+	}
+
+	/**
+	 * Returns a copyable Nginx configuration snippet for browser caching and gzip
+	 * when the site runs on Nginx (which does not read .htaccess).
+	 *
+	 * @return string
+	 */
+	public static function get_nginx_browser_cache_snippet() {
+		return implode(
+			"\n",
+			array(
+				'# FastLayer Browser Caching & Gzip (place inside your server { ... } block)',
+				'gzip on;',
+				'gzip_vary on;',
+				'gzip_comp_level 6;',
+				'gzip_types text/plain text/css text/xml text/javascript application/javascript application/json application/xml image/svg+xml font/ttf font/otf;',
+				'',
+				'location ~* \.(css|js|jpe?g|png|gif|webp|avif|svg|ico|woff2?|ttf|otf)$ {',
+				'    expires 1y;',
+				'    add_header Cache-Control "public, max-age=31536000";',
+				'    access_log off;',
+				'}',
+			)
+		);
+	}
+
+	/**
+	 * Returns a copyable Nginx configuration snippet for browser-safe static
+	 * page-cache security & direct cache-dir protection.
+	 *
+	 * @return string
+	 */
+	public static function get_nginx_page_cache_snippet() {
+		return implode(
+			"\n",
+			array(
+				'# FastLayer Nginx Protection & FastCGI / Static Cache Hints (server { ... } block)',
+				'location ~* ^/wp-content/cache/wp-fastlayer/ {',
+				'    deny all;',
+				'    return 403;',
+				'}',
+				'',
+				'# Optional: add gzip_static on; so Nginx serves pre-compressed .gz assets directly',
+				'gzip_static on;',
+			)
+		);
 	}
 
 	/**
@@ -2040,51 +2546,77 @@ class Bootstrap {
 		return true;
 	}
 
-	public static function add_wp_cache_constant() {
+	public static function add_wp_cache_constant( $force_enable = false ) {
 		$config_file = ABSPATH . 'wp-config.php';
 		$content     = self::read_wp_config( $config_file );
 		if ( false === $content ) {
-			return;
+			return false;
 		}
 
 		// A WP_CACHE define that is already present belongs to WordPress core,
-		// to a manual edit, or to another caching plugin. Never rewrite it.
+		// to a manual edit, or to another caching plugin. Never rewrite it unless
+		// the site administrator explicitly clicks the one-click takeover action.
 		//
 		// The active check is anchored to the start of a line, so a commented
 		// out copy (// define( 'WP_CACHE', true ); -- a very common leftover
 		// from tutorials) does not count as present. It used to match anywhere
 		// in the file, which left those sites with no WP_CACHE define at all
 		// and therefore no page cache, silently.
+		$active_true_define = '/^[ \t]*define\s*\(\s*[\'"]WP_CACHE[\'"]\s*,\s*true\s*\)/mi';
+		if ( preg_match( $active_true_define, $content ) ) {
+			return true;
+		}
+
 		$active_define = '/^[ \t]*define\s*\(\s*[\'"]WP_CACHE[\'"]\s*,/m';
+		$define        = "define( 'WP_CACHE', true ); // " . self::WP_CACHE_OWNER_MARKER;
+		$new_content   = null;
 
-		if ( preg_match( $active_define, $content ) ) {
-			return;
-		}
+		if ( ! $force_enable ) {
+			if ( preg_match( $active_define, $content ) ) {
+				return false;
+			}
 
-		if ( preg_match( '/define\s*\(\s*[\'"]WP_CACHE[\'"]\s*,/', $content ) ) {
-			self::record_write_failure(
-				'wp-config.php',
-				'a commented-out define( \'WP_CACHE\', true ); was found in wp-config.php. It counts as a manual edit, so FastLayer did not add its own line and page caching cannot work until that line is uncommented or removed.'
+			if ( preg_match( '/define\s*\(\s*[\'"]WP_CACHE[\'"]\s*,/', $content ) ) {
+				self::record_write_failure(
+					'wp-config.php',
+					'a commented-out define( \'WP_CACHE\', true ); was found in wp-config.php. It counts as a manual edit, so FastLayer did not add its own line and page caching cannot work until that line is uncommented or removed.'
+				);
+				return false;
+			}
+		} elseif ( preg_match( '/^[ \t]*(?:\/\/[ \t]*)?define\s*\(\s*[\'"]WP_CACHE[\'"]\s*,[^\r\n]*;/mi', $content ) ) {
+			$new_content = preg_replace(
+				'/^[ \t]*(?:\/\/[ \t]*)?define\s*\(\s*[\'"]WP_CACHE[\'"]\s*,[^\r\n]*/mi',
+				$define,
+				$content,
+				1
 			);
-			return;
 		}
 
-		$marker = "/* That's all, stop editing! Happy publishing. */";
-		$pos    = strpos( $content, $marker );
-		if ( false === $pos ) {
-			self::record_write_failure( 'wp-config.php', 'the "' . $marker . '" comment was not found, so WP_CACHE was not added. Add define( \'WP_CACHE\', true ); above that comment manually.' );
-			return;
+		if ( null === $new_content ) {
+			$marker = "/* That's all, stop editing! Happy publishing. */";
+			$pos    = strpos( $content, $marker );
+			if ( false === $pos ) {
+				if ( $force_enable && preg_match( '/^[ \t]*require_once\b[^\n]*wp-settings\.php/m', $content, $req_match, PREG_OFFSET_CAPTURE ) ) {
+					$pos = (int) $req_match[0][1];
+				} else {
+					self::record_write_failure( 'wp-config.php', 'the "' . $marker . '" comment was not found, so WP_CACHE was not added. Add define( \'WP_CACHE\', true ); above that comment manually.' );
+					return false;
+				}
+			}
+
+			$new_content = substr_replace( $content, $define . "\n\n", $pos, 0 );
 		}
 
-		$define      = "define( 'WP_CACHE', true ); // " . self::WP_CACHE_OWNER_MARKER . "\n\n";
-		$new_content = substr_replace( $content, $define, $pos, 0 );
+		if ( ! is_string( $new_content ) || '' === trim( $new_content ) || 0 !== strpos( $new_content, '<?php' ) ) {
+			return false;
+		}
 
 		$backup = self::backup_wp_config( $config_file, $content );
 		if ( false === $backup ) {
-			return;
+			return false;
 		}
 
-		self::write_wp_config( $config_file, $new_content, $backup );
+		return self::write_wp_config( $config_file, $new_content, $backup );
 	}
 
 	/**

@@ -370,18 +370,8 @@ class Admin_Bar {
 	private function process_purge_current_url( $redirect_to ) {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- verified in handle_action_request() before dispatching here.
 		$target_url = isset( $_GET['target_url'] ) ? esc_url_raw( wp_unslash( $_GET['target_url'] ) ) : '';
-		if ( '' !== $target_url && Bootstrap::url_host_is_internal( $target_url ) && defined( 'FASTLAYER_CACHE_DIR' ) ) {
-			$cache_dir = trailingslashit( wp_normalize_path( FASTLAYER_CACHE_DIR ) );
-			$variants  = array( 'accept-avif', 'accept-webp', 'accept-legacy' );
-			foreach ( $variants as $variant ) {
-				$key = md5( $target_url . '|' . $variant );
-				foreach ( array( '.html', '.html.gz', '.html_gzip' ) as $ext ) {
-					$candidate = $cache_dir . $key . $ext;
-					if ( file_exists( $candidate ) ) {
-						wp_delete_file( $candidate );
-					}
-				}
-			}
+		if ( '' !== $target_url && Bootstrap::url_host_is_internal( $target_url ) && class_exists( 'FastLayer\\Page_Cache' ) ) {
+			Page_Cache::get_instance()->clear_cache_by_url( $target_url );
 		}
 
 		wp_safe_redirect( $redirect_to );
@@ -422,29 +412,16 @@ class Admin_Bar {
 			return false;
 		}
 
-		$protocol    = is_ssl() ? 'https' : 'http';
-		$host        = isset( $_SERVER['HTTP_HOST'] ) && is_string( $_SERVER['HTTP_HOST'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) : '';
-		$request_uri = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
-		if ( empty( $host ) || empty( $request_uri ) ) {
+		$url = $this->get_current_frontend_url();
+		if ( '' === $url ) {
 			return false;
 		}
 
-		$url = $protocol . '://' . $host . $request_uri;
-
-		$accept  = isset( $_SERVER['HTTP_ACCEPT'] ) && is_string( $_SERVER['HTTP_ACCEPT'] )
-			? strtolower( sanitize_text_field( wp_unslash( $_SERVER['HTTP_ACCEPT'] ) ) )
-			: '';
-		$variant = 'accept-legacy';
-		if ( false !== strpos( $accept, 'image/avif' ) ) {
-			$variant = 'accept-avif';
-		} elseif ( false !== strpos( $accept, 'image/webp' ) ) {
-			$variant = 'accept-webp';
+		if ( class_exists( 'FastLayer\\Page_Cache' ) ) {
+			return Page_Cache::get_instance()->is_url_cached( $url );
 		}
 
-		$cache_key  = md5( $url . '|' . $variant );
-		$cache_file = trailingslashit( wp_normalize_path( FASTLAYER_CACHE_DIR ) ) . $cache_key . '.html';
-
-		return file_exists( $cache_file );
+		return false;
 	}
 
 	private function process_clear_css_js_cache( $redirect_to ) {

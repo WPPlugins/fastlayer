@@ -1158,7 +1158,7 @@ NGINX;
 			admin_url( 'admin-post.php?action=fastlayer_dismiss_nginx_webp_notice' ),
 			'fastlayer_dismiss_nginx_webp_notice'
 		);
-		$nonce = wp_create_nonce( 'fastlayer_dismiss_nginx_webp_notice' );
+		$nonce       = wp_create_nonce( 'fastlayer_dismiss_nginx_webp_notice' );
 
 		echo '<div class="notice notice-info wpfastlayer-notice is-dismissible" data-notice="fastlayer_nginx_webp" style="padding: 14px 18px; margin: 15px 0 20px;">';
 		echo '<p style="margin: 0 0 10px; font-size: 13px; line-height: 1.5;">';

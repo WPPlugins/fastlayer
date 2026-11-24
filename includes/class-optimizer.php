@@ -106,6 +106,8 @@ class Optimizer {
 		add_action( 'wp_enqueue_scripts', array( $this, 'apply_woocommerce_turbo' ), 9999 );
 		add_filter( 'heartbeat_settings', array( $this, 'control_heartbeat_settings' ) );
 		add_action( 'init', array( $this, 'maybe_deregister_frontend_heartbeat' ), 1 );
+		add_action( 'fastlayer_download_local_fonts', array( $this, 'process_pending_local_fonts' ) );
+		add_action( 'fastlayer_rucss_gc', array( $this, 'gc_rucss_cache' ) );
 		add_filter( 'the_content', array( $this, 'lazyload_images' ) );
 		$this->apply_security_and_bloat_hardening();
 	}
@@ -202,6 +204,19 @@ class Optimizer {
 			'divi',
 			'et_pb',
 			'et-builder',
+			'fl-builder',
+			'fl_builder',
+			'bricks',
+			'oxygen',
+			'ct_builder',
+			'breakdance',
+			'brizy',
+			'js_composer',
+			'wpb',
+			'uagb',
+			'kadence',
+			'generateblocks',
+			'siteorigin',
 			'hfe',
 			'header-footer',
 			'swiper',
@@ -284,7 +299,14 @@ class Optimizer {
 	private function is_fastlayer_runtime_handle( $handle ) {
 		return in_array(
 			strtolower( (string) $handle ),
-			array( 'fastlayer-lqip', 'fastlayer-delay-loader', 'fastlayer-smart-delay-loader' ),
+			array(
+				'fastlayer-lqip',
+				'fastlayer-delay-loader',
+				'fastlayer-smart-delay-loader',
+				'fastlayer-instant-click',
+				'fastlayer-youtube-facade',
+				'fastlayer-lazyload',
+			),
 			true
 		);
 	}
@@ -927,12 +949,25 @@ class Optimizer {
 		$this->enqueue_smart_delay_js_loader();
 	}
 
+	private function is_smart_delay_inline_enabled() {
+		$options = get_option( 'fastlayer_options', array() );
+		return $this->is_smart_delay_enabled()
+			&& isset( $options['enable_js_delay_inline'] )
+			&& '1' === (string) $options['enable_js_delay_inline'];
+	}
+
+	private function is_smart_delay_click_replay_enabled() {
+		$options = get_option( 'fastlayer_options', array() );
+		return ! isset( $options['enable_js_delay_click_replay'] ) || '1' === (string) $options['enable_js_delay_click_replay'];
+	}
+
 	private function enqueue_smart_delay_js_loader() {
 		$config = array(
-			'timeout' => $this->get_smart_delay_timeout(),
-			'debug'   => $this->is_smart_delay_debug_enabled(),
-			'events'  => array( 'scroll', 'mousemove', 'click', 'touchstart', 'keydown' ),
-			'prefix'  => '[WP FastLayer Delay]',
+			'timeout'     => $this->get_smart_delay_timeout(),
+			'debug'       => $this->is_smart_delay_debug_enabled(),
+			'clickReplay' => $this->is_smart_delay_click_replay_enabled(),
+			'events'      => array( 'scroll', 'mousemove', 'click', 'touchstart', 'keydown' ),
+			'prefix'      => '[WP FastLayer Delay]',
 		);
 
 		$config_json = wp_json_encode( $config );
@@ -940,11 +975,168 @@ class Optimizer {
 			return;
 		}
 
-		$loader = '(function(cfg){if(!cfg||window.__fastLayerSmartDelayInit){return;}window.__fastLayerSmartDelayInit=true;var startedAt=Date.now();var restored=false;var fallbackTimer=0;var flushTimer=0;var selector="script[type=\"text/wp-fastlayer-delay\"],script[type=\"wp-fastlayer-delay\"]";var FLUSH_AFTER=15000;function log(label,payload){if(!cfg.debug||!window.console){return;}if(window.console.groupCollapsed){window.console.groupCollapsed(cfg.prefix+" "+label);}if(typeof payload!=="undefined"){try{window.console.log(payload);}catch(e){}}if(window.console.groupEnd){window.console.groupEnd();}}function copyAttributes(from,to){var attrs=from&&from.attributes?from.attributes:[];for(var i=0;i<attrs.length;i++){var attr=attrs[i];if(!attr||!attr.name){continue;}if("type"===attr.name||"data-wpfl-src"===attr.name||"data-wpfl-type"===attr.name||"data-wpfl-delayed"===attr.name||"data-wpfl-restored"===attr.name){continue;}to.setAttribute(attr.name,attr.value);}}function isExternal(node){return !!node.getAttribute("data-wpfl-src");}function blockPriority(node){var value=parseInt(node.getAttribute("data-wpfl-priority"),10);return isNaN(value)?0:value;}function collectQueue(){var nodes=document.querySelectorAll(selector);var list=[];for(var i=0;i<nodes.length;i++){list.push({node:nodes[i],order:i});}list.sort(function(a,b){var pa=blockPriority(a.node);var pb=blockPriority(b.node);if(pa!==pb){return pa<pb?-1:1;}return a.order-b.order;});return list;}function getExcludedScripts(){return document.querySelectorAll("script[data-wpfl-delay-excluded=\"1\"]");}function removeListeners(){for(var i=0;i<cfg.events.length;i++){window.removeEventListener(cfg.events[i],onFirstInteraction,true);}}function restoreBlock(node,onDone){if(!node||node.getAttribute("data-wpfl-restored")==="1"||!node.parentNode){return null;}var restored=document.createElement("script");copyAttributes(node,restored);var source=node.getAttribute("data-wpfl-src")||"";var originalType=node.getAttribute("data-wpfl-type")||"";if(originalType){restored.setAttribute("type",originalType);}restored.setAttribute("data-wpfl-restored","1");node.setAttribute("data-wpfl-restored","1");if(source){restored.removeAttribute("async");restored.removeAttribute("defer");restored.async=false;restored.onload=onDone;restored.onerror=onDone;restored.setAttribute("src",source);}else{restored.text=node.textContent||node.innerText||"";}node.parentNode.replaceChild(restored,node);return{src:source,handle:node.getAttribute("data-wpfl-handle")||"inline",slot:node.getAttribute("data-wpfl-slot")||"script",external:!!source};}function restoreAll(reason){if(restored){return;}restored=true;removeListeners();if(fallbackTimer){window.clearTimeout(fallbackTimer);}var list=collectQueue();var executed=0;var totalExternals=0;var restoredCount=0;var finished=false;var waiters=[];var i;function finish(){if(finished){return;}finished=true;if(flushTimer){window.clearTimeout(flushTimer);}var elapsed=Date.now()-startedAt;log("execution_timing",{reason:reason,delayMs:elapsed,restored:restoredCount});try{document.dispatchEvent(new CustomEvent("wp-fastlayer:delay-restored",{detail:{reason:reason,restored:restoredCount,delayMs:elapsed}}));}catch(e){}}function maybeFinish(){if(executed>=totalExternals&&0===waiters.length){finish();}}function runInline(item){var info=restoreBlock(item.node,null);if(!info){return;}restoredCount++;log("restored_inline",info);}function release(){while(waiters.length&&executed>=waiters[0].need){runInline(waiters.shift());}}function onExternalDone(){executed++;release();maybeFinish();}for(i=0;i<list.length;i++){if(isExternal(list[i].node)){totalExternals++;}list[i].need=totalExternals;}for(i=0;i<list.length;i++){if(!isExternal(list[i].node)){waiters.push(list[i]);}}for(i=0;i<list.length;i++){if(!isExternal(list[i].node)){continue;}var info=restoreBlock(list[i].node,onExternalDone);if(info){restoredCount++;log("restored_script",info);}else{onExternalDone();}}flushTimer=window.setTimeout(function(){executed=totalExternals;release();maybeFinish();},FLUSH_AFTER);release();maybeFinish();}function onFirstInteraction(event){restoreAll(event&&event.type?event.type:"interaction");}for(var i=0;i<cfg.events.length;i++){var eventName=cfg.events[i];var listenerOptions=("scroll"===eventName||"mousemove"===eventName||"touchstart"===eventName)?{capture:true,passive:true,once:true}:{capture:true,once:true};window.addEventListener(eventName,onFirstInteraction,listenerOptions);}fallbackTimer=window.setTimeout(function(){restoreAll("timeout");},Math.max(1000,parseInt(cfg.timeout,10)||6000));var queued=collectQueue();var queuedHandles=[];for(var q=0;q<queued.length;q++){queuedHandles.push(queued[q].node.getAttribute("data-wpfl-handle")||"inline");}var excluded=getExcludedScripts();var excludedHandles=[];for(var x=0;x<excluded.length;x++){excludedHandles.push(excluded[x].getAttribute("data-wpfl-handle")||"unknown");}log("delayed_scripts",{count:queued.length,handles:queuedHandles});log("excluded_scripts",{count:excluded.length,handles:excludedHandles});log("engine_initialized",{events:cfg.events,timeout:cfg.timeout});})(' . $config_json . ');';
-
-		wp_register_script( 'fastlayer-smart-delay-loader', false, array(), FASTLAYER_VERSION, array( 'in_footer' => true ) );
+		wp_register_script( 'fastlayer-smart-delay-loader', FASTLAYER_URL . 'assets/js/delay-js.js', array(), FASTLAYER_VERSION, array( 'in_footer' => true ) );
 		wp_enqueue_script( 'fastlayer-smart-delay-loader' );
-		wp_add_inline_script( 'fastlayer-smart-delay-loader', $loader );
+		wp_add_inline_script( 'fastlayer-smart-delay-loader', 'window.fastLayerDelayConfig=' . $config_json . ';', 'before' );
+	}
+
+	/**
+	 * Delays matching raw HTML <script> tags (third-party analytics, pixels, chat widgets)
+	 * while strictly protecting GDPR consent scripts, non-JS script types, and document.write (R11).
+	 *
+	 * @param string $html Full HTML document.
+	 * @return string
+	 */
+	private function delay_inline_html_scripts( $html ) {
+		if ( ! is_string( $html ) || '' === $html ) {
+			return $html;
+		}
+
+		if ( false === strpos( $html, '<script' ) && 1 !== preg_match( '/<script/i', $html ) ) {
+			return $html;
+		}
+
+		if ( ! $this->is_smart_delay_inline_enabled() ) {
+			return $html;
+		}
+
+		$options       = get_option( 'fastlayer_options', array() );
+		$user_patterns = array();
+		if ( ! empty( $options['smart_js_delay_inline_patterns'] ) && is_string( $options['smart_js_delay_inline_patterns'] ) ) {
+			foreach ( (array) preg_split( '/\r?\n/', trim( $options['smart_js_delay_inline_patterns'] ) ) as $line ) {
+				$line = trim( (string) $line );
+				if ( '' !== $line ) {
+					$user_patterns[] = $line;
+				}
+			}
+		}
+
+		$default_patterns = array(
+			'googletagmanager.com/gtm.js',
+			'googletagmanager.com/gtag/js',
+			'google-analytics.com/analytics.js',
+			'connect.facebook.net',
+			'fbq(',
+			'static.hotjar.com',
+			'clarity.ms',
+			'analytics.tiktok.com',
+			'snap.licdn.com',
+			's.pinimg.com',
+			'doubleclick.net',
+			'adsbygoogle.js',
+			'crisp.chat',
+			'tawk.to',
+			'intercom.io',
+			'js.hs-scripts.com',
+		);
+
+		/**
+		 * Filters the patterns used by Delay JS v2 to identify delayable raw <script> tags.
+		 *
+		 * @param array<int,string> $patterns Substring patterns.
+		 */
+		$patterns = (array) apply_filters( 'fastlayer_delay_js_inline_patterns', array_merge( $default_patterns, $user_patterns ) );
+
+		// Hard never-delay tokens (GDPR consent managers, consent mode defaults, FastLayer runtime).
+		$never_delay = array(
+			'cookiebot',
+			'cookieyes',
+			'complianz',
+			'cmplz',
+			'onetrust',
+			'optanon',
+			'borlabs',
+			'iubenda',
+			'cookie-law-info',
+			'gdpr-cookie',
+			'moove_gdpr',
+			'termly.io',
+			"gtag('consent'",
+			'gtag("consent"',
+			'document.write(',
+			'fastlayerdelayconfig',
+			'wp-fastlayer',
+			'fastlayer-smart-delay-loader',
+			'fastlayer-instant-click',
+			'fastlayer-youtube-facade',
+			'fastlayer-lazyload',
+		);
+
+		$raw_exclusions  = isset( $options['smart_js_delay_exclusions'] ) && is_string( $options['smart_js_delay_exclusions'] ) ? $options['smart_js_delay_exclusions'] : '';
+		$user_exclusions = '' !== trim( $raw_exclusions ) ? (array) preg_split( '/\r?\n/', trim( $raw_exclusions ) ) : array();
+
+		$result = preg_replace_callback(
+			'/<script\b([^>]*)>([\s\S]*?)<\/script>/i',
+			function ( $matches ) use ( $patterns, $never_delay, $user_exclusions ) {
+				$full  = $matches[0];
+				$attrs = $matches[1];
+				$body  = $matches[2];
+
+				// Already delayed or explicitly opted out.
+				if ( false !== stripos( $attrs, 'data-wpfl-delayed' )
+					|| false !== stripos( $attrs, 'text/wp-fastlayer-delay' )
+					|| 1 === preg_match( '/\b(?:data-no-delay|data-no-optimize)\b/i', $attrs )
+				) {
+					return $full;
+				}
+
+				// Never touch non-JS script types (JSON-LD, speculationrules, importmap, templates).
+				$orig_type = '';
+				if ( preg_match( '/\btype\s*=\s*(["\'])(.*?)\1/i', $attrs, $type_match ) ) {
+					$orig_type = trim( $type_match[2] );
+					if ( '' !== $orig_type && ! $this->is_allowed_js_type( $orig_type ) ) {
+						return $full;
+					}
+				}
+
+				$haystack = strtolower( $attrs . "\n" . $body );
+
+				// Hard GDPR / consent / document.write / runtime protection (R11).
+				foreach ( $never_delay as $guard ) {
+					if ( false !== strpos( $haystack, $guard ) ) {
+						return $full;
+					}
+				}
+
+				// Respect user smart_js_delay_exclusions.
+				foreach ( $user_exclusions as $excl ) {
+					$excl_clean = trim( (string) $excl );
+					if ( '' !== $excl_clean && false !== stripos( $full, $excl_clean ) ) {
+						return $full;
+					}
+				}
+
+				// Only delay scripts matching the safe pattern allowlist.
+				$matched = false;
+				foreach ( $patterns as $pat ) {
+					$pat = trim( (string) $pat );
+					if ( '' !== $pat && false !== stripos( $full, $pat ) ) {
+						$matched = true;
+						break;
+					}
+				}
+				if ( ! $matched ) {
+					return $full;
+				}
+
+				// Rewrite tag while preserving nonce, integrity, id, async/defer removal at replay time.
+				$new_attrs = $attrs;
+				if ( '' !== $orig_type && isset( $type_match[0] ) ) {
+					$new_attrs = str_replace( $type_match[0], 'data-wpfl-type="' . esc_attr( $orig_type ) . '"', $new_attrs );
+				}
+				if ( preg_match( '/\bsrc\s*=\s*(["\'])(.*?)\1/i', $new_attrs, $src_match ) ) {
+					$new_attrs = str_replace( $src_match[0], 'data-wpfl-src="' . esc_attr( $src_match[2] ) . '"', $new_attrs );
+				}
+
+				$prefix        = 'type="text/wp-fastlayer-delay" data-wpfl-delayed="1" data-wpfl-slot="inline-html" data-wpfl-priority="500"';
+				$trimmed_attrs = trim( $new_attrs );
+
+				return '<script ' . $prefix . ( '' !== $trimmed_attrs ? ' ' . $trimmed_attrs : '' ) . '>' . $body . '</script>';
+			},
+			$html
+		);
+
+		return is_string( $result ) ? $result : $html;
 	}
 
 	/**
@@ -1028,7 +1220,7 @@ class Optimizer {
 	}
 
 	private function is_excluded_css( $url, $handle = '' ) {
-		$handle_lc = strtolower( (string) $handle );
+		$handle_lc        = strtolower( (string) $handle );
 		$critical_handles = array(
 			'admin-bar',
 			'dashicons',
@@ -1062,7 +1254,7 @@ class Optimizer {
 	}
 
 	private function is_excluded_js( $url, $handle = '' ) {
-		$handle_lc = strtolower( (string) $handle );
+		$handle_lc        = strtolower( (string) $handle );
 		$critical_handles = array(
 			'jquery',
 			'jquery-core',
@@ -1094,7 +1286,7 @@ class Optimizer {
 	}
 
 	private function is_excluded_js_defer( $url, $handle = '' ) {
-		$handle_lc = strtolower( (string) $handle );
+		$handle_lc        = strtolower( (string) $handle );
 		$critical_handles = array(
 			'jquery',
 			'jquery-core',
@@ -1468,10 +1660,10 @@ class Optimizer {
 		}
 
 		$norm_host = preg_replace( '/^www\./', '', $host );
-		if ( '' !== $site_host && $norm_host === preg_replace( '/^www\./', '', $site_host ) ) {
+		if ( '' !== $site_host && preg_replace( '/^www\./', '', $site_host ) === $norm_host ) {
 			return true;
 		}
-		if ( '' !== $home_host && $norm_host === preg_replace( '/^www\./', '', $home_host ) ) {
+		if ( '' !== $home_host && preg_replace( '/^www\./', '', $home_host ) === $norm_host ) {
 			return true;
 		}
 
@@ -1522,10 +1714,10 @@ class Optimizer {
 			if ( in_array( $handle_lc, $structural_handles, true ) ) {
 				return true;
 			}
-			if ( function_exists( 'get_stylesheet' ) && $handle_lc === strtolower( (string) get_stylesheet() ) ) {
+			if ( function_exists( 'get_stylesheet' ) && strtolower( (string) get_stylesheet() ) === $handle_lc ) {
 				return true;
 			}
-			if ( function_exists( 'get_template' ) && $handle_lc === strtolower( (string) get_template() ) ) {
+			if ( function_exists( 'get_template' ) && strtolower( (string) get_template() ) === $handle_lc ) {
 				return true;
 			}
 		}
@@ -1702,13 +1894,49 @@ class Optimizer {
 	 * @return array
 	 */
 	public function add_performance_resource_hints( $urls, $relation_type ) {
-		if ( is_admin() || 'preconnect' !== $relation_type || ! is_array( $urls ) ) {
+		if ( is_admin() || ! is_array( $urls ) ) {
 			return $urls;
 		}
 
-		$options                  = get_option( 'fastlayer_options', array() );
+		$options = get_option( 'fastlayer_options', array() );
+
+		if ( 'dns-prefetch' === $relation_type ) {
+			$raw_dns = isset( $options['dns_prefetch_list'] ) && is_string( $options['dns_prefetch_list'] ) ? $options['dns_prefetch_list'] : '';
+			if ( '' !== trim( $raw_dns ) ) {
+				$seen = array();
+				foreach ( (array) preg_split( '/\r?\n/', trim( $raw_dns ) ) as $line ) {
+					$line = trim( (string) $line );
+					if ( '' === $line ) {
+						continue;
+					}
+					if ( 0 === strpos( $line, '//' ) ) {
+						$line = 'https:' . $line;
+					} elseif ( false === strpos( $line, '://' ) ) {
+						$line = 'https://' . $line;
+					}
+					$parsed = wp_parse_url( $line );
+					$host   = isset( $parsed['host'] ) ? strtolower( trim( (string) $parsed['host'] ) ) : '';
+					if ( '' === $host || 1 !== preg_match( '/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/', $host ) ) {
+						continue;
+					}
+					$hint = '//' . $host;
+					if ( ! isset( $seen[ $hint ] ) ) {
+						$seen[ $hint ] = true;
+						$urls[]        = $hint;
+					}
+				}
+			}
+
+			return $urls;
+		}
+
+		if ( 'preconnect' !== $relation_type ) {
+			return $urls;
+		}
+
+		$enable_gfonts_local      = isset( $options['enable_google_fonts_local'] ) && '1' === (string) $options['enable_google_fonts_local'];
 		$enable_gfonts_preconnect = isset( $options['enable_google_fonts_preconnect'] ) ? '1' === (string) $options['enable_google_fonts_preconnect'] : $this->is_google_fonts_display_enabled();
-		if ( $enable_gfonts_preconnect ) {
+		if ( $enable_gfonts_preconnect && ! $enable_gfonts_local ) {
 			$urls[] = 'https://fonts.googleapis.com';
 			$urls[] = array(
 				'href'        => 'https://fonts.gstatic.com',
@@ -1735,6 +1963,314 @@ class Optimizer {
 		}
 
 		return $urls;
+	}
+
+	/**
+	 * Combines multiple non-icon Google Fonts CSS2 <link> stylesheets into a single request.
+	 *
+	 * @param string $html Full HTML document.
+	 * @return string
+	 */
+	private function combine_google_fonts_in_html( $html ) {
+		if ( ! is_string( $html ) || '' === $html || false === stripos( $html, 'fonts.googleapis.com/css2' ) ) {
+			return $html;
+		}
+
+		$options = get_option( 'fastlayer_options', array() );
+		if ( empty( $options['enable_google_fonts_combine'] ) || '1' !== (string) $options['enable_google_fonts_combine'] ) {
+			return $html;
+		}
+
+		if ( ! preg_match_all( '/<link\b[^>]*href\s*=\s*(["\'])(https?:\/\/fonts\.googleapis\.com\/css2\?[^"\']+)\1[^>]*>/i', $html, $matches, PREG_SET_ORDER ) ) {
+			return $html;
+		}
+
+		$eligible = array();
+		$families = array();
+		foreach ( $matches as $match ) {
+			$tag = $match[0];
+			$url = html_entity_decode( $match[2], ENT_QUOTES, 'UTF-8' );
+			if ( false === stripos( $tag, 'stylesheet' ) ) {
+				continue;
+			}
+			$icon_sys = '';
+			if ( $this->is_google_fonts_icon_family_url( $url, $icon_sys ) ) {
+				continue;
+			}
+			$query = (string) wp_parse_url( $url, PHP_URL_QUERY );
+			if ( '' === $query ) {
+				continue;
+			}
+			$tag_families = array();
+			foreach ( explode( '&', $query ) as $part ) {
+				if ( 0 === stripos( $part, 'family=' ) ) {
+					$tag_families[] = $part;
+				}
+			}
+			if ( empty( $tag_families ) ) {
+				continue;
+			}
+			$eligible[] = $tag;
+			foreach ( $tag_families as $fam ) {
+				if ( ! in_array( $fam, $families, true ) ) {
+					$families[] = $fam;
+				}
+			}
+		}
+
+		if ( count( $eligible ) < 2 || empty( $families ) ) {
+			return $html;
+		}
+
+		$merged_url = 'https://fonts.googleapis.com/css2?' . implode( '&', $families ) . '&display=swap';
+		$first_tag  = $eligible[0];
+		$new_first  = preg_replace( '/href\s*=\s*(["\'])(https?:\/\/fonts\.googleapis\.com\/css2\?[^"\']+)\1/i', 'href="' . esc_url( $merged_url ) . '"', $first_tag, 1 );
+		if ( ! is_string( $new_first ) ) {
+			return $html;
+		}
+
+		$pos = strpos( $html, $first_tag );
+		if ( false !== $pos ) {
+			$html = substr_replace( $html, $new_first, $pos, strlen( $first_tag ) );
+		}
+
+		$eligible_count = count( $eligible );
+		for ( $i = 1; $i < $eligible_count; $i++ ) {
+			$dup_pos = strpos( $html, $eligible[ $i ] );
+			if ( false !== $dup_pos ) {
+				$html = substr_replace( $html, '', $dup_pos, strlen( $eligible[ $i ] ) );
+			}
+		}
+
+		return $html;
+	}
+
+	/**
+	 * Rewrites cached Google Fonts stylesheets to locally self-hosted copies under
+	 * wp-content/uploads/wp-fastlayer-fonts/ without blocking front-end TTFB (R12).
+	 *
+	 * Any Google Fonts URL not yet downloaded is queued for background WP-Cron
+	 * retrieval via fastlayer_download_local_fonts while the original link stays live.
+	 *
+	 * @param string $html Full HTML document.
+	 * @return string
+	 */
+	private function rewrite_local_google_fonts_in_html( $html ) {
+		if ( ! is_string( $html ) || '' === $html || false === stripos( $html, 'fonts.googleapis.com/' ) ) {
+			return $html;
+		}
+
+		$options = get_option( 'fastlayer_options', array() );
+		if ( empty( $options['enable_google_fonts_local'] ) || '1' !== (string) $options['enable_google_fonts_local'] ) {
+			return $html;
+		}
+
+		$upload = wp_upload_dir();
+		if ( empty( $upload['basedir'] ) || empty( $upload['baseurl'] ) ) {
+			return $html;
+		}
+
+		$fonts_dir = trailingslashit( wp_normalize_path( (string) $upload['basedir'] ) ) . 'wp-fastlayer-fonts/';
+		$fonts_url = trailingslashit( (string) $upload['baseurl'] ) . 'wp-fastlayer-fonts/';
+		$to_queue  = array();
+
+		$result = preg_replace_callback(
+			'/<link\b([^>]*?)href\s*=\s*(["\'])(https?:\/\/fonts\.googleapis\.com\/css2?\?[^"\']+)\2([^>]*?)>/i',
+			function ( $matches ) use ( $fonts_dir, $fonts_url, &$to_queue ) {
+				$full = $matches[0];
+				if ( false === stripos( $full, 'stylesheet' ) ) {
+					return $full;
+				}
+				$raw_url = html_entity_decode( $matches[3], ENT_QUOTES, 'UTF-8' );
+				$icon    = '';
+				if ( $this->is_google_fonts_icon_family_url( $raw_url, $icon ) ) {
+					return $full;
+				}
+
+				$hash       = md5( $raw_url );
+				$local_file = $fonts_dir . 'gf-' . $hash . '.css';
+				if ( is_file( $local_file ) && filesize( $local_file ) > 0 ) {
+					$local_href = $fonts_url . 'gf-' . $hash . '.css';
+					return str_replace( $matches[3], esc_url( $local_href ), $full );
+				}
+
+				$to_queue[ $raw_url ] = true;
+				return $full;
+			},
+			$html
+		);
+
+		if ( ! empty( $to_queue ) ) {
+			$pending = get_option( 'fastlayer_pending_local_fonts', array() );
+			$pending = is_array( $pending ) ? $pending : array();
+			$changed = false;
+			foreach ( array_keys( $to_queue ) as $url ) {
+				if ( ! in_array( $url, $pending, true ) && count( $pending ) < 25 ) {
+					$pending[] = $url;
+					$changed   = true;
+				}
+			}
+			if ( $changed ) {
+				update_option( 'fastlayer_pending_local_fonts', $pending, false );
+			}
+			if ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_schedule_single_event' ) && ! wp_next_scheduled( 'fastlayer_download_local_fonts' ) ) {
+				wp_schedule_single_event( time() + 5, 'fastlayer_download_local_fonts' );
+			}
+		}
+
+		return is_string( $result ) ? $result : $html;
+	}
+
+	/**
+	 * Background WP-Cron worker that downloads queued Google Fonts stylesheets and
+	 * their .woff2 files into wp-content/uploads/wp-fastlayer-fonts/ (R12).
+	 *
+	 * @return int Number of Google Fonts stylesheets downloaded.
+	 */
+	public function process_pending_local_fonts() {
+		$pending = get_option( 'fastlayer_pending_local_fonts', array() );
+		if ( ! is_array( $pending ) || empty( $pending ) ) {
+			return 0;
+		}
+
+		$upload = wp_upload_dir();
+		if ( empty( $upload['basedir'] ) || empty( $upload['baseurl'] ) ) {
+			return 0;
+		}
+
+		$fonts_dir = trailingslashit( wp_normalize_path( (string) $upload['basedir'] ) ) . 'wp-fastlayer-fonts/';
+		$fonts_url = trailingslashit( (string) $upload['baseurl'] ) . 'wp-fastlayer-fonts/';
+
+		if ( ! is_dir( $fonts_dir ) ) {
+			wp_mkdir_p( $fonts_dir );
+		}
+		if ( ! is_dir( $fonts_dir ) ) {
+			if ( class_exists( __NAMESPACE__ . '\\Bootstrap' ) ) {
+				Bootstrap::record_write_failure( 'wp-fastlayer-fonts', 'Could not create local fonts directory.' );
+			}
+			return 0;
+		}
+
+		self::ensure_min_directory_protection( $fonts_dir );
+
+		$woff2_ua   = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+		$downloaded = 0;
+		$remaining  = array();
+		$processed  = 0;
+
+		foreach ( $pending as $font_url ) {
+			if ( $processed >= 10 ) {
+				$remaining[] = $font_url;
+				continue;
+			}
+			++$processed;
+
+			if ( ! is_string( $font_url ) || 0 !== strpos( $font_url, 'https://fonts.googleapis.com/' ) ) {
+				continue;
+			}
+
+			$hash       = md5( $font_url );
+			$local_file = $fonts_dir . 'gf-' . $hash . '.css';
+			if ( is_file( $local_file ) && filesize( $local_file ) > 0 ) {
+				continue;
+			}
+
+			$response = wp_remote_get(
+				$font_url,
+				array(
+					'timeout'    => 10,
+					'user-agent' => $woff2_ua,
+				)
+			);
+
+			if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+				continue;
+			}
+
+			$css = (string) wp_remote_retrieve_body( $response );
+			if ( '' === trim( $css ) ) {
+				continue;
+			}
+
+			// Download referenced fonts.gstatic.com woff2/woff files locally.
+			$rewritten = preg_replace_callback(
+				'/url\(\s*["\']?(https:\/\/fonts\.gstatic\.com\/[^"\')\s]+\.(?:woff2|woff))["\']?\s*\)/i',
+				function ( $m ) use ( $fonts_dir, $fonts_url, $woff2_ua ) {
+					$remote_font = $m[1];
+					$ext         = strtolower( pathinfo( (string) wp_parse_url( $remote_font, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
+					if ( ! in_array( $ext, array( 'woff2', 'woff' ), true ) ) {
+						return $m[0];
+					}
+					$fname = 'gf-' . md5( $remote_font ) . '.' . $ext;
+					$dest  = $fonts_dir . $fname;
+
+					if ( ! is_file( $dest ) || 0 === filesize( $dest ) ) {
+						$f_resp = wp_remote_get(
+							$remote_font,
+							array(
+								'timeout'    => 10,
+								'user-agent' => $woff2_ua,
+							)
+						);
+						if ( is_wp_error( $f_resp ) || 200 !== (int) wp_remote_retrieve_response_code( $f_resp ) ) {
+							return $m[0];
+						}
+						$bytes = (string) wp_remote_retrieve_body( $f_resp );
+						if ( '' === $bytes ) {
+							return $m[0];
+						}
+						// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- writes validated local font binary into plugin-owned uploads/wp-fastlayer-fonts/.
+						$written = file_put_contents( $dest, $bytes, LOCK_EX );
+						if ( false === $written || strlen( $bytes ) !== $written ) {
+							if ( class_exists( __NAMESPACE__ . '\\Bootstrap' ) ) {
+								Bootstrap::record_write_failure( 'wp-fastlayer-fonts', 'Failed writing local font binary ' . $fname );
+							}
+							return $m[0];
+						}
+					}
+
+					return 'url("' . esc_url( $fonts_url . $fname ) . '")';
+				},
+				$css
+			);
+
+			if ( ! is_string( $rewritten ) ) {
+				continue;
+			}
+
+			// Ensure font-display: swap inside every @font-face block.
+			$with_swap = preg_replace_callback(
+				'/@font-face\s*\{([^}]*)\}/is',
+				function ( $ff ) {
+					if ( false !== stripos( $ff[1], 'font-display' ) ) {
+						return $ff[0];
+					}
+					return '@font-face{' . trim( $ff[1] ) . ';font-display:swap;}';
+				},
+				$rewritten
+			);
+			if ( is_string( $with_swap ) ) {
+				$rewritten = $with_swap;
+			}
+
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- writes validated local font CSS into plugin-owned uploads/wp-fastlayer-fonts/.
+			$written_css = file_put_contents( $local_file, $rewritten, LOCK_EX );
+			if ( false === $written_css || strlen( $rewritten ) !== $written_css ) {
+				if ( class_exists( __NAMESPACE__ . '\\Bootstrap' ) ) {
+					Bootstrap::record_write_failure( 'wp-fastlayer-fonts', 'Failed writing local Google Fonts stylesheet ' . basename( $local_file ) );
+				}
+				continue;
+			}
+
+			++$downloaded;
+		}
+
+		update_option( 'fastlayer_pending_local_fonts', $remaining, false );
+		if ( ! empty( $remaining ) && function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_schedule_single_event' ) && ! wp_next_scheduled( 'fastlayer_download_local_fonts' ) ) {
+			wp_schedule_single_event( time() + 15, 'fastlayer_download_local_fonts' );
+		}
+
+		return $downloaded;
 	}
 
 	private function has_embedded_or_svg_font_source( $font_face_block ) {
@@ -2599,12 +3135,68 @@ class Optimizer {
 		return '';
 	}
 
+	/**
+	 * Resolves the template bucket used for per-template Critical CSS caching.
+	 *
+	 * @return string One of: front, home, product, page, single, archive, search.
+	 */
+	public function get_current_critical_css_template_key() {
+		$key = 'archive';
+
+		if ( function_exists( 'is_front_page' ) && is_front_page() ) {
+			$key = 'front';
+		} elseif ( function_exists( 'is_home' ) && is_home() ) {
+			$key = 'home';
+		} elseif ( function_exists( 'is_search' ) && is_search() ) {
+			$key = 'search';
+		} elseif ( function_exists( 'is_singular' ) && is_singular( 'product' ) ) {
+			$key = 'product';
+		} elseif ( function_exists( 'is_page' ) && is_page() ) {
+			$key = 'page';
+		} elseif ( function_exists( 'is_singular' ) && is_singular() ) {
+			$key = 'single';
+		} elseif ( function_exists( 'is_archive' ) && is_archive() ) {
+			$key = 'archive';
+		}
+
+		/**
+		 * Filters the Critical CSS template bucket key for the current request.
+		 *
+		 * @param string $key Template bucket name.
+		 */
+		return (string) apply_filters( 'fastlayer_critical_css_template_key', $key );
+	}
+
+	/**
+	 * Returns all per-template auto Critical CSS transient keys for cache clearing.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function get_critical_css_transient_keys() {
+		$keys = array( 'fastlayer_auto_critical_css' );
+		foreach ( array( 'front', 'home', 'page', 'single', 'archive', 'product', 'search' ) as $tpl ) {
+			$keys[] = 'fastlayer_auto_critical_css_' . $tpl;
+			$keys[] = 'fastlayer_ccss_gen_lock_' . $tpl;
+		}
+
+		return $keys;
+	}
+
 	private function get_auto_generated_critical_css() {
-		$transient_key = 'fastlayer_auto_critical_css';
+		$template_key  = $this->get_current_critical_css_template_key();
+		$transient_key = 'fastlayer_auto_critical_css_' . $template_key;
 		$cached        = get_transient( $transient_key );
 		if ( false !== $cached && is_string( $cached ) && ! empty( $cached ) ) {
 			return $cached;
 		}
+
+		// Prevent concurrent requests from running duplicate extractions simultaneously.
+		$lock_key = 'fastlayer_ccss_gen_lock_' . $template_key;
+		if ( false !== get_transient( $lock_key ) ) {
+			$legacy_cached = get_transient( 'fastlayer_auto_critical_css' );
+			return is_string( $legacy_cached ) ? $legacy_cached : '';
+		}
+		set_transient( $lock_key, '1', 30 );
 
 		// Auto-extract essential above-the-fold rules from registered enqueued styles
 		global $wp_styles;
@@ -2680,6 +3272,7 @@ class Optimizer {
 		if ( ! empty( $css ) ) {
 			set_transient( $transient_key, $css, HOUR_IN_SECONDS * 12 );
 		}
+		delete_transient( $lock_key );
 
 		return $css;
 	}
@@ -2988,9 +3581,9 @@ class Optimizer {
 		$manifest_file = $min_dir . 'manifest.json';
 
 		$manifest = array();
-		if ( file_exists( $manifest_file ) ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_get_contents -- read local JSON manifest during asset generation.
-			$raw = @file_get_contents( $manifest_file );
+		if ( file_exists( $manifest_file ) && is_readable( $manifest_file ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- read local JSON manifest during asset generation.
+			$raw = file_get_contents( $manifest_file );
 			if ( is_string( $raw ) && '' !== $raw ) {
 				$decoded = json_decode( $raw, true );
 				if ( is_array( $decoded ) ) {
@@ -3007,9 +3600,9 @@ class Optimizer {
 		}
 
 		$encoded = wp_json_encode( $manifest, JSON_UNESCAPED_SLASHES );
-		if ( is_string( $encoded ) ) {
+		if ( is_string( $encoded ) && wp_is_writable( $min_dir ) ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- write local JSON manifest during asset generation.
-			@file_put_contents( $manifest_file, $encoded, LOCK_EX );
+			file_put_contents( $manifest_file, $encoded, LOCK_EX );
 		}
 	}
 
@@ -3204,7 +3797,16 @@ class Optimizer {
 	}
 
 	public function start_html_buffer() {
-		if ( ! $this->should_start_buffer() || is_admin() || is_feed() || is_preview() || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) ) {
+		if ( ! $this->should_start_buffer()
+			|| is_admin()
+			|| is_feed()
+			|| is_preview()
+			|| ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() )
+			|| ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() )
+			|| ( defined( 'REST_REQUEST' ) && REST_REQUEST )
+			|| ( function_exists( 'is_amp_endpoint' ) && is_amp_endpoint() )
+			|| ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() )
+		) {
 			return;
 		}
 
@@ -3230,8 +3832,19 @@ class Optimizer {
 	}
 
 	private function should_start_buffer() {
-		$webp_active = class_exists( __NAMESPACE__ . '\\Webp' ) && Webp::get_instance()->is_background_rewriting_active();
-		return $this->is_html_minify_enabled() || $this->is_css_enabled() || $this->is_rucss_enabled() || $webp_active;
+		$options      = get_option( 'fastlayer_options', array() );
+		$webp_active  = class_exists( __NAMESPACE__ . '\\Webp' ) && Webp::get_instance()->is_background_rewriting_active();
+		$media_active = class_exists( __NAMESPACE__ . '\\Media_Optimizer' ) && Media_Optimizer::get_instance()->is_any_feature_active( $options );
+		$fonts_html   = ( isset( $options['enable_google_fonts_local'] ) && '1' === (string) $options['enable_google_fonts_local'] )
+			|| ( isset( $options['enable_google_fonts_combine'] ) && '1' === (string) $options['enable_google_fonts_combine'] );
+
+		return $this->is_html_minify_enabled()
+			|| $this->is_css_enabled()
+			|| $this->is_rucss_enabled()
+			|| $this->is_smart_delay_inline_enabled()
+			|| $webp_active
+			|| $media_active
+			|| $fonts_html;
 	}
 
 	private function is_html_minify_enabled() {
@@ -3272,6 +3885,13 @@ class Optimizer {
 			$restored = $processed;
 		}
 
+		if ( $this->is_rucss_external_enabled() ) {
+			$restored = $this->prune_external_stylesheets_in_html( $restored );
+		}
+
+		$restored = $this->combine_google_fonts_in_html( $restored );
+		$restored = $this->rewrite_local_google_fonts_in_html( $restored );
+
 		if ( class_exists( __NAMESPACE__ . '\\Webp' ) ) {
 			$restored = Webp::get_instance()->replace_content_images_with_webp( $restored );
 			$restored = Webp::get_instance()->replace_background_images_with_webp( $restored );
@@ -3279,6 +3899,14 @@ class Optimizer {
 
 		if ( class_exists( __NAMESPACE__ . '\\CDN' ) ) {
 			$restored = CDN::get_instance()->optimize_full_page_html( $restored );
+		}
+
+		if ( class_exists( __NAMESPACE__ . '\\Media_Optimizer' ) ) {
+			$restored = Media_Optimizer::get_instance()->optimize_html( $restored );
+		}
+
+		if ( $this->is_smart_delay_inline_enabled() ) {
+			$restored = $this->delay_inline_html_scripts( $restored );
 		}
 
 		return $restored;
@@ -3475,8 +4103,23 @@ class Optimizer {
 	}
 
 	public function print_font_display_overrides() {
-		// Intentionally no-op: declaring bare @font-face rules without src creates
-		// invalid rules under W3C specifications and breaks browser font engines for icon fonts.
+		if ( is_admin() ) {
+			return;
+		}
+
+		$options = get_option( 'fastlayer_options', array() );
+		if ( empty( $options['enable_elementor_icon_font_swap'] ) || '1' !== (string) $options['enable_elementor_icon_font_swap'] ) {
+			return;
+		}
+
+		if ( ! defined( 'ELEMENTOR_ASSETS_URL' ) ) {
+			return;
+		}
+
+		$eicons_base = trailingslashit( (string) constant( 'ELEMENTOR_ASSETS_URL' ) ) . 'lib/eicons/fonts/eicons';
+		$css         = '@font-face{font-family:"eicons";src:url("' . esc_url( $eicons_base . '.woff2' ) . '") format("woff2"),url("' . esc_url( $eicons_base . '.woff' ) . '") format("woff");font-weight:400;font-style:normal;font-display:swap;}';
+
+		echo '<style id="fastlayer-elementor-icon-swap">' . $css . '</style>' . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- URLs inside CSS are escaped via esc_url() and tags/selectors are static.
 	}
 
 	public function maybe_dequeue_dashicons() {
@@ -3546,6 +4189,10 @@ class Optimizer {
 	}
 
 	public function enqueue_lazyload_scripts() {
+		if ( class_exists( __NAMESPACE__ . '\\Media_Optimizer' ) ) {
+			// Media_Optimizer handles conditional lazyload.js & youtube-facade.js enqueuing.
+			return;
+		}
 		if ( ! $this->is_lazyload_enabled() || is_admin() ) {
 			return;
 		}
@@ -3554,6 +4201,9 @@ class Optimizer {
 
 	public function enqueue_instant_click_scripts() {
 		if ( is_admin() || ! $this->is_instant_click_enabled() ) {
+			return;
+		}
+		if ( class_exists( __NAMESPACE__ . '\\Addons' ) && Addons::get_instance()->is_speculation_rules_active() ) {
 			return;
 		}
 		wp_enqueue_script( 'fastlayer-instant-click', FASTLAYER_URL . 'assets/js/instant-click.js', array(), FASTLAYER_VERSION, true );
@@ -3571,6 +4221,12 @@ class Optimizer {
 
 	public function lazyload_images( $content ) {
 		if ( ! $this->is_lazyload_enabled() || is_admin() || is_feed() ) {
+			return $content;
+		}
+
+		// When full-page Media_Optimizer is active, it handles all images (including the_content)
+		// in a single pass inside the output buffer, avoiding duplicate work.
+		if ( class_exists( __NAMESPACE__ . '\\Media_Optimizer' ) && $this->buffer_level > 0 ) {
 			return $content;
 		}
 
@@ -3681,6 +4337,336 @@ class Optimizer {
 
 		$options = get_option( 'fastlayer_options', array() );
 		return isset( $options['enable_rucss'] ) && '1' === (string) $options['enable_rucss'];
+	}
+
+	private function is_rucss_external_enabled() {
+		if ( ! $this->is_rucss_enabled() ) {
+			return false;
+		}
+
+		$options = get_option( 'fastlayer_options', array() );
+		return isset( $options['enable_rucss_external'] ) && '1' === (string) $options['enable_rucss_external'];
+	}
+
+	/**
+	 * Applies the conservative prune_css_rules() engine to local external
+	 * <link rel="stylesheet"> files, caching pruned copies in
+	 * wp-content/uploads/wp-fastlayer-min/rucss/ (capped at 500 files, R13).
+	 *
+	 * Stylesheets containing @-rules (@media, @keyframes, @font-face, etc.) or
+	 * unbalanced braces are left untouched (AGENTS.md §12).
+	 *
+	 * @param string $html Full HTML document.
+	 * @return string
+	 */
+	private function prune_external_stylesheets_in_html( $html ) {
+		if ( ! is_string( $html ) || '' === $html || false === stripos( $html, '<link' ) ) {
+			return $html;
+		}
+
+		$upload = wp_upload_dir();
+		if ( empty( $upload['basedir'] ) || empty( $upload['baseurl'] ) ) {
+			return $html;
+		}
+
+		$rucss_dir = trailingslashit( wp_normalize_path( (string) $upload['basedir'] ) ) . 'wp-fastlayer-min/rucss/';
+		$rucss_url = trailingslashit( (string) $upload['baseurl'] ) . 'wp-fastlayer-min/rucss/';
+
+		if ( ! is_dir( $rucss_dir ) ) {
+			wp_mkdir_p( $rucss_dir );
+		}
+		if ( ! is_dir( $rucss_dir ) ) {
+			return $html;
+		}
+		self::ensure_min_directory_protection( $rucss_dir );
+
+		$used       = is_array( $this->rucss_used_selectors ) ? $this->rucss_used_selectors : $this->collect_used_css_selectors( $html );
+		$class_keys = isset( $used['classes'] ) && is_array( $used['classes'] ) ? array_keys( $used['classes'] ) : array();
+		$id_keys    = isset( $used['ids'] ) && is_array( $used['ids'] ) ? array_keys( $used['ids'] ) : array();
+		sort( $class_keys );
+		sort( $id_keys );
+		$selector_hash = md5( implode( ',', $class_keys ) . '|' . implode( ',', $id_keys ) );
+
+		$existing_files = glob( $rucss_dir . '*.css' );
+		$file_count     = is_array( $existing_files ) ? count( $existing_files ) : 0;
+
+		if ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_schedule_event' ) && ! wp_next_scheduled( 'fastlayer_rucss_gc' ) ) {
+			wp_schedule_event( time() + DAY_IN_SECONDS, 'daily', 'fastlayer_rucss_gc' );
+		}
+
+		$result = preg_replace_callback(
+			'/<link\b([^>]*?)>/i',
+			function ( $matches ) use ( $rucss_dir, $rucss_url, $used, $selector_hash, &$file_count ) {
+				$tag   = $matches[0];
+				$attrs = $matches[1];
+
+				if ( false === stripos( $attrs, 'stylesheet' ) ) {
+					return $tag;
+				}
+				if ( ! preg_match( '/\bhref\s*=\s*(["\'])(.*?)\1/i', $attrs, $href_match ) ) {
+					return $tag;
+				}
+
+				$href = html_entity_decode( trim( $href_match[2] ), ENT_QUOTES, 'UTF-8' );
+				if ( '' === $href || false !== strpos( $href, 'wp-fastlayer-min/rucss/' ) ) {
+					return $tag;
+				}
+
+				// Skip structural/icon/excluded stylesheets.
+				if ( $this->is_rucss_excluded( '', $attrs . ' ' . $href ) ) {
+					return $tag;
+				}
+
+				$local_file = $this->url_to_path( $href );
+				if ( ! $this->is_readable_asset_file( $local_file, 'css' ) ) {
+					return $tag;
+				}
+
+				$mtime = filemtime( $local_file );
+				if ( false === $mtime ) {
+					return $tag;
+				}
+
+				$cache_name = 'rucss-' . md5( $href . '|' . $mtime . '|' . $selector_hash ) . '.css';
+				$cache_path = $rucss_dir . $cache_name;
+				$cache_href = $rucss_url . $cache_name;
+
+				if ( is_file( $cache_path ) && filesize( $cache_path ) > 0 ) {
+					return str_replace( $href_match[2], esc_url( $cache_href ), $tag );
+				}
+
+				// Enforce hard 500-file cap before creating a new pruned copy (R13).
+				if ( $file_count >= 500 ) {
+					return $tag;
+				}
+
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- reads validated local stylesheet checked by is_readable_asset_file().
+				$raw_css = file_get_contents( $local_file );
+				if ( ! is_string( $raw_css ) || '' === trim( $raw_css ) ) {
+					return $tag;
+				}
+
+				// Conservative guard: never touch sheets containing @-rules (AGENTS.md §12).
+				if ( false !== strpos( $raw_css, '@' ) ) {
+					return $tag;
+				}
+
+				$pruned = $this->prune_css_rules( $raw_css, $used );
+				if ( ! is_string( $pruned ) || '' === trim( $pruned ) || strlen( $pruned ) >= strlen( $raw_css ) ) {
+					return $tag;
+				}
+
+				$rebased = $this->rewrite_css_urls( $pruned, $href );
+				if ( is_string( $rebased ) && '' !== trim( $rebased ) ) {
+					$pruned = $rebased;
+				}
+
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- writes pruned stylesheet into plugin-owned uploads/wp-fastlayer-min/rucss/.
+				$written = file_put_contents( $cache_path, $pruned, LOCK_EX );
+				if ( false === $written || strlen( $pruned ) !== $written ) {
+					wp_delete_file( $cache_path );
+					return $tag;
+				}
+
+				++$file_count;
+
+				return str_replace( $href_match[2], esc_url( $cache_href ), $tag );
+			},
+			$html
+		);
+
+		return is_string( $result ) ? $result : $html;
+	}
+
+	/**
+	 * Daily garbage collector for wp-fastlayer-min/rucss/ (R13).
+	 *
+	 * Deletes pruned copies older than 7 days and trims oldest files if count > 500.
+	 *
+	 * @return int Number of deleted RUCSS cache files.
+	 */
+	public function gc_rucss_cache() {
+		$upload = wp_upload_dir();
+		if ( empty( $upload['basedir'] ) ) {
+			return 0;
+		}
+
+		$rucss_dir = trailingslashit( wp_normalize_path( (string) $upload['basedir'] ) ) . 'wp-fastlayer-min/rucss/';
+		if ( ! is_dir( $rucss_dir ) ) {
+			return 0;
+		}
+
+		$files = glob( $rucss_dir . '*.css' );
+		if ( ! is_array( $files ) || empty( $files ) ) {
+			return 0;
+		}
+
+		$deleted   = 0;
+		$cutoff    = time() - ( 7 * DAY_IN_SECONDS );
+		$remaining = array();
+
+		foreach ( $files as $file ) {
+			if ( ! is_file( $file ) ) {
+				continue;
+			}
+			$mtime = filemtime( $file );
+			if ( false !== $mtime && $mtime < $cutoff ) {
+				wp_delete_file( $file );
+				++$deleted;
+			} else {
+				$remaining[ $file ] = (int) $mtime;
+			}
+		}
+
+		if ( count( $remaining ) > 500 ) {
+			asort( $remaining );
+			$excess = count( $remaining ) - 500;
+			foreach ( array_keys( $remaining ) as $old_file ) {
+				if ( $excess <= 0 ) {
+					break;
+				}
+				wp_delete_file( $old_file );
+				++$deleted;
+				--$excess;
+			}
+		}
+
+		return $deleted;
+	}
+
+	/**
+	 * Returns statistics for self-hosted local Google Fonts under uploads/wp-fastlayer-fonts/.
+	 *
+	 * @return array{stylesheets:int,font_files:int,bytes:int,pending:int}
+	 */
+	public static function get_local_fonts_stats() {
+		$stats = array(
+			'stylesheets' => 0,
+			'font_files'  => 0,
+			'bytes'       => 0,
+			'pending'     => 0,
+		);
+
+		$pending = get_option( 'fastlayer_pending_local_fonts', array() );
+		if ( is_array( $pending ) ) {
+			$stats['pending'] = count( $pending );
+		}
+
+		$upload = wp_upload_dir();
+		if ( empty( $upload['basedir'] ) ) {
+			return $stats;
+		}
+
+		$fonts_dir = trailingslashit( wp_normalize_path( (string) $upload['basedir'] ) ) . 'wp-fastlayer-fonts/';
+		if ( ! is_dir( $fonts_dir ) ) {
+			return $stats;
+		}
+
+		foreach ( (array) glob( $fonts_dir . 'gf-*.*' ) as $file ) {
+			if ( ! is_string( $file ) || ! is_file( $file ) ) {
+				continue;
+			}
+			$ext             = strtolower( pathinfo( $file, PATHINFO_EXTENSION ) );
+			$stats['bytes'] += (int) filesize( $file );
+			if ( 'css' === $ext ) {
+				++$stats['stylesheets'];
+			} elseif ( in_array( $ext, array( 'woff2', 'woff' ), true ) ) {
+				++$stats['font_files'];
+			}
+		}
+
+		return $stats;
+	}
+
+	/**
+	 * Removes all cached local Google Fonts files and clears the pending download queue.
+	 *
+	 * @return int Number of deleted files.
+	 */
+	public static function clear_local_fonts_cache() {
+		delete_option( 'fastlayer_pending_local_fonts' );
+		$upload = wp_upload_dir();
+		if ( empty( $upload['basedir'] ) ) {
+			return 0;
+		}
+
+		$fonts_dir = trailingslashit( wp_normalize_path( (string) $upload['basedir'] ) ) . 'wp-fastlayer-fonts/';
+		if ( ! is_dir( $fonts_dir ) ) {
+			return 0;
+		}
+
+		$deleted = 0;
+		foreach ( (array) glob( $fonts_dir . 'gf-*.*' ) as $file ) {
+			if ( is_string( $file ) && is_file( $file ) ) {
+				wp_delete_file( $file );
+				if ( ! file_exists( $file ) ) {
+					++$deleted;
+				}
+			}
+		}
+
+		return $deleted;
+	}
+
+	/**
+	 * Returns file count, byte size, and cap for external RUCSS cache under wp-fastlayer-min/rucss/.
+	 *
+	 * @return array{count:int,cap:int,bytes:int}
+	 */
+	public static function get_rucss_cache_stats() {
+		$stats = array(
+			'count' => 0,
+			'cap'   => 500,
+			'bytes' => 0,
+		);
+
+		$upload = wp_upload_dir();
+		if ( empty( $upload['basedir'] ) ) {
+			return $stats;
+		}
+
+		$rucss_dir = trailingslashit( wp_normalize_path( (string) $upload['basedir'] ) ) . 'wp-fastlayer-min/rucss/';
+		if ( ! is_dir( $rucss_dir ) ) {
+			return $stats;
+		}
+
+		foreach ( (array) glob( $rucss_dir . '*.css' ) as $file ) {
+			if ( is_string( $file ) && is_file( $file ) ) {
+				++$stats['count'];
+				$stats['bytes'] += (int) filesize( $file );
+			}
+		}
+
+		return $stats;
+	}
+
+	/**
+	 * Deletes all pruned external RUCSS stylesheet copies.
+	 *
+	 * @return int Number of deleted RUCSS cache files.
+	 */
+	public static function clear_rucss_cache() {
+		$upload = wp_upload_dir();
+		if ( empty( $upload['basedir'] ) ) {
+			return 0;
+		}
+
+		$rucss_dir = trailingslashit( wp_normalize_path( (string) $upload['basedir'] ) ) . 'wp-fastlayer-min/rucss/';
+		if ( ! is_dir( $rucss_dir ) ) {
+			return 0;
+		}
+
+		$deleted = 0;
+		foreach ( (array) glob( $rucss_dir . '*.css' ) as $file ) {
+			if ( is_string( $file ) && is_file( $file ) ) {
+				wp_delete_file( $file );
+				if ( ! file_exists( $file ) ) {
+					++$deleted;
+				}
+			}
+		}
+
+		return $deleted;
 	}
 
 	/**
@@ -4120,6 +5106,246 @@ class Optimizer {
 		if ( ! isset( $options['enable_disable_application_passwords'] ) || '1' === (string) $options['enable_disable_application_passwords'] ) {
 			add_filter( 'wp_is_application_passwords_available', '__return_false' );
 		}
+
+		// 8. Disable WordPress Emojis (optional bloat cleanup)
+		if ( isset( $options['enable_disable_emojis'] ) && '1' === (string) $options['enable_disable_emojis'] ) {
+			add_action( 'init', array( $this, 'disable_wp_emojis' ) );
+		}
+
+		// 9. Disable WordPress oEmbeds (optional bloat cleanup)
+		if ( isset( $options['enable_disable_oembeds'] ) && '1' === (string) $options['enable_disable_oembeds'] ) {
+			add_action( 'init', array( $this, 'disable_wp_oembeds' ), 9999 );
+		}
+
+		// 10. Remove jQuery Migrate on frontend (optional bloat cleanup)
+		if ( isset( $options['enable_disable_jquery_migrate'] ) && '1' === (string) $options['enable_disable_jquery_migrate'] ) {
+			add_action( 'wp_default_scripts', array( $this, 'disable_frontend_jquery_migrate' ) );
+		}
+
+		// 11. Clean extra <head> meta links (wlwmanifest, shortlink, REST link, extra feeds)
+		if ( isset( $options['enable_clean_wp_head'] ) && '1' === (string) $options['enable_clean_wp_head'] ) {
+			remove_action( 'wp_head', 'wlwmanifest_link' );
+			remove_action( 'wp_head', 'wp_shortlink_wp_head', 10 );
+			remove_action( 'template_redirect', 'wp_shortlink_header', 11 );
+			remove_action( 'wp_head', 'rest_output_link_wp_head', 10 );
+			remove_action( 'wp_head', 'feed_links_extra', 3 );
+		}
+	}
+
+	/**
+	 * Disables WordPress core emoji scripts, styles, and DNS prefetch hints.
+	 *
+	 * @return void
+	 */
+	public function disable_wp_emojis() {
+		remove_action( 'wp_head', 'print_emoji_detection_script', 7 );
+		remove_action( 'admin_print_scripts', 'print_emoji_detection_script' );
+		remove_action( 'wp_print_styles', 'print_emoji_styles' );
+		remove_action( 'admin_print_styles', 'print_emoji_styles' );
+		remove_filter( 'the_content_feed', 'wp_staticize_emoji' );
+		remove_filter( 'comment_text_rss', 'wp_staticize_emoji' );
+		remove_filter( 'wp_mail', 'wp_staticize_emoji_for_email' );
+		add_filter( 'tiny_mce_plugins', array( $this, 'filter_disable_emojis_tinymce' ) );
+		add_filter( 'emoji_svg_url', '__return_false' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core filter to suppress emoji CDN DNS prefetch.
+	}
+
+	/**
+	 * Removes the wpemoji plugin from TinyMCE.
+	 *
+	 * @param array $plugins TinyMCE plugin list.
+	 * @return array
+	 */
+	public function filter_disable_emojis_tinymce( $plugins ) {
+		return is_array( $plugins ) ? array_diff( $plugins, array( 'wpemoji' ) ) : array();
+	}
+
+	/**
+	 * Disables WordPress oEmbed discovery links, routes, and wp-embed script.
+	 *
+	 * @return void
+	 */
+	public function disable_wp_oembeds() {
+		remove_action( 'rest_api_init', 'wp_oembed_register_route' );
+		add_filter( 'embed_oembed_discover', '__return_false' );
+		remove_filter( 'oembed_dataparse', 'wp_filter_oembed_result', 10 );
+		remove_action( 'wp_head', 'wp_oembed_add_discovery_links' );
+		remove_action( 'wp_head', 'wp_oembed_add_host_js' );
+		if ( ! is_admin() ) {
+			wp_deregister_script( 'wp-embed' );
+		}
+	}
+
+	/**
+	 * Removes jquery-migrate dependency from jQuery on public frontend pages.
+	 *
+	 * @param \WP_Scripts $scripts Registered scripts registry.
+	 * @return void
+	 */
+	public function disable_frontend_jquery_migrate( $scripts ) {
+		if ( is_admin() || ! is_object( $scripts ) || empty( $scripts->registered['jquery'] ) ) {
+			return;
+		}
+		$jquery = $scripts->registered['jquery'];
+		if ( is_array( $jquery->deps ) ) {
+			$jquery->deps = array_diff( $jquery->deps, array( 'jquery-migrate' ) );
+		}
+	}
+
+	/**
+	 * Fetches homepage HTML for admin asset/font scanners when no fixture HTML is given.
+	 *
+	 * @return string
+	 */
+	private static function fetch_homepage_html_for_scan() {
+		$sslverify = (bool) apply_filters( 'fastlayer_preload_sslverify', ! function_exists( 'wp_get_environment_type' ) || 'local' !== wp_get_environment_type() );
+		$response  = wp_remote_get(
+			home_url( '/' ),
+			array(
+				'timeout'   => 8,
+				'sslverify' => $sslverify,
+				'headers'   => array( 'X-FastLayer-Preload' => 'discovery' ),
+			)
+		);
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return '';
+		}
+		return (string) wp_remote_retrieve_body( $response );
+	}
+
+	/**
+	 * Scans homepage HTML and local stylesheets for active webfont (.woff2/.woff/.ttf/.otf) URLs.
+	 *
+	 * @param string|null $html Optional HTML document for standalone/unit testing.
+	 * @return array<int,string> Unique discovered font URLs (max 30).
+	 */
+	public static function scan_homepage_fonts( $html = null ) {
+		if ( null === $html ) {
+			$html = self::fetch_homepage_html_for_scan();
+		}
+		if ( ! is_string( $html ) || '' === $html ) {
+			return array();
+		}
+
+		$found = array();
+		$add   = static function ( $url ) use ( &$found ) {
+			$url = trim( (string) $url, " \t\n\r\0\x0B'\"" );
+			if ( '' === $url || 0 === stripos( $url, 'data:' ) ) {
+				return;
+			}
+			if ( 1 === preg_match( '/\.(?:woff2|woff|ttf|otf)(?:$|\?)/i', $url ) ) {
+				$found[ $url ] = true;
+			}
+		};
+
+		// 1. Existing font preload links and inline @font-face blocks.
+		if ( preg_match_all( '/<link\b[^>]*\bhref\s*=\s*(["\'])([^"\']+\.(?:woff2|woff|ttf|otf)(?:\?[^"\']*)?)\1/i', $html, $link_matches ) ) {
+			foreach ( $link_matches[2] as $u ) {
+				$add( $u );
+			}
+		}
+		if ( preg_match_all( '/url\(\s*(["\']?)([^"\')\s]+\.(?:woff2|woff|ttf|otf)(?:\?[^"\')\s]*)?)\1\s*\)/i', $html, $inline_matches ) ) {
+			foreach ( $inline_matches[2] as $u ) {
+				$add( $u );
+			}
+		}
+
+		// 2. Local stylesheets linked in <head>/<body> (up to 15 sheets).
+		if ( preg_match_all( '/<link\b[^>]*\brel\s*=\s*["\'][^"\']*stylesheet[^"\']*["\'][^>]*>/i', $html, $sheet_tags ) ) {
+			$scanned_sheets = 0;
+			foreach ( $sheet_tags[0] as $tag ) {
+				if ( $scanned_sheets >= 15 ) {
+					break;
+				}
+				if ( ! preg_match( '/\bhref\s*=\s*(["\'])(.*?)\1/i', $tag, $hm ) ) {
+					continue;
+				}
+				$href       = html_entity_decode( trim( $hm[2] ), ENT_QUOTES, 'UTF-8' );
+				$local_path = Bootstrap::url_to_path( $href );
+				if ( ! is_string( $local_path ) || ! is_file( $local_path ) || ! is_readable( $local_path ) ) {
+					continue;
+				}
+				++$scanned_sheets;
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- reads validated local stylesheet checked by Bootstrap::url_to_path().
+				$css = (string) file_get_contents( $local_path );
+				if ( '' !== $css && preg_match_all( '/url\(\s*(["\']?)([^"\')\s]+\.(?:woff2|woff|ttf|otf)(?:\?[^"\')\s]*)?)\1\s*\)/i', $css, $font_matches ) ) {
+					$parsed_css = wp_parse_url( $href );
+					$css_dir    = ( is_array( $parsed_css ) && ! empty( $parsed_css['path'] ) ) ? trailingslashit( dirname( $parsed_css['path'] ) ) : '/';
+					$css_origin = ( is_array( $parsed_css ) && ! empty( $parsed_css['scheme'] ) && ! empty( $parsed_css['host'] ) )
+						? $parsed_css['scheme'] . '://' . $parsed_css['host'] . ( ! empty( $parsed_css['port'] ) ? ':' . (int) $parsed_css['port'] : '' )
+						: '';
+					foreach ( $font_matches[2] as $raw_font ) {
+						$raw_font = trim( $raw_font );
+						if ( 0 === strpos( $raw_font, 'http://' ) || 0 === strpos( $raw_font, 'https://' ) || 0 === strpos( $raw_font, '//' ) || 0 === strpos( $raw_font, '/' ) ) {
+							$add( $raw_font );
+						} elseif ( '' !== $css_origin ) {
+							$rel = $raw_font;
+							$dir = $css_dir;
+							while ( 0 === strpos( $rel, './' ) || 0 === strpos( $rel, '../' ) ) {
+								if ( 0 === strpos( $rel, './' ) ) {
+									$rel = substr( $rel, 2 );
+									continue;
+								}
+								$parent = dirname( untrailingslashit( $dir ) );
+								$dir    = trailingslashit( ( '' === $parent || '.' === $parent || '\\' === $parent ) ? '/' : str_replace( '\\', '/', $parent ) );
+								$rel    = substr( $rel, 3 );
+							}
+							$add( $css_origin . $dir . ltrim( $rel, '/' ) );
+						}
+					}
+				}
+			}
+		}
+
+		return array_slice( array_keys( $found ), 0, 30 );
+	}
+
+	/**
+	 * Scans homepage HTML for enqueued script and stylesheet handles for the visual Script Manager.
+	 *
+	 * @param string|null $html Optional HTML document for standalone/unit testing.
+	 * @return array{scripts:array<string,string>,styles:array<string,string>,scanned_at:int}
+	 */
+	public static function scan_homepage_assets( $html = null ) {
+		if ( null === $html ) {
+			$html = self::fetch_homepage_html_for_scan();
+		}
+
+		$assets = array(
+			'scripts'    => array(),
+			'styles'     => array(),
+			'scanned_at' => time(),
+		);
+
+		if ( ! is_string( $html ) || '' === $html ) {
+			return $assets;
+		}
+
+		if ( preg_match_all( '/<script\b([^>]*)>/i', $html, $script_tags ) ) {
+			foreach ( $script_tags[1] as $attrs ) {
+				if ( preg_match( '/\bid\s*=\s*["\']([a-z0-9_\-]+)-js["\']/i', $attrs, $id_m ) && preg_match( '/\bsrc\s*=\s*(["\'])(.*?)\1/i', $attrs, $src_m ) ) {
+					$handle = sanitize_key( $id_m[1] );
+					if ( '' !== $handle && 0 !== strpos( $handle, 'fastlayer' ) ) {
+						$assets['scripts'][ $handle ] = html_entity_decode( trim( $src_m[2] ), ENT_QUOTES, 'UTF-8' );
+					}
+				}
+			}
+		}
+
+		if ( preg_match_all( '/<link\b([^>]*)>/i', $html, $link_tags ) ) {
+			foreach ( $link_tags[1] as $attrs ) {
+				if ( false === stripos( $attrs, 'stylesheet' ) ) {
+					continue;
+				}
+				if ( preg_match( '/\bid\s*=\s*["\']([a-z0-9_\-]+)-css["\']/i', $attrs, $id_m ) && preg_match( '/\bhref\s*=\s*(["\'])(.*?)\1/i', $attrs, $href_m ) ) {
+					$handle = sanitize_key( $id_m[1] );
+					if ( '' !== $handle && 0 !== strpos( $handle, 'fastlayer' ) ) {
+						$assets['styles'][ $handle ] = html_entity_decode( trim( $href_m[2] ), ENT_QUOTES, 'UTF-8' );
+					}
+				}
+			}
+		}
+
+		return $assets;
 	}
 
 	/**

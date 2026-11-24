@@ -35,6 +35,8 @@ class CLI {
 		\WP_CLI::add_command( 'fastlayer', new self() );
 		\WP_CLI::add_command( 'fastlayer cache flush', array( __CLASS__, 'cache_flush' ) );
 		\WP_CLI::add_command( 'fastlayer cache preload', array( __CLASS__, 'cache_preload' ) );
+		\WP_CLI::add_command( 'fastlayer cache purge-url', array( __CLASS__, 'cache_purge_url' ) );
+		\WP_CLI::add_command( 'fastlayer cache stats', array( __CLASS__, 'cache_stats' ) );
 		\WP_CLI::add_command( 'fastlayer webp convert', array( __CLASS__, 'webp_convert' ) );
 	}
 
@@ -61,14 +63,15 @@ class CLI {
 	}
 
 	/**
-	 * Counts and totals the page-cache files.
+	 * Counts and totals the page-cache files (.html and .html.gz).
 	 *
-	 * @return array{files:int,bytes:int}
+	 * @return array{files:int,gzip_files:int,bytes:int}
 	 */
 	private static function cache_totals() {
 		$totals = array(
-			'files' => 0,
-			'bytes' => 0,
+			'files'      => 0,
+			'gzip_files' => 0,
+			'bytes'      => 0,
 		);
 
 		$dir = defined( 'FASTLAYER_CACHE_DIR' ) ? FASTLAYER_CACHE_DIR : '';
@@ -82,11 +85,17 @@ class CLI {
 		);
 
 		foreach ( $iterator as $file ) {
-			if ( ! $file->isFile() || 'html' !== strtolower( $file->getExtension() ) ) {
+			if ( ! $file->isFile() ) {
 				continue;
 			}
-			++$totals['files'];
-			$totals['bytes'] += (int) $file->getSize();
+			$ext = strtolower( $file->getExtension() );
+			if ( 'html' === $ext ) {
+				++$totals['files'];
+				$totals['bytes'] += (int) $file->getSize();
+			} elseif ( 'gz' === $ext ) {
+				++$totals['gzip_files'];
+				$totals['bytes'] += (int) $file->getSize();
+			}
 		}
 
 		return $totals;
@@ -226,6 +235,90 @@ class CLI {
 		}
 
 		\WP_CLI::success( 'Preload queued. It continues in the background on the next requests.' );
+	}
+
+	/**
+	 * Purges all cached variants (.html/.html.gz, desktop/mobile, Accept) for one URL.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <url>
+	 * : Full URL (or relative path) to purge.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp fastlayer cache purge-url https://example.com/about/
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Flags.
+	 * @return void
+	 */
+	public static function cache_purge_url( $args, $assoc_args ) {
+		$raw_url = isset( $args[0] ) ? trim( (string) $args[0] ) : '';
+		if ( '' === $raw_url ) {
+			\WP_CLI::error( 'Please provide a URL to purge.' );
+		}
+
+		if ( '/' === substr( $raw_url, 0, 1 ) ) {
+			$raw_url = home_url( $raw_url );
+		}
+
+		$url = esc_url_raw( $raw_url );
+		if ( '' === $url ) {
+			\WP_CLI::error( 'Invalid URL.' );
+		}
+
+		Page_Cache::get_instance()->clear_cache_by_url( $url );
+		\WP_CLI::success( sprintf( 'Purged cached variants for %s.', $url ) );
+	}
+
+	/**
+	 * Displays page-cache file counts, gzip artifacts, total size and active cache modes.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp fastlayer cache stats
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Flags.
+	 * @return void
+	 */
+	public static function cache_stats( $args, $assoc_args ) {
+		$options = self::options();
+		$totals  = self::cache_totals();
+
+		$rows = array(
+			array(
+				'metric' => 'Cached pages (.html)',
+				'value'  => (string) $totals['files'],
+			),
+			array(
+				'metric' => 'Pre-compressed files (.html.gz)',
+				'value'  => (string) $totals['gzip_files'],
+			),
+			array(
+				'metric' => 'Total cache size',
+				'value'  => size_format( $totals['bytes'] ),
+			),
+			array(
+				'metric' => 'Pre-compressed Gzip',
+				'value'  => self::enabled( $options, 'enable_cache_gzip' ) ? 'enabled' : 'disabled',
+			),
+			array(
+				'metric' => 'Separate Mobile Cache',
+				'value'  => ( self::enabled( $options, 'enable_mobile_cache' ) || self::enabled( $options, 'enable_imagekit_cdn' ) ) ? 'enabled' : 'disabled',
+			),
+			array(
+				'metric' => 'Browser Cache (.htaccess)',
+				'value'  => self::enabled( $options, 'enable_browser_cache' ) ? 'enabled' : 'disabled',
+			),
+			array(
+				'metric' => 'Server Gzip/Brotli (.htaccess)',
+				'value'  => self::enabled( $options, 'enable_htaccess_gzip' ) ? 'enabled' : 'disabled',
+			),
+		);
+
+		\WP_CLI\Utils\format_items( 'table', $rows, array( 'metric', 'value' ) );
 	}
 
 	/**

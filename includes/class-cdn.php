@@ -678,7 +678,7 @@ class CDN {
 			$format_transform = $this->get_imagekit_auto_format_transform();
 		}
 
-		if ( '' === $quality_transform ) {
+		if ( '' === $quality_transform && $this->is_imagekit_auto_quality_enabled() ) {
 			$quality_transform = 'q-auto';
 		}
 
@@ -780,6 +780,11 @@ class CDN {
 		}
 
 		return $selected;
+	}
+
+	private function is_imagekit_auto_quality_enabled() {
+		$options = get_option( 'fastlayer_options', array() );
+		return ! isset( $options['imagekit_auto_quality'] ) || '1' === (string) $options['imagekit_auto_quality'];
 	}
 
 	private function get_imagekit_auto_format_transform() {
@@ -1448,8 +1453,12 @@ class CDN {
 
 		$selected_probe = null;
 		$selected_tag   = '';
+		$scan_html      = preg_replace( '#<noscript\b[^>]*>.*?</noscript>#is', '', $html );
+		if ( ! is_string( $scan_html ) ) {
+			$scan_html = $html;
+		}
 
-		if ( preg_match_all( '#<img(?P<inner>[^>]+)>#i', $html, $img_matches, PREG_SET_ORDER ) ) {
+		if ( preg_match_all( '#<img(?P<inner>[^>]+)>#i', $scan_html, $img_matches, PREG_SET_ORDER ) ) {
 			foreach ( $img_matches as $position => $img_match ) {
 				$tag = isset( $img_match[0] ) ? (string) $img_match[0] : '';
 				if ( '' === $tag ) {
@@ -1482,7 +1491,8 @@ class CDN {
 			}
 		}
 
-		if ( $this->is_lcp_preload_enabled() && ! empty( $this->lcp_candidate['preload_url'] ) && false !== stripos( $html, '</head>' ) && false === strpos( $html, 'data-wpfl-lcp="1"' ) ) {
+		$has_lcp_preload_hint = 1 === preg_match( '/<link\b[^>]*\bdata-wpfl-lcp\s*=\s*["\']1["\'][^>]*>/i', $html );
+		if ( $this->is_lcp_preload_enabled() && ! empty( $this->lcp_candidate['preload_url'] ) && false !== stripos( $html, '</head>' ) && ! $has_lcp_preload_hint ) {
 			$preload_url = esc_url( Bootstrap::set_url_scheme( (string) $this->lcp_candidate['preload_url'] ) );
 			if ( '' !== $preload_url ) {
 				if ( class_exists( __NAMESPACE__ . '\\Webp' ) ) {
@@ -1601,8 +1611,9 @@ class CDN {
 		$url = '';
 		foreach ( array( 'src', 'data-src', 'data-lazy-src' ) as $key ) {
 			if ( ! empty( $attr[ $key ] ) && is_string( $attr[ $key ] ) ) {
-				$url = trim( html_entity_decode( (string) $attr[ $key ], ENT_QUOTES, 'UTF-8' ) );
-				if ( '' !== $url ) {
+				$candidate = trim( html_entity_decode( (string) $attr[ $key ], ENT_QUOTES, 'UTF-8' ) );
+				if ( '' !== $candidate && 0 !== stripos( $candidate, 'data:' ) ) {
+					$url = $candidate;
 					break;
 				}
 			}
@@ -1739,38 +1750,66 @@ class CDN {
 		$updated = preg_replace( '/\sloading\s*=\s*["\'][^"\']*["\']/i', '', $updated );
 		$updated = preg_replace( '/\sfetchpriority\s*=\s*["\'][^"\']*["\']/i', '', $updated );
 		$updated = preg_replace( '/\sdecoding\s*=\s*["\'][^"\']*["\']/i', '', $updated );
-		$updated = preg_replace_callback(
-			'/\sdata-src\s*=\s*["\']([^"\']*)["\']/i',
-			function ( $m ) {
-				return ' src="' . esc_attr( html_entity_decode( (string) $m[1], ENT_QUOTES, 'UTF-8' ) ) . '"';
-			},
-			$updated,
-			1
-		);
-		$updated = preg_replace_callback(
-			'/\sdata-lazy-src\s*=\s*["\']([^"\']*)["\']/i',
-			function ( $m ) {
-				return ' src="' . esc_attr( html_entity_decode( (string) $m[1], ENT_QUOTES, 'UTF-8' ) ) . '"';
-			},
-			$updated,
-			1
-		);
-		$updated = preg_replace_callback(
-			'/\sdata-srcset\s*=\s*["\']([^"\']*)["\']/i',
-			function ( $m ) {
-				return ' srcset="' . esc_attr( html_entity_decode( (string) $m[1], ENT_QUOTES, 'UTF-8' ) ) . '"';
-			},
-			$updated,
-			1
-		);
-		$updated = preg_replace_callback(
-			'/\sdata-lazy-srcset\s*=\s*["\']([^"\']*)["\']/i',
-			function ( $m ) {
-				return ' srcset="' . esc_attr( html_entity_decode( (string) $m[1], ENT_QUOTES, 'UTF-8' ) ) . '"';
-			},
-			$updated,
-			1
-		);
+		$updated = preg_replace( '/\sdata-wpfl-lcp\s*=\s*["\'][^"\']*["\']/i', '', $updated );
+
+		if ( preg_match( '/\s(?:data-src|data-lazy-src)\s*=\s*["\'][^"\']+["\']/i', $updated ) ) {
+			$updated = preg_replace( '/\ssrc\s*=\s*["\'][^"\']*["\']/i', '', $updated );
+			if ( preg_match( '/\sdata-src\s*=\s*["\'][^"\']+["\']/i', $updated ) ) {
+				$updated = preg_replace_callback(
+					'/\sdata-src\s*=\s*["\']([^"\']*)["\']/i',
+					function ( $m ) {
+						return ' src="' . esc_attr( html_entity_decode( (string) $m[1], ENT_QUOTES, 'UTF-8' ) ) . '"';
+					},
+					$updated,
+					1
+				);
+				$updated = preg_replace( '/\sdata-lazy-src\s*=\s*["\'][^"\']*["\']/i', '', $updated );
+			} else {
+				$updated = preg_replace_callback(
+					'/\sdata-lazy-src\s*=\s*["\']([^"\']*)["\']/i',
+					function ( $m ) {
+						return ' src="' . esc_attr( html_entity_decode( (string) $m[1], ENT_QUOTES, 'UTF-8' ) ) . '"';
+					},
+					$updated,
+					1
+				);
+			}
+		}
+
+		if ( preg_match( '/\s(?:data-srcset|data-lazy-srcset)\s*=\s*["\'][^"\']+["\']/i', $updated ) ) {
+			$updated = preg_replace( '/\ssrcset\s*=\s*["\'][^"\']*["\']/i', '', $updated );
+			if ( preg_match( '/\sdata-srcset\s*=\s*["\'][^"\']+["\']/i', $updated ) ) {
+				$updated = preg_replace_callback(
+					'/\sdata-srcset\s*=\s*["\']([^"\']*)["\']/i',
+					function ( $m ) {
+						return ' srcset="' . esc_attr( html_entity_decode( (string) $m[1], ENT_QUOTES, 'UTF-8' ) ) . '"';
+					},
+					$updated,
+					1
+				);
+				$updated = preg_replace( '/\sdata-lazy-srcset\s*=\s*["\'][^"\']*["\']/i', '', $updated );
+			} else {
+				$updated = preg_replace_callback(
+					'/\sdata-lazy-srcset\s*=\s*["\']([^"\']*)["\']/i',
+					function ( $m ) {
+						return ' srcset="' . esc_attr( html_entity_decode( (string) $m[1], ENT_QUOTES, 'UTF-8' ) ) . '"';
+					},
+					$updated,
+					1
+				);
+			}
+		}
+
+		if ( 1 !== preg_match( '/\ssizes\s*=/i', $updated ) && preg_match( '/\sdata-sizes\s*=\s*["\'][^"\']+["\']/i', $updated ) ) {
+			$updated = preg_replace_callback(
+				'/\sdata-sizes\s*=\s*["\']([^"\']*)["\']/i',
+				function ( $m ) {
+					return ' sizes="' . esc_attr( html_entity_decode( (string) $m[1], ENT_QUOTES, 'UTF-8' ) ) . '"';
+				},
+				$updated,
+				1
+			);
+		}
 		$updated = preg_replace_callback(
 			'/\sclass\s*=\s*["\']([^"\']*)["\']/i',
 			function ( $m ) {

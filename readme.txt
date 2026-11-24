@@ -1,9 +1,9 @@
 === FastLayer ===
 Contributors: kanhajatthap
-Tags: cache, performance, optimization, minify, lazy load
+Tags: cache, performance, optimization, minify, lazy-load, webp, critical-css, core-web-vitals, page-speed, database-cleanup, cdn, imagekit
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 1.6.0
+Stable tag: 2.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -276,6 +276,34 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 2.0.0 =
+* Cache Engine: added `ETag` and `Last-Modified` conditional `304 Not Modified` responses in `advanced-cache.php` (gzip-aware) and added a copyable Nginx cache directory protection & `gzip_static` snippet on the Cache screen.
+* Media: added Vimeo Preview Facade (`enable_vimeo_facade`) alongside YouTube Facade for zero-request player embeds before user click.
+* Fonts: added 1-click **Scan Homepage Fonts** discovery (`preload_fonts_list`) plus self-hosted Google Fonts cache stats, immediate sync, and clear actions.
+* Script Manager & Bloat Cleanup: added **Scan Homepage Assets** visual handle checklist (`fastlayer_discovered_assets`) and optional WordPress bloat cleanup toggles (Disable Emojis, Disable oEmbeds, Remove Frontend jQuery Migrate, Clean `<head>` Meta Links).
+* Security & Diagnostics: added Add-ons Cloudflare/Varnish Test Connection probes, RUCSS cache stats & cleanup, Dashboard Cache Engine Details card, `handle_legacy_min_asset_fallback()` self-healing fix, `JSON_HEX_TAG` speculation rules escaping, and client-side JS URL scheme/host guards.
+
+= 1.9.0 =
+* Add-ons: added dedicated Add-ons screen (`FastLayer > Add-ons`) with Cloudflare automatic cache purge sync (API token read strictly from `FASTLAYER_CF_API_TOKEN` in `wp-config.php`, never stored in the database; non-blocking 30-URL batching; optional 3-hour Development Mode toggle) and local Varnish HTTP `PURGE` proxy sync.
+* Performance: added native browser Speculation Rules API support (`prefetch` conservative default, opt-in `prerender`), integrating seamlessly with WordPress 6.8+ core speculation filters while automatically stepping Instant Click aside to prevent duplicate prefetching.
+* UX: added 3-step Quick Setup Onboarding Modal on first Dashboard visit (Safe Mode, Recommended Mode, or Skip) with a direct homepage verification link.
+* Fix: resolved Cache Analytics purge button calling the wrong AJAX action (`fastlayer_clear_cache_ajax`), fixed Health Card CSS toggle writing a legacy font option key (`enable_local_font_display_swap`), fixed Beginner View navigation selector (`.wpfl-page-navigation`), made ImageKit respect `imagekit_auto_quality`, and added PageSpeed audit & onboarding options to `uninstall.php`.
+
+= 1.8.0 =
+* Core Web Vitals: introduced `Media_Optimizer` for full-page Native Browser Lazy Loading (keeping `src` intact for LCP/SEO, skipping the first N above-the-fold images, logos, VPI, and LCP candidates) plus legacy JS mode with full `srcset`/`sizes` deferral.
+* Media: implemented runtime Iframe and HTML5 Video lazy loading (wiring previously inactive toggles), added optional YouTube Preview Facade (thumbnail + play button, zero iframe requests before click), CSS background-image lazy loading (skipping LCP hero backgrounds), and Auto Missing Image Dimensions (zero-I/O `-WxH` + bounded local file lookup, zero transients) for zero CLS.
+* JavaScript: upgraded Smart JS Delay to v2 (`assets/js/delay-js.js`) with optional raw HTML `<script>` delay for analytics/marketing scripts, hard GDPR cookie-consent and `document.write()` protection, scoped `DOMContentLoaded`/`load` listener replay for delayed scripts only, and safe first non-link click replay; protected `fastlayer-instant-click`, `fastlayer-youtube-facade`, and `fastlayer-lazyload` as runtime handles.
+* Fonts: added non-blocking background Self-Hosted Google Fonts (`uploads/wp-fastlayer-fonts/` via WP-Cron with `.woff2` download and `font-display: swap`), implemented Google Fonts CSS2 combining, wired Elementor eicons `font-display: swap`, and added custom `dns-prefetch` domain hints.
+* CSS: upgraded Auto Critical CSS to per-template caching (`front`, `home`, `page`, `single`, `archive`, `product`, `search`) with concurrent-generation locks, fixed `>` child combinator preservation when generating sample Critical CSS, and added optional conservative RUCSS pruning for local external stylesheets (`uploads/wp-fastlayer-min/rucss/`, 500-file cap, 7-day daily GC).
+
+= 1.7.0 =
+* Performance: added optional pre-compressed Gzip page cache (`.html.gz`) written atomically alongside `.html` files and streamed directly by `advanced-cache.php` with `Content-Encoding: gzip`, `Content-Length`, and double-compression guards (`zlib.output_compression` / `ob_gzhandler`).
+* Performance: added optional Separate Mobile Cache (matching `wp_is_mobile()` device detection in both the drop-in and runtime) with proxy-safe `Vary: User-Agent` and `s-maxage=0` headers, automatically active whenever ImageKit CDN is enabled.
+* Performance: added optional Apache/LiteSpeed `.htaccess` Browser Caching (`mod_expires` + `Cache-Control`) and Gzip/Brotli compression (`mod_deflate` + `mod_brotli`) rules under `# BEGIN FastLayer Browser Cache`, backed up before writes, guarded on multisite subsites, removed cleanly on deactivation/uninstall, with a copyable Nginx snippet on non-Apache servers.
+* Reliability: introduced a request-level Smart Purge Aggregator (deduplicates hooks per request, collapses above 100 unique URLs to a single full purge), expanded post purge scope to taxonomy terms, author archives, posts page, and pages 2–3, added menu/customizer/widget/comment-status/WooCommerce stock hooks, and added targeted re-warming of only the purged URLs.
+* Fix: resolved trashed/deleted posts skipping partial cache purge, stopped plugin deactivation from re-scheduling preload batches, aligned Admin Bar single-URL purge with `Page_Cache::clear_cache_by_url()`, and ensured full cache clears remove `.html.gz` artifacts alongside `.html`.
+* CLI: added `wp fastlayer cache purge-url <url>` and `wp fastlayer cache stats`.
+
 = 1.6.0 =
 * UI/UX: completely redesigned Nginx WebP delivery notice into a clean, collapsible card restricted exclusively to the Media settings screen, eliminating intrusive raw configuration code blocks across admin pages.
 * Reliability: added dual-layer dismissal support (AJAX + fallback admin-post action) ensuring Nginx notices remain permanently dismissed once closed.
@@ -397,6 +425,18 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 2.0.0 =
+Major upgrade: adds 304 Not Modified ETag cache responses, Nginx static cache snippets, Vimeo preview facades, 1-click homepage font & asset scanners, WP bloat cleanup toggles, Add-ons connection tests, and security hardening.
+
+= 1.9.0 =
+Adds Cloudflare (constant-token) & Varnish cache sync add-ons, browser Speculation Rules API with WordPress 6.8+ core integration, 3-step Quick Setup onboarding modal, and 6 admin/CDN/uninstall reliability fixes.
+
+= 1.8.0 =
+Core Web Vitals upgrade: adds native lazy loading, iframe/video/bg lazy-load, YouTube facade, auto image dimensions, Delay JS v2 with click replay, local Google Fonts, DNS prefetch, per-template Critical CSS, and external RUCSS with GC.
+
+= 1.7.0 =
+Cache engine upgrade: adds optional `.html.gz` pre-compressed cache, separate mobile cache, `.htaccess` browser caching & Gzip/Brotli rules, smart partial purging with targeted re-warming, and WP-CLI cache commands. All new options default to off.
 
 = 1.6.0 =
 UI/UX, reliability and performance update: cleans up Nginx WebP notices into a compact collapsible card on the Media screen, enables full-page WebP rewriting, protects page builders with automatic jQuery and Elementor exclusions, and implements fail-safe deactivation cleanup to prevent layout distortion.

@@ -769,6 +769,164 @@ function fastlayer_get_accept_cache_variant() {
 	return 'accept-legacy';
 }
 
+/**
+ * Whether a User-Agent / Sec-CH-UA-Mobile pair represents a mobile device.
+ *
+ * Mirrors WordPress core wp_is_mobile() so the pre-WP drop-in and runtime
+ * Page_Cache always compute the same device bucket. MUST stay identical to
+ * Page_Cache::is_mobile_user_agent().
+ *
+ * @param string $user_agent       HTTP User-Agent string.
+ * @param string $sec_ch_ua_mobile HTTP Sec-CH-UA-Mobile header value.
+ * @return bool
+ */
+function fastlayer_is_mobile_user_agent( $user_agent, $sec_ch_ua_mobile = '' ) {
+	if ( is_string( $sec_ch_ua_mobile ) && '' !== $sec_ch_ua_mobile ) {
+		return '?1' === $sec_ch_ua_mobile;
+	}
+
+	if ( ! is_string( $user_agent ) || '' === $user_agent ) {
+		return false;
+	}
+
+	return (
+		false !== strpos( $user_agent, 'Mobile' )
+		|| false !== strpos( $user_agent, 'Android' )
+		|| false !== strpos( $user_agent, 'Silk/' )
+		|| false !== strpos( $user_agent, 'Kindle' )
+		|| false !== strpos( $user_agent, 'BlackBerry' )
+		|| false !== strpos( $user_agent, 'Opera Mini' )
+		|| false !== strpos( $user_agent, 'Opera Mobi' )
+	);
+}
+
+/**
+ * Whether separate mobile cache keys are active for the given options array.
+ *
+ * ImageKit CDN computes device-dependent widths via wp_is_mobile(), so mobile
+ * key splitting activates automatically whenever ImageKit CDN is enabled.
+ * MUST stay identical to Page_Cache::mobile_cache_enabled_for_options().
+ *
+ * @param array $options Plugin options array.
+ * @return bool
+ */
+function fastlayer_mobile_cache_enabled_for_options( $options ) {
+	if ( ! is_array( $options ) ) {
+		return false;
+	}
+
+	if ( isset( $options['enable_mobile_cache'] ) && '1' === (string) $options['enable_mobile_cache'] ) {
+		return true;
+	}
+
+	if ( isset( $options['enable_imagekit_cdn'] ) && '1' === (string) $options['enable_imagekit_cdn'] ) {
+		return true;
+	}
+
+	return false;
+}
+
+function fastlayer_is_mobile_cache_enabled() {
+	global $fastlayer_options;
+	return fastlayer_mobile_cache_enabled_for_options( $fastlayer_options );
+}
+
+function fastlayer_is_cache_gzip_enabled() {
+	global $fastlayer_options;
+	return isset( $fastlayer_options['enable_cache_gzip'] ) && '1' === (string) $fastlayer_options['enable_cache_gzip'];
+}
+
+function fastlayer_is_mobile_request() {
+	$sec_ch = isset( $_SERVER['HTTP_SEC_CH_UA_MOBILE'] ) && is_string( $_SERVER['HTTP_SEC_CH_UA_MOBILE'] ) ? $_SERVER['HTTP_SEC_CH_UA_MOBILE'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- advanced-cache.php runs before wp-includes/functions.php; read-only cache bucket selection.
+	$ua     = isset( $_SERVER['HTTP_USER_AGENT'] ) && is_string( $_SERVER['HTTP_USER_AGENT'] ) ? $_SERVER['HTTP_USER_AGENT'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- advanced-cache.php runs before wp-includes/functions.php; read-only cache bucket selection.
+
+	return fastlayer_is_mobile_user_agent( $ua, $sec_ch );
+}
+
+function fastlayer_can_serve_gzip( $html_file ) {
+	if ( ! fastlayer_is_cache_gzip_enabled() ) {
+		return false;
+	}
+
+	$accept_encoding = isset( $_SERVER['HTTP_ACCEPT_ENCODING'] ) && is_string( $_SERVER['HTTP_ACCEPT_ENCODING'] ) ? $_SERVER['HTTP_ACCEPT_ENCODING'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- advanced-cache.php runs before wp-includes/functions.php; read-only encoding negotiation.
+	if ( '' === $accept_encoding || false === stripos( $accept_encoding, 'gzip' ) ) {
+		return false;
+	}
+
+	$zlib = ini_get( 'zlib.output_compression' );
+	if ( ! empty( $zlib ) && 'off' !== strtolower( (string) $zlib ) && '0' !== (string) $zlib ) {
+		return false;
+	}
+
+	if ( function_exists( 'ob_list_handlers' ) && in_array( 'ob_gzhandler', ob_list_handlers(), true ) ) {
+		return false;
+	}
+
+	$gz_file = $html_file . '.gz';
+	if ( ! file_exists( $gz_file ) || ! fastlayer_is_safe_path( $gz_file ) ) {
+		return false;
+	}
+
+	$html_mtime = @filemtime( $html_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- concurrent purge may delete the file between file_exists() and filemtime().
+	$gz_mtime   = @filemtime( $gz_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- concurrent purge may delete the file between file_exists() and filemtime().
+	if ( false === $html_mtime || false === $gz_mtime || $gz_mtime < $html_mtime ) {
+		return false;
+	}
+
+	return true;
+}
+
+function fastlayer_get_vary_header_value() {
+	$parts = array( 'Accept' );
+	if ( fastlayer_is_cache_gzip_enabled() ) {
+		$parts[] = 'Accept-Encoding';
+	}
+	if ( fastlayer_is_mobile_cache_enabled() ) {
+		$parts[] = 'User-Agent';
+	}
+
+	return implode( ', ', $parts );
+}
+
+function fastlayer_get_cache_control_header_value( $expiration ) {
+	$expiration = max( 0, (int) $expiration );
+	$s_maxage   = fastlayer_is_mobile_cache_enabled() ? 0 : $expiration;
+
+	return 'public, max-age=' . $expiration . ', s-maxage=' . $s_maxage;
+}
+
+function fastlayer_client_matches_cache_validators( $etag, $mtime, $if_none_match, $if_modified_since, $method = 'GET' ) {
+	if ( 'GET' !== strtoupper( (string) $method ) && 'HEAD' !== strtoupper( (string) $method ) ) {
+		return false;
+	}
+
+	$if_none_match = trim( (string) $if_none_match );
+	if ( '' !== $if_none_match && '' !== $etag ) {
+		$normalized_etag = trim( preg_replace( '/^W\//i', '', $etag ) );
+		foreach ( explode( ',', $if_none_match ) as $candidate ) {
+			$candidate = trim( $candidate );
+			if ( '*' === $candidate ) {
+				return true;
+			}
+			$candidate_norm = trim( preg_replace( '/^W\//i', '', $candidate ) );
+			if ( '' !== $candidate_norm && $candidate_norm === $normalized_etag ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	$if_modified_since = trim( (string) $if_modified_since );
+	if ( '' !== $if_modified_since && $mtime > 0 ) {
+		$ims_ts = strtotime( $if_modified_since );
+		if ( false !== $ims_ts && $ims_ts >= $mtime ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
 function fastlayer_get_cache_file() {
 	global $fastlayer_cache_dir;
 
@@ -778,8 +936,12 @@ function fastlayer_get_cache_file() {
 	$url         = $protocol . '://' . $host . $request_uri;
 	// Campaign parameters do not change the rendered page, so they are dropped
 	// before hashing (see Page_Cache::generate_cache_key()).
-	$url       = fastlayer_strip_tracking_args( $url );
-	$cache_key = md5( $url . '|' . fastlayer_get_accept_cache_variant() );
+	$url     = fastlayer_strip_tracking_args( $url );
+	$variant = fastlayer_get_accept_cache_variant();
+	if ( fastlayer_is_mobile_cache_enabled() && fastlayer_is_mobile_request() ) {
+		$variant .= '|mobile';
+	}
+	$cache_key = md5( $url . '|' . $variant );
 
 	return $fastlayer_cache_dir . $cache_key . '.html';
 }
@@ -862,15 +1024,56 @@ if ( fastlayer_cache_enabled() && ! fastlayer_should_skip_cache() ) {
 
 	if ( file_exists( $fastlayer_cache_file ) && fastlayer_is_safe_path( $fastlayer_cache_file ) ) {
 		if ( fastlayer_is_cache_expired( $fastlayer_cache_file ) ) {
-            // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- advanced-cache.php runs before wp_delete_file() is defined (the drop-in is included before wp-includes/functions.php).
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink, WordPress.PHP.NoSilencedErrors.Discouraged -- advanced-cache.php runs before wp_delete_file() is defined (the drop-in is included before wp-includes/functions.php).
 			@unlink( $fastlayer_cache_file );
+			$fastlayer_expired_gz = $fastlayer_cache_file . '.gz';
+			if ( file_exists( $fastlayer_expired_gz ) && fastlayer_is_safe_path( $fastlayer_expired_gz ) ) {
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink, WordPress.PHP.NoSilencedErrors.Discouraged -- remove paired gzip artifact with its expired HTML entry.
+				@unlink( $fastlayer_expired_gz );
+			}
 		} else {
+			$fastlayer_serve_file = $fastlayer_cache_file;
+			$fastlayer_serve_gzip = fastlayer_can_serve_gzip( $fastlayer_cache_file );
+			if ( $fastlayer_serve_gzip ) {
+				$fastlayer_serve_file = $fastlayer_cache_file . '.gz';
+			}
+
+			$fastlayer_serve_mtime = is_readable( $fastlayer_serve_file ) ? filemtime( $fastlayer_serve_file ) : false;
+			$fastlayer_etag        = ( false !== $fastlayer_serve_mtime )
+				? '"' . md5( $fastlayer_serve_file . '|' . (int) $fastlayer_serve_mtime . ( $fastlayer_serve_gzip ? '|gz' : '' ) ) . '"'
+				: '';
+			$fastlayer_last_mod    = ( false !== $fastlayer_serve_mtime )
+				? gmdate( 'D, d M Y H:i:s', (int) $fastlayer_serve_mtime ) . ' GMT'
+				: '';
+
+			$fastlayer_req_method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- advanced-cache.php runs before wp-includes/functions.php.
+			$fastlayer_inm        = isset( $_SERVER['HTTP_IF_NONE_MATCH'] ) && is_string( $_SERVER['HTTP_IF_NONE_MATCH'] ) ? $_SERVER['HTTP_IF_NONE_MATCH'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- advanced-cache.php runs before wp-includes/functions.php.
+			$fastlayer_ims        = isset( $_SERVER['HTTP_IF_MODIFIED_SINCE'] ) && is_string( $_SERVER['HTTP_IF_MODIFIED_SINCE'] ) ? $_SERVER['HTTP_IF_MODIFIED_SINCE'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- advanced-cache.php runs before wp-includes/functions.php.
+			$fastlayer_is_304     = ( false !== $fastlayer_serve_mtime ) && fastlayer_client_matches_cache_validators( $fastlayer_etag, (int) $fastlayer_serve_mtime, $fastlayer_inm, $fastlayer_ims, $fastlayer_req_method );
+
 			if ( ! headers_sent() ) {
 				$fastlayer_expiration = $fastlayer_cache_expiration;
-				header( 'Vary: Accept', false );
+				if ( $fastlayer_is_304 ) {
+					header( 'HTTP/1.1 304 Not Modified' );
+					header( 'Status: 304 Not Modified' );
+				}
+				header( 'Vary: ' . fastlayer_get_vary_header_value() );
 				header( 'X-Cache-Status: HIT' );
-				header( 'Cache-Control: public, max-age=' . $fastlayer_expiration . ', s-maxage=' . $fastlayer_expiration );
+				header( 'Cache-Control: ' . fastlayer_get_cache_control_header_value( $fastlayer_expiration ) );
 				header( 'X-Cache-Generated: yes' );
+				if ( '' !== $fastlayer_etag ) {
+					header( 'ETag: ' . $fastlayer_etag );
+				}
+				if ( '' !== $fastlayer_last_mod ) {
+					header( 'Last-Modified: ' . $fastlayer_last_mod );
+				}
+				if ( ! $fastlayer_is_304 && $fastlayer_serve_gzip ) {
+					header( 'Content-Encoding: gzip' );
+					$fastlayer_gz_size = @filesize( $fastlayer_serve_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best-effort Content-Length on verified cache file.
+					if ( false !== $fastlayer_gz_size ) {
+						header( 'Content-Length: ' . $fastlayer_gz_size );
+					}
+				}
 				if ( isset( $fastlayer_options['enable_security_headers'] ) && '1' === (string) $fastlayer_options['enable_security_headers'] ) {
 					header( 'X-Content-Type-Options: nosniff' );
 					header( 'X-Frame-Options: SAMEORIGIN' );
@@ -880,8 +1083,11 @@ if ( fastlayer_cache_enabled() && ! fastlayer_should_skip_cache() ) {
 					}
 				}
 			}
-            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- advanced-cache.php runs before WP_Filesystem exists; readfile() streams the cache file and the request ends here.
-			readfile( $fastlayer_cache_file );
+			if ( $fastlayer_is_304 || 'HEAD' === strtoupper( $fastlayer_req_method ) ) {
+				exit;
+			}
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- advanced-cache.php runs before WP_Filesystem exists; readfile() streams the cache file and the request ends here.
+			readfile( $fastlayer_serve_file );
 			exit;
 		}
 	}
