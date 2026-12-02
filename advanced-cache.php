@@ -18,8 +18,140 @@ if ( defined( 'WP_PLUGIN_DIR' ) && ! file_exists( WP_PLUGIN_DIR . '/fastlayer/wp
 	return;
 }
 
-$fastlayer_cache_dir = WP_CONTENT_DIR . '/cache/wp-fastlayer/';
-$fastlayer_options   = array();
+$fastlayer_default_cache_dir    = rtrim( str_replace( '\\', '/', WP_CONTENT_DIR ), '/\\' ) . '/cache/wp-fastlayer/';
+$fastlayer_cache_dir            = $fastlayer_default_cache_dir;
+$fastlayer_options              = array();
+$fastlayer_normalize_cache_path = static function ( $path ) {
+	if ( ! is_string( $path ) || '' === $path || false !== strpos( $path, "\0" ) ) {
+		return false;
+	}
+
+	$path = str_replace( '\\', '/', $path );
+	if ( preg_match( '/^[A-Za-z]:\//', $path ) ) {
+		$root = substr( $path, 0, 3 );
+		$rest = substr( $path, 3 );
+	} elseif ( 0 === strpos( $path, '//' ) ) {
+		$segments = explode( '/', trim( substr( $path, 2 ), '/' ) );
+		if ( count( $segments ) < 2 ) {
+			return false;
+		}
+		$root = '//' . array_shift( $segments ) . '/' . array_shift( $segments ) . '/';
+		$rest = implode( '/', $segments );
+	} elseif ( 0 === strpos( $path, '/' ) ) {
+		$root = '/';
+		$rest = ltrim( $path, '/' );
+	} else {
+		return false;
+	}
+
+	$parts = array();
+	foreach ( explode( '/', $rest ) as $part ) {
+		if ( '' === $part || '.' === $part ) {
+			continue;
+		}
+		if ( '..' === $part ) {
+			if ( empty( $parts ) ) {
+				return false;
+			}
+			array_pop( $parts );
+			continue;
+		}
+		$parts[] = $part;
+	}
+
+	return $root . implode( '/', $parts );
+};
+$fastlayer_paths_match          = static function ( $first, $second ) {
+	return '\\' === DIRECTORY_SEPARATOR ? 0 === strcasecmp( $first, $second ) : $first === $second;
+};
+$fastlayer_resolve_cache_dir    = static function ( $candidate ) use ( $fastlayer_default_cache_dir, $fastlayer_normalize_cache_path, $fastlayer_paths_match ) {
+	$default_dir    = rtrim( str_replace( '\\', '/', $fastlayer_default_cache_dir ), '/\\' ) . '/';
+	$candidate_norm = $fastlayer_normalize_cache_path( $candidate );
+	$content_norm   = $fastlayer_normalize_cache_path( WP_CONTENT_DIR );
+	if ( false === $candidate_norm || false === $content_norm ) {
+		return $default_dir;
+	}
+
+	$content_prefix = rtrim( str_replace( '\\', '/', WP_CONTENT_DIR ), '/\\' ) . '/';
+	$cand_norm_ts   = rtrim( $candidate_norm, '/\\' ) . '/';
+	if ( '\\' === DIRECTORY_SEPARATOR
+		? 0 !== stripos( $cand_norm_ts, $content_prefix )
+		: 0 !== strpos( $cand_norm_ts, $content_prefix ) ) {
+		return $default_dir;
+	}
+	if ( $fastlayer_paths_match( $cand_norm_ts, $content_prefix ) ) {
+		return $default_dir;
+	}
+
+	$existing_path = rtrim( $candidate_norm, '/\\' );
+	$missing_parts = array();
+	while ( ! file_exists( $existing_path ) && ! is_link( $existing_path ) ) {
+		$parent_path = dirname( $existing_path );
+		if ( $parent_path === $existing_path ) {
+			return $default_dir;
+		}
+		array_unshift( $missing_parts, basename( $existing_path ) );
+		$existing_path = $parent_path;
+	}
+
+	if ( ! is_dir( $existing_path ) ) {
+		return $default_dir;
+	}
+
+	$real_existing_path = realpath( $existing_path );
+	$real_content_dir   = realpath( WP_CONTENT_DIR );
+	if ( false === $real_existing_path || false === $real_content_dir ) {
+		return $default_dir;
+	}
+
+	$resolved_path = str_replace( '\\', '/', $real_existing_path );
+	if ( ! empty( $missing_parts ) ) {
+		$resolved_path = rtrim( $resolved_path, '/\\' ) . '/' . implode( '/', $missing_parts );
+	}
+	$resolved_path = rtrim( str_replace( '\\', '/', $resolved_path ), '/\\' ) . '/';
+
+	$real_content_prefix = rtrim( str_replace( '\\', '/', $real_content_dir ), '/\\' ) . '/';
+	if ( '\\' === DIRECTORY_SEPARATOR
+		? 0 !== stripos( $resolved_path, $real_content_prefix )
+		: 0 !== strpos( $resolved_path, $real_content_prefix ) ) {
+		return $default_dir;
+	}
+	if ( $fastlayer_paths_match( $resolved_path, $real_content_prefix ) ) {
+		return $default_dir;
+	}
+
+	$default_real = realpath( $default_dir );
+	if ( false !== $default_real ) {
+		$default_real = rtrim( str_replace( '\\', '/', $default_real ), '/\\' ) . '/';
+	} else {
+		$default_real = $default_dir;
+	}
+	$contains_default = '\\' === DIRECTORY_SEPARATOR
+		? 0 === stripos( $default_real, $resolved_path )
+		: 0 === strpos( $default_real, $resolved_path );
+	if ( ! $fastlayer_paths_match( $resolved_path, $default_real ) && $contains_default ) {
+		return $default_dir;
+	}
+
+	return $resolved_path;
+};
+
+$fastlayer_has_explicit_cache_dir = defined( 'FASTLAYER_CACHE_DIR' );
+if ( $fastlayer_has_explicit_cache_dir ) {
+	$fastlayer_cache_dir = $fastlayer_resolve_cache_dir( FASTLAYER_CACHE_DIR );
+}
+
+$fastlayer_bootstrap_config = $fastlayer_default_cache_dir . 'config.json';
+if ( ! $fastlayer_has_explicit_cache_dir && file_exists( $fastlayer_bootstrap_config ) ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- the early drop-in runs before the WP Filesystem API is available.
+	$fastlayer_bootstrap_raw = file_get_contents( $fastlayer_bootstrap_config );
+	if ( is_string( $fastlayer_bootstrap_raw ) && '' !== $fastlayer_bootstrap_raw ) {
+		$fastlayer_bootstrap_options = json_decode( $fastlayer_bootstrap_raw, true );
+		if ( is_array( $fastlayer_bootstrap_options ) && isset( $fastlayer_bootstrap_options['cache_dir'] ) ) {
+			$fastlayer_cache_dir = $fastlayer_resolve_cache_dir( $fastlayer_bootstrap_options['cache_dir'] );
+		}
+	}
+}
 
 // On multisite the options are stored per site, so each site has its own config
 // file and sites.json maps a site's home URL to its id. This drop-in runs
@@ -48,6 +180,10 @@ if ( $fastlayer_has_index ) {
 			}
 		}
 	}
+}
+
+if ( ! $fastlayer_has_explicit_cache_dir && isset( $fastlayer_options['cache_dir'] ) ) {
+	$fastlayer_cache_dir = $fastlayer_resolve_cache_dir( $fastlayer_options['cache_dir'] );
 }
 
 // Configuration is strictly loaded from config.json (or sites.json on
@@ -519,7 +655,7 @@ function fastlayer_strip_tracking_args( $url ) {
  * @return array<int,string>
  */
 function fastlayer_cacheable_query_arg_names() {
-	return array(
+	$names = array(
 		'page',
 		'paged',
 		'p',
@@ -550,6 +686,15 @@ function fastlayer_cacheable_query_arg_names() {
 		'cpage',
 		'lang',
 	);
+
+	foreach ( fastlayer_get_option_lines( 'cache_query_strings' ) as $configured ) {
+		$name = strtolower( trim( $configured ) );
+		if ( '' !== $name && ! in_array( $name, $names, true ) ) {
+			$names[] = $name;
+		}
+	}
+
+	return $names;
 }
 
 /**
@@ -640,6 +785,14 @@ function fastlayer_should_skip_cache() {
 	// WordPress is not loaded this early, so HTTP_HOST is fully client
 	// controlled. It must be validated before it can be used in a cache key.
 	if ( ! fastlayer_is_request_host_trusted() ) {
+		return true;
+	}
+
+	// Plugins define this for per-visitor pages (cart, checkout, memberships),
+	// but they load after this drop-in. Only a value set in wp-config.php or an
+	// earlier drop-in is visible here; Page_Cache repeats the check at store
+	// time, where plugin-defined constants are available.
+	if ( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE ) {
 		return true;
 	}
 

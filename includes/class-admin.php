@@ -72,7 +72,8 @@ class Admin {
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 			\fastlayer_debug_log( 'WP FastLayer: add_menu_page called.' );
 		}
-		add_menu_page( __( 'FastLayer', 'fastlayer' ), __( 'FastLayer', 'fastlayer' ), 'manage_options', 'wp-fastlayer', array( $this, 'render_dashboard' ), 'dashicons-performance', 100 );
+		$menu_title = defined( 'FASTLAYER_WHITE_LABEL' ) && FASTLAYER_WHITE_LABEL ? __( 'Performance', 'fastlayer' ) : __( 'FastLayer', 'fastlayer' );
+		add_menu_page( $menu_title, $menu_title, 'manage_options', 'wp-fastlayer', array( $this, 'render_dashboard' ), 'dashicons-performance', 100 );
 		add_submenu_page( 'wp-fastlayer', __( 'Dashboard', 'fastlayer' ), __( 'Dashboard', 'fastlayer' ), 'manage_options', 'wp-fastlayer', array( $this, 'render_dashboard' ) );
 		add_submenu_page( 'wp-fastlayer', __( 'Cache', 'fastlayer' ), __( 'Cache', 'fastlayer' ), 'manage_options', 'wp-fastlayer-cache', array( $this, 'render_cache_page' ) );
 		add_submenu_page( 'wp-fastlayer', __( 'Cache Analytics & Warming', 'fastlayer' ), __( 'Cache Analytics', 'fastlayer' ), 'manage_options', 'wp-fastlayer-warmup', array( $this, 'render_cache_warmup_page' ) );
@@ -233,7 +234,7 @@ class Admin {
 			wp_die();
 		}
 
-		$cache_dir = FASTLAYER_CACHE_DIR;
+		$cache_dir = Bootstrap::resolve_cache_dir( FASTLAYER_CACHE_DIR );
 		$result    = array(
 			'cache_dir' => wp_normalize_path( $cache_dir ),
 			'writable'  => false,
@@ -483,6 +484,8 @@ class Admin {
 		$sanitized['exclude_urls']              = isset( $input['exclude_urls'] ) ? sanitize_textarea_field( $input['exclude_urls'] ) : ( isset( $existing_options['exclude_urls'] ) ? $existing_options['exclude_urls'] : '' );
 		$sanitized['exclude_cookies']           = isset( $input['exclude_cookies'] ) ? sanitize_textarea_field( $input['exclude_cookies'] ) : ( isset( $existing_options['exclude_cookies'] ) ? $existing_options['exclude_cookies'] : '' );
 		$sanitized['exclude_user_agents']       = isset( $input['exclude_user_agents'] ) ? sanitize_textarea_field( $input['exclude_user_agents'] ) : ( isset( $existing_options['exclude_user_agents'] ) ? $existing_options['exclude_user_agents'] : '' );
+		$sanitized['always_purge_urls']         = isset( $input['always_purge_urls'] ) ? sanitize_textarea_field( $input['always_purge_urls'] ) : ( isset( $existing_options['always_purge_urls'] ) ? $existing_options['always_purge_urls'] : '' );
+		$sanitized['cache_query_strings']       = isset( $input['cache_query_strings'] ) ? sanitize_textarea_field( $input['cache_query_strings'] ) : ( isset( $existing_options['cache_query_strings'] ) ? $existing_options['cache_query_strings'] : '' );
 		$sanitized['exclude_css_files']         = isset( $input['exclude_css_files'] ) ? sanitize_textarea_field( $input['exclude_css_files'] ) : ( isset( $existing_options['exclude_css_files'] ) ? $existing_options['exclude_css_files'] : '' );
 		$sanitized['exclude_js_files']          = isset( $input['exclude_js_files'] ) ? sanitize_textarea_field( $input['exclude_js_files'] ) : ( isset( $existing_options['exclude_js_files'] ) ? $existing_options['exclude_js_files'] : '' );
 		$sanitized['exclude_js_defer']          = isset( $input['exclude_js_defer'] ) ? sanitize_textarea_field( $input['exclude_js_defer'] ) : ( isset( $existing_options['exclude_js_defer'] ) ? $existing_options['exclude_js_defer'] : '' );
@@ -915,7 +918,7 @@ class Admin {
 			'breeze/breeze.php'                          => 'Breeze',
 			'hummingbird-performance/wp-hummingbird.php' => 'Hummingbird Performance',
 			'flying-press/flying-press.php'              => 'FlyingPress',
-			'perfmatters/perfmatters.php'              => 'Perfmatters',
+			'perfmatters/perfmatters.php'                => 'Perfmatters',
 			'wp-optimize/wp-optimize.php'                => 'WP-Optimize',
 		);
 
@@ -951,15 +954,15 @@ class Admin {
 
 		if ( $fastlayer_image_opt_on ) {
 			$known_media_conflicts = array(
-				'wp-smushit/wp-smush.php'                 => 'WP Smush',
-				'wp-smush-pro/wp-smush.php'               => 'WP Smush Pro',
-				'a3-lazy-load/a3-lazy-load.php'           => 'a3 Lazy Load',
-				'rocket-lazy-load/rocket-lazy-load.php'   => 'Lazy Load by WP Rocket',
+				'wp-smushit/wp-smush.php'               => 'WP Smush',
+				'wp-smush-pro/wp-smush.php'             => 'WP Smush Pro',
+				'a3-lazy-load/a3-lazy-load.php'         => 'a3 Lazy Load',
+				'rocket-lazy-load/rocket-lazy-load.php' => 'Lazy Load by WP Rocket',
 				'ewww-image-optimizer/ewww-image-optimizer.php' => 'EWWW Image Optimizer',
-				'imagify/imagify.php'                     => 'Imagify',
+				'imagify/imagify.php'                   => 'Imagify',
 				'shortpixel-image-optimiser/wp-shortpixel.php' => 'ShortPixel Image Optimizer',
-				'optimole-wp/optimole-wp.php'             => 'Optimole',
-				'jetpack-boost/jetpack-boost.php'         => 'Jetpack Boost',
+				'optimole-wp/optimole-wp.php'           => 'Optimole',
+				'jetpack-boost/jetpack-boost.php'       => 'Jetpack Boost',
 			);
 
 			$detected_media = array();
@@ -1989,6 +1992,8 @@ class Admin {
 			'exclude_urls',
 			'exclude_cookies',
 			'exclude_user_agents',
+			'always_purge_urls',
+			'cache_query_strings',
 			'exclude_css_files',
 			'exclude_js_files',
 			'exclude_js_defer',
@@ -3094,8 +3099,8 @@ class Admin {
 		);
 
 		$cache_dirs = $this->detect_cache_directories();
-		if ( empty( $cache_dirs ) && defined( 'FASTLAYER_CACHE_DIR' ) && is_dir( FASTLAYER_CACHE_DIR ) ) {
-			$cache_dirs[] = trailingslashit( wp_normalize_path( FASTLAYER_CACHE_DIR ) );
+		if ( empty( $cache_dirs ) && defined( 'FASTLAYER_CACHE_DIR' ) && is_dir( Bootstrap::resolve_cache_dir( FASTLAYER_CACHE_DIR ) ) ) {
+			$cache_dirs[] = trailingslashit( wp_normalize_path( Bootstrap::resolve_cache_dir( FASTLAYER_CACHE_DIR ) ) );
 		}
 
 		$stats['cache_dirs'] = $cache_dirs;
@@ -3184,7 +3189,10 @@ class Admin {
 		$candidates = array();
 
 		if ( defined( 'FASTLAYER_CACHE_DIR' ) ) {
-			$candidates[] = trailingslashit( wp_normalize_path( FASTLAYER_CACHE_DIR ) );
+			$cache_dir = Bootstrap::resolve_cache_dir( FASTLAYER_CACHE_DIR );
+			if ( Bootstrap::default_cache_dir() !== $cache_dir ) {
+				$candidates[] = $cache_dir;
+			}
 		}
 
 		if ( defined( 'WP_CONTENT_DIR' ) ) {
@@ -4435,7 +4443,7 @@ class Admin {
 				<?php
 				$debug_trace        = get_transient( 'fastlayer_cache_debug_trace' );
 				$debug_test         = get_transient( 'fastlayer_cache_debug_test_result' );
-				$cache_dir          = FASTLAYER_CACHE_DIR;
+				$cache_dir          = Bootstrap::resolve_cache_dir( FASTLAYER_CACHE_DIR );
 				$cache_dir_writable = is_dir( $cache_dir ) && wp_is_writable( $cache_dir );
 				?>
 
@@ -6445,6 +6453,24 @@ class Admin {
 							<label for="exclude_user_agents"><?php echo esc_html__( 'User agents to never cache (one per line)', 'fastlayer' ); ?></label>
 							<textarea id="exclude_user_agents" name="<?php echo esc_attr( $this->option_name ); ?>[exclude_user_agents]" rows="5" class="large-text"><?php echo esc_textarea( $options['exclude_user_agents'] ?? '' ); ?></textarea>
 							<p class="description"><?php echo esc_html__( 'Enter user agent strings that should never be cached. One user agent per line.', 'fastlayer' ); ?></p>
+						</div>
+					</div>
+
+					<div class="wpfl-section">
+						<h2><?php echo esc_html__( 'Always Purge URLs', 'fastlayer' ); ?></h2>
+						<div class="wpfl-field">
+							<label for="always_purge_urls"><?php echo esc_html__( 'URLs to purge on every post update (one per line)', 'fastlayer' ); ?></label>
+							<textarea id="always_purge_urls" name="<?php echo esc_attr( $this->option_name ); ?>[always_purge_urls]" rows="5" class="large-text"><?php echo esc_textarea( $options['always_purge_urls'] ?? '' ); ?></textarea>
+							<p class="description"><?php echo esc_html__( 'These URLs are purged whenever a post is saved. One URL or wildcard pattern (for example /blog/*) per line.', 'fastlayer' ); ?></p>
+						</div>
+					</div>
+
+					<div class="wpfl-section">
+						<h2><?php echo esc_html__( 'Cache Query Strings', 'fastlayer' ); ?></h2>
+						<div class="wpfl-field">
+							<label for="cache_query_strings"><?php echo esc_html__( 'Query string names that are safe to cache (one per line)', 'fastlayer' ); ?></label>
+							<textarea id="cache_query_strings" name="<?php echo esc_attr( $this->option_name ); ?>[cache_query_strings]" rows="5" class="large-text"><?php echo esc_textarea( $options['cache_query_strings'] ?? '' ); ?></textarea>
+							<p class="description"><?php echo esc_html__( 'Requests containing any other query string are not cached. Enter argument names only, without values.', 'fastlayer' ); ?></p>
 						</div>
 					</div>
 

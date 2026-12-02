@@ -65,6 +65,10 @@ class Media_Optimizer {
 	 * @return void
 	 */
 	public function enqueue_assets() {
+		if ( Optimizer::is_optimization_disabled() ) {
+			return;
+		}
+
 		if ( is_admin() || is_feed() ) {
 			return;
 		}
@@ -98,6 +102,10 @@ class Media_Optimizer {
 	 * @return string
 	 */
 	public function optimize_html( $html ) {
+		if ( Optimizer::is_optimization_disabled() ) {
+			return $html;
+		}
+
 		if ( ! is_string( $html ) || '' === $html || is_admin() || is_feed() ) {
 			return $html;
 		}

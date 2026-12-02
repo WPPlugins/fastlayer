@@ -1852,6 +1852,10 @@ NGINX;
 	}
 
 	public function enqueue_progressive_image_loading_assets() {
+		if ( Optimizer::is_optimization_disabled() ) {
+			return;
+		}
+
 		if ( is_admin() || $this->should_bypass_local_webp() || ! $this->is_enabled() || ! $this->is_image_delivery_enabled() || ! $this->is_progressive_image_loading_enabled() ) {
 			return;
 		}

@@ -3,7 +3,7 @@
  * Plugin Name: FastLayer
  * Plugin URI: https://github.com/kanhajatthap/WP-FastLayer
  * Description: High-performance WordPress caching and optimization plugin.
- * Version: 2.0.0
+ * Version: 2.1.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Kanha Jatthap
@@ -18,11 +18,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FASTLAYER_VERSION', '2.0.0' );
+define( 'FASTLAYER_VERSION', '2.1.0' );
 define( 'FASTLAYER_FILE', __FILE__ );
 define( 'FASTLAYER_PATH', plugin_dir_path( __FILE__ ) );
 define( 'FASTLAYER_URL', plugin_dir_url( __FILE__ ) );
-define( 'FASTLAYER_CACHE_DIR', WP_CONTENT_DIR . '/cache/wp-fastlayer/' );
+if ( ! defined( 'FASTLAYER_CACHE_DIR' ) ) {
+	define( 'FASTLAYER_CACHE_DIR', WP_CONTENT_DIR . '/cache/wp-fastlayer/' );
+}
 
 // Capture any fatal errors during plugin load and write to PHP error log.
 register_shutdown_function(
@@ -73,6 +75,10 @@ if ( file_exists( FASTLAYER_PATH . 'includes/class-bootstrap.php' ) ) {
 } else {
 	error_log( 'WP FastLayer: class-bootstrap.php not found at ' . FASTLAYER_PATH . 'includes/class-bootstrap.php' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- load-order failure diagnostic that must always be recorded regardless of WP_DEBUG.
 	return;
+}
+
+if ( file_exists( FASTLAYER_PATH . 'includes/functions.php' ) ) {
+	require_once FASTLAYER_PATH . 'includes/functions.php';
 }
 
 if ( class_exists( 'FastLayer\\Bootstrap' ) ) {

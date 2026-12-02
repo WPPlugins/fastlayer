@@ -79,37 +79,63 @@ class Optimizer {
 	}
 
 	private function __construct() {
-		add_action( 'wp_default_styles', array( $this, 'debug_trace_block_css_registration' ), 1000 );
-		add_action( 'wp_enqueue_scripts', array( $this, 'minify_css' ), 999 );
-		add_action( 'wp_enqueue_scripts', array( $this, 'maybe_optimize_gutenberg_block_css' ), 999 );
-		add_action( 'wp_enqueue_scripts', array( $this, 'minify_js' ), 999 );
-		add_action( 'wp_print_styles', array( $this, 'maybe_optimize_gutenberg_block_css_on_print_styles' ), 1 );
-		add_action( 'wp_footer', array( $this, 'maybe_optimize_gutenberg_block_css_on_footer_fallback' ), 1 );
-		add_action( 'wp_footer', array( $this, 'print_block_css_console_report' ), 10000 );
-		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_inline_critical_css' ), 999 );
-		add_filter( 'style_loader_tag', array( $this, 'maybe_combine_css_tag' ), 1, 4 );
-		add_filter( 'style_loader_tag', array( $this, 'maybe_add_css_preload' ), 10, 4 );
-		add_filter( 'style_loader_src', array( $this, 'enforce_google_fonts_display_swap' ), 20, 2 );
-		add_filter( 'wp_resource_hints', array( $this, 'add_performance_resource_hints' ), 10, 2 );
-		add_action( 'wp_head', array( $this, 'print_font_preloads' ), 1 );
-		add_action( 'wp_head', array( $this, 'print_font_display_overrides' ), 9 );
-		add_action( 'wp_enqueue_scripts', array( $this, 'maybe_dequeue_dashicons' ), 100 );
-		add_filter( 'script_loader_tag', array( $this, 'maybe_combine_js_tag' ), 1, 3 );
-		add_filter( 'script_loader_tag', array( $this, 'maybe_add_defer_attribute' ), 10, 3 );
-		add_filter( 'script_loader_tag', array( $this, 'maybe_add_async_attribute' ), 20, 3 );
-		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_delay_js_loader' ), 9999 );
-		add_action( 'template_redirect', array( $this, 'start_html_buffer' ), 1 );
-		add_action( 'shutdown', array( $this, 'flush_html_buffer' ), 1 );
-		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_lazyload_scripts' ) );
-		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_instant_click_scripts' ) );
-		add_action( 'wp_enqueue_scripts', array( $this, 'apply_script_manager' ), 99999 );
-		add_action( 'wp_enqueue_scripts', array( $this, 'apply_woocommerce_turbo' ), 9999 );
+		if ( ! $this->should_skip_optimization() ) {
+			add_action( 'wp_default_styles', array( $this, 'debug_trace_block_css_registration' ), 1000 );
+			add_action( 'wp_enqueue_scripts', array( $this, 'minify_css' ), 999 );
+			add_action( 'wp_enqueue_scripts', array( $this, 'maybe_optimize_gutenberg_block_css' ), 999 );
+			add_action( 'wp_enqueue_scripts', array( $this, 'minify_js' ), 999 );
+			add_action( 'wp_print_styles', array( $this, 'maybe_optimize_gutenberg_block_css_on_print_styles' ), 1 );
+			add_action( 'wp_footer', array( $this, 'maybe_optimize_gutenberg_block_css_on_footer_fallback' ), 1 );
+			add_action( 'wp_footer', array( $this, 'print_block_css_console_report' ), 10000 );
+			add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_inline_critical_css' ), 999 );
+			add_filter( 'style_loader_tag', array( $this, 'maybe_combine_css_tag' ), 1, 4 );
+			add_filter( 'style_loader_tag', array( $this, 'maybe_add_css_preload' ), 10, 4 );
+			add_filter( 'style_loader_src', array( $this, 'enforce_google_fonts_display_swap' ), 20, 2 );
+			add_filter( 'wp_resource_hints', array( $this, 'add_performance_resource_hints' ), 10, 2 );
+			add_action( 'wp_head', array( $this, 'print_font_preloads' ), 1 );
+			add_action( 'wp_head', array( $this, 'print_font_display_overrides' ), 9 );
+			add_action( 'wp_enqueue_scripts', array( $this, 'maybe_dequeue_dashicons' ), 100 );
+			add_filter( 'script_loader_tag', array( $this, 'maybe_combine_js_tag' ), 1, 3 );
+			add_filter( 'script_loader_tag', array( $this, 'maybe_add_defer_attribute' ), 10, 3 );
+			add_filter( 'script_loader_tag', array( $this, 'maybe_add_async_attribute' ), 20, 3 );
+			add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_delay_js_loader' ), 9999 );
+			add_action( 'template_redirect', array( $this, 'start_html_buffer' ), 1 );
+			add_action( 'shutdown', array( $this, 'flush_html_buffer' ), 1 );
+			add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_lazyload_scripts' ) );
+			add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_instant_click_scripts' ) );
+			add_action( 'wp_enqueue_scripts', array( $this, 'apply_script_manager' ), 99999 );
+			add_action( 'wp_enqueue_scripts', array( $this, 'apply_woocommerce_turbo' ), 9999 );
+			add_filter( 'the_content', array( $this, 'lazyload_images' ) );
+		}
+
 		add_filter( 'heartbeat_settings', array( $this, 'control_heartbeat_settings' ) );
 		add_action( 'init', array( $this, 'maybe_deregister_frontend_heartbeat' ), 1 );
 		add_action( 'fastlayer_download_local_fonts', array( $this, 'process_pending_local_fonts' ) );
 		add_action( 'fastlayer_rucss_gc', array( $this, 'gc_rucss_cache' ) );
-		add_filter( 'the_content', array( $this, 'lazyload_images' ) );
 		$this->apply_security_and_bloat_hardening();
+	}
+
+	/**
+	 * Whether this request opted out of every FastLayer optimization.
+	 *
+	 * The constant is checked at call time as well as when hooks are registered,
+	 * so a value defined late by a theme or plugin still bypasses optimization
+	 * instead of rewriting a page that explicitly asked not to be changed.
+	 * Other modules call this instead of duplicating the constant check.
+	 *
+	 * @return bool
+	 */
+	public static function is_optimization_disabled() {
+		return defined( 'FASTLAYER_DONOTOPTIMIZE' ) && \FASTLAYER_DONOTOPTIMIZE;
+	}
+
+	/**
+	 * Per-instance wrapper around the shared optimization-disabled check.
+	 *
+	 * @return bool
+	 */
+	private function should_skip_optimization() {
+		return self::is_optimization_disabled();
 	}
 
 	private function is_css_enabled() {
@@ -154,8 +180,20 @@ class Optimizer {
 	}
 
 	private function get_smart_delay_exclusion_patterns() {
-		$options = get_option( 'fastlayer_options', array() );
-		return isset( $options['smart_js_delay_exclusions'] ) ? preg_split( '/\r?\n/', trim( (string) $options['smart_js_delay_exclusions'] ) ) : array();
+		$options  = get_option( 'fastlayer_options', array() );
+		$patterns = isset( $options['smart_js_delay_exclusions'] ) ? preg_split( '/\r?\n/', trim( (string) $options['smart_js_delay_exclusions'] ) ) : array();
+		if ( ! is_array( $patterns ) ) {
+			$patterns = array();
+		}
+		if ( ! \function_exists( 'apply_filters' ) ) {
+			return $patterns;
+		}
+		// Filter: allow external modification of Delay JS exclusion patterns.
+		$filtered = \apply_filters( 'fastlayer_delay_js_exclusions', $patterns );
+		if ( ! is_array( $filtered ) ) {
+			return $patterns;
+		}
+		return array_values( array_filter( $filtered, 'is_string' ) );
 	}
 
 	private function get_smart_delay_critical_handles() {
@@ -942,6 +980,10 @@ class Optimizer {
 	}
 
 	public function enqueue_delay_js_loader() {
+		if ( $this->should_skip_optimization() ) {
+			return;
+		}
+
 		if ( is_admin() || ! $this->is_smart_delay_enabled() ) {
 			return;
 		}
@@ -2705,6 +2747,9 @@ class Optimizer {
 	}
 
 	private function is_css_remove_unused_enabled() {
+		if ( defined( 'FASTLAYER_DISABLE_RUCSS' ) && FASTLAYER_DISABLE_RUCSS ) {
+			return false;
+		}
 		$options = get_option( 'fastlayer_options', array() );
 		return ( isset( $options['enable_css_remove_unused'] ) && '1' === (string) $options['enable_css_remove_unused'] )
 			|| ( isset( $options['enable_rucss'] ) && '1' === (string) $options['enable_rucss'] );
@@ -3797,6 +3842,10 @@ class Optimizer {
 	}
 
 	public function start_html_buffer() {
+		if ( $this->should_skip_optimization() ) {
+			return;
+		}
+
 		if ( ! $this->should_start_buffer()
 			|| is_admin()
 			|| is_feed()
@@ -3854,6 +3903,10 @@ class Optimizer {
 
 	public function minify_html( $html ) {
 		if ( empty( $html ) || ! is_string( $html ) ) {
+			return $html;
+		}
+
+		if ( $this->should_skip_optimization() ) {
 			return $html;
 		}
 
@@ -4189,6 +4242,10 @@ class Optimizer {
 	}
 
 	public function enqueue_lazyload_scripts() {
+		if ( $this->should_skip_optimization() ) {
+			return;
+		}
+
 		if ( class_exists( __NAMESPACE__ . '\\Media_Optimizer' ) ) {
 			// Media_Optimizer handles conditional lazyload.js & youtube-facade.js enqueuing.
 			return;
@@ -4200,6 +4257,10 @@ class Optimizer {
 	}
 
 	public function enqueue_instant_click_scripts() {
+		if ( $this->should_skip_optimization() ) {
+			return;
+		}
+
 		if ( is_admin() || ! $this->is_instant_click_enabled() ) {
 			return;
 		}
@@ -4220,6 +4281,10 @@ class Optimizer {
 	}
 
 	public function lazyload_images( $content ) {
+		if ( $this->should_skip_optimization() ) {
+			return $content;
+		}
+
 		if ( ! $this->is_lazyload_enabled() || is_admin() || is_feed() ) {
 			return $content;
 		}
@@ -4331,6 +4396,10 @@ class Optimizer {
 	 * @return bool
 	 */
 	private function is_rucss_enabled() {
+		if ( defined( 'FASTLAYER_DISABLE_RUCSS' ) && FASTLAYER_DISABLE_RUCSS ) {
+			return false;
+		}
+
 		if ( is_admin() || is_feed() || is_preview() ) {
 			return false;
 		}
@@ -4814,6 +4883,17 @@ class Optimizer {
 			return $css;
 		}
 
+		$safelist = \function_exists( 'apply_filters' ) ? \apply_filters( 'fastlayer_rucss_safelist', array() ) : array();
+		$safelist = is_array( $safelist ) ? $safelist : array();
+		$safelist = array_values(
+			array_filter(
+				$safelist,
+				function ( $selector ) {
+					return is_string( $selector ) && '' !== $selector;
+				}
+			)
+		);
+
 		// A sheet with unbalanced braces cannot be walked safely.
 		if ( substr_count( $css, '{' ) !== substr_count( $css, '}' ) ) {
 			return $css;
@@ -4853,7 +4933,7 @@ class Optimizer {
 				}
 			}
 
-			if ( '' !== $prelude && ! $this->css_selectors_are_used( $prelude ) ) {
+			if ( '' !== $prelude && ! $this->css_selectors_are_used( $prelude, $safelist ) ) {
 				$offset = $close + 1;
 				continue;
 			}
@@ -4869,11 +4949,12 @@ class Optimizer {
 	 * Whether any selector of a rule may still match the document.
 	 *
 	 * @param string $selectors Comma-separated selector list.
+	 * @param array  $safelist Safelist selectors.
 	 * @return bool True when the rule must be kept.
 	 */
-	private function css_selectors_are_used( $selectors ) {
+	private function css_selectors_are_used( $selectors, $safelist = array() ) {
 		foreach ( explode( ',', $selectors ) as $selector ) {
-			if ( ! $this->css_selector_is_provably_unused( trim( $selector ) ) ) {
+			if ( ! $this->css_selector_is_provably_unused( trim( $selector ), $safelist ) ) {
 				return true;
 			}
 		}
@@ -4889,11 +4970,18 @@ class Optimizer {
 	 * universal selector) returns false so the rule is kept.
 	 *
 	 * @param string $selector Single selector.
+	 * @param array  $safelist Safelist selectors.
 	 * @return bool
 	 */
-	private function css_selector_is_provably_unused( $selector ) {
+	private function css_selector_is_provably_unused( $selector, $safelist = array() ) {
 		if ( '' === $selector ) {
 			return false;
+		}
+
+		foreach ( $safelist as $safelist_selector ) {
+			if ( false !== strpos( $selector, $safelist_selector ) ) {
+				return false;
+			}
 		}
 
 		// Anything beyond classes, ids and simple pseudo-classes: keep.

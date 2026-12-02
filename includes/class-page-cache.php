@@ -187,7 +187,7 @@ class Page_Cache {
 	}
 
 	private function __construct() {
-		$this->cache_dir                 = FASTLAYER_CACHE_DIR;
+		$this->cache_dir                 = Bootstrap::resolve_cache_dir( FASTLAYER_CACHE_DIR );
 		$this->debug_trace['cache_init'] = true;
 		$this->debug_trace['cache_dir']  = \wp_normalize_path( $this->cache_dir );
 
@@ -240,6 +240,8 @@ class Page_Cache {
 
 		\add_action( 'fastlayer_preload_cache', array( $this, 'preload_cache' ) );
 		\add_action( $this->preload_batch_hook, array( $this, 'process_preload_batch' ) );
+
+		\add_filter( 'fastlayer_post_purge_urls', array( $this, 'add_always_purge_urls' ), 10, 2 );
 
 		\fastlayer_debug_log( 'WP FastLayer: Page_Cache hooks registered.' );
 	}
@@ -435,6 +437,24 @@ class Page_Cache {
 		$options  = \get_option( 'fastlayer_options', array() );
 		$patterns = isset( $options['exclude_urls'] ) ? \preg_split( '/\r?\n/', trim( $options['exclude_urls'] ) ) : array();
 		return $this->is_excluded_by_patterns( $request_uri, $patterns );
+	}
+
+	/**
+	 * Reads one newline-separated textarea option as an array of lines.
+	 *
+	 * Mirrors fastlayer_get_option_lines() in advanced-cache.php. Only used for
+	 * options that are also written to config.json, so the drop-in sees the
+	 * same list this class does.
+	 *
+	 * @param string $key Option key inside fastlayer_options.
+	 * @return array<int,string>
+	 */
+	private function get_option_lines( $key ) {
+		$options = \get_option( 'fastlayer_options', array() );
+		if ( ! isset( $options[ $key ] ) || ! is_string( $options[ $key ] ) ) {
+			return array();
+		}
+		return \preg_split( '/\r?\n/', trim( $options[ $key ] ) );
 	}
 
 	private function has_excluded_cookie() {
@@ -856,7 +876,7 @@ class Page_Cache {
 	 * @return array<int,string>
 	 */
 	private function cacheable_query_arg_names() {
-		return array(
+		$names = array(
 			'page',
 			'paged',
 			'p',
@@ -887,6 +907,15 @@ class Page_Cache {
 			'cpage',
 			'lang',
 		);
+
+		foreach ( $this->get_option_lines( 'cache_query_strings' ) as $configured ) {
+			$name = strtolower( trim( $configured ) );
+			if ( '' !== $name && ! in_array( $name, $names, true ) ) {
+				$names[] = $name;
+			}
+		}
+
+		return $names;
 	}
 
 	/**
@@ -1124,9 +1153,12 @@ class Page_Cache {
 		// one, i.e. provably ours and already fully transformed.
 		$content = '';
 		if ( ! empty( $this->captured_buffer_content ) ) {
-			$content = $this->captured_buffer_content;
+			$filtered = \apply_filters( 'fastlayer_buffer', $this->captured_buffer_content );
+			$content  = \is_string( $filtered ) && '' !== $filtered ? $filtered : $this->captured_buffer_content;
 		} elseif ( $this->buffer_started && \ob_get_level() === $this->buffer_level ) {
-			$content = \ob_get_contents();
+			$buffer   = \ob_get_contents();
+			$filtered = \apply_filters( 'fastlayer_buffer', $buffer );
+			$content  = \is_string( $filtered ) && '' !== $filtered ? $filtered : $buffer;
 		}
 		if ( ! $content ) {
 			$this->debug_trace['save_result'] = 'empty_buffer';
@@ -1239,7 +1271,10 @@ class Page_Cache {
 	 *  - a `private` / `no-store` Cache-Control, which is how WordPress core and
 	 *    other plugins mark a per-visitor response (nocache_headers() sends
 	 *    both);
-	 *  - a *session* cookie, which means the response is bound to one visitor.
+	 *  - a *session* cookie, which means the response is bound to one visitor;
+	 *  - a truthy `DONOTCACHEPAGE`, which plugins such as WooCommerce define for
+	 *    cart, checkout and other per-visitor pages, unless the
+	 *    `fastlayer_override_donotcachepage` filter returns true.
 	 *
 	 * An arbitrary Set-Cookie is not enough to skip the page: WooCommerce sets
 	 * `woocommerce_recently_viewed` from PHP on every product view, and treating
@@ -1254,7 +1289,65 @@ class Page_Cache {
 		return isset( $options['ignore_php_session_cache_block'] ) && '1' === (string) $options['ignore_php_session_cache_block'];
 	}
 
+	/**
+	 * Whether the current request is cacheable according to FastLayer's rules.
+	 *
+	 * Reuses the existing private checks: cache enabled, GET/HEAD method only,
+	 * not logged in, excluded URL/cookie/UA, unservable query args,
+	 * DONOTCACHEPAGE + override filter.
+	 *
+	 * @return bool True when the current request is cacheable, false otherwise.
+	 */
+	public function is_request_cacheable() {
+		if ( ! $this->is_cache_enabled() ) {
+			return false;
+		}
+
+		// If user is logged in, not cacheable.
+		if ( function_exists( 'is_user_logged_in' ) && is_user_logged_in() ) {
+			return false;
+		}
+		// Only GET and HEAD methods are cacheable.
+		$method = $this->get_request_method();
+		if ( ! in_array( $method, array( 'GET', 'HEAD' ), true ) ) {
+			return false;
+		}
+		// Excluded URLs.
+		$request_uri = ( isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ) ? \esc_url_raw( \wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+		if ( $this->is_excluded_url( $request_uri ) ) {
+			return false;
+		}
+		// Excluded cookies.
+		if ( $this->has_excluded_cookie() ) {
+			return false;
+		}
+		// Excluded user agents.
+		if ( $this->is_excluded_user_agent() ) {
+			return false;
+		}
+		// Unservable query args.
+		if ( $this->has_unservable_query_args( $request_uri ) ) {
+			return false;
+		}
+		// DONOTCACHEPAGE + override filter.
+		if ( defined( 'DONOTCACHEPAGE' ) && \DONOTCACHEPAGE ) {
+			$override = \function_exists( 'apply_filters' ) ? \apply_filters( 'fastlayer_override_donotcachepage', false ) : false;
+			if ( ! $override ) {
+				return false;
+			}
+		}
+		// All checks passed: cacheable.
+		return true;
+	}
+
 	private function get_unstoreable_response_reason() {
+		if ( defined( 'DONOTCACHEPAGE' ) && \DONOTCACHEPAGE ) {
+			$override = \function_exists( 'apply_filters' ) ? \apply_filters( 'fastlayer_override_donotcachepage', false ) : false;
+			if ( ! $override ) {
+				return 'donotcachepage';
+			}
+		}
+
 		$status = (int) \http_response_code();
 		if ( $status > 0 && 200 !== $status ) {
 			return 'status_' . $status;
@@ -1265,6 +1358,21 @@ class Page_Cache {
 		}
 
 		$ignore_php_session = $this->is_php_session_cache_block_ignored();
+
+		// Filter: fastlayer_cache_reject_uri
+		$request_uri = ( isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ) ? \esc_url_raw( \wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+		$reject_uri  = \function_exists( 'apply_filters' ) ? \apply_filters( 'fastlayer_cache_reject_uri', false, $request_uri ) : false;
+		if ( $reject_uri ) {
+			return 'filter_reject_uri';
+		}
+
+		// Filter: fastlayer_cache_reject_cookies
+		$cookie_names   = array_keys( isset( $_COOKIE ) && is_array( $_COOKIE ) ? $_COOKIE : array() );
+		$cookie_names   = array_values( array_filter( $cookie_names, 'is_string' ) );
+		$reject_cookies = \function_exists( 'apply_filters' ) ? \apply_filters( 'fastlayer_cache_reject_cookies', false, $cookie_names ) : false;
+		if ( $reject_cookies ) {
+			return 'filter_reject_cookies';
+		}
 
 		foreach ( (array) \headers_list() as $header ) {
 			if ( ! \is_string( $header ) ) {
@@ -1634,9 +1742,17 @@ class Page_Cache {
 			return;
 		}
 
+		// Fire D2 action: before clean post.
+		\do_action( 'fastlayer_before_clean_post', $post_id );
+
+		$purged_urls = array();
 		if ( $this->is_cacheable_post( $post ) ) {
-			$this->queue_post_for_purge( $post->ID, false );
+			$purged_urls = $this->get_urls_for_post_purge( $post );
+			$this->queue_post_for_purge( $post->ID, false, $purged_urls );
 		}
+
+		// Fire D2 action: after clean post.
+		\do_action( 'fastlayer_after_clean_post', $post_id, $purged_urls );
 	}
 
 	public function clear_cache_on_post_delete( $post_id ) {
@@ -1900,13 +2016,116 @@ class Page_Cache {
 	}
 
 	/**
+	 * Adds the configured always-purge URLs to a post-change purge.
+	 *
+	 * Runs on `fastlayer_post_purge_urls`, after the post's own permalink,
+	 * archives and taxonomy URLs have been collected. Literal entries are queued
+	 * as-is; wildcard entries are expanded against those candidates plus a
+	 * bounded catalogue of known site URLs, because cache files are named by
+	 * hash and cannot be reverse-matched to a pattern.
+	 *
+	 * @param array<int,string> $urls Candidate URLs to purge.
+	 * @param \WP_Post|null     $post Post that triggered the purge.
+	 * @return array<int,string>
+	 */
+	public function add_always_purge_urls( $urls, $post = null ) {
+		if ( ! is_array( $urls ) ) {
+			$urls = array();
+		}
+
+		$configured = $this->get_option_lines( 'always_purge_urls' );
+		if ( empty( $configured ) ) {
+			return $urls;
+		}
+
+		$candidates = $urls;
+		if ( $post instanceof \WP_Post ) {
+			$permalink = \get_permalink( $post );
+			if ( is_string( $permalink ) && '' !== $permalink ) {
+				$candidates[] = $permalink;
+			}
+		}
+
+		$extra         = array();
+		$has_wildcards = false;
+		foreach ( $configured as $line ) {
+			$line = trim( $line );
+			if ( '' === $line ) {
+				continue;
+			}
+
+			if ( false !== strpos( $line, '*' ) || false !== strpos( $line, '(.*)' ) ) {
+				$has_wildcards = true;
+				continue;
+			}
+
+			$extra[] = $line;
+		}
+
+		if ( $has_wildcards ) {
+			$candidates = array_merge( $candidates, $this->get_default_urls() );
+			foreach ( $configured as $line ) {
+				$line = trim( $line );
+				if ( '' === $line || ( false === strpos( $line, '*' ) && false === strpos( $line, '(.*)' ) ) ) {
+					continue;
+				}
+				$extra = array_merge( $extra, $this->expand_purge_pattern( $line, $candidates ) );
+			}
+		}
+
+		return array_merge( $urls, $extra );
+	}
+
+	/**
+	 * Fires before a domain is cleaned. Allows plugins/themes to modify the
+	 * domain cleaning behavior.
+	 *
+	 * @param string $domain Domain being cleaned.
+	 * @return string Possibly modified domain.
+	 */
+	public function do_before_clean_domain( $domain ) {
+		$output = $this->do_action_deprecated( 'fastlayer_before_clean_domain', $domain );
+		if ( is_string( $output ) ) {
+			return $output;
+		}
+		return $domain;
+	}
+
+	/**
+	 * Fires after a domain has been cleaned.
+	 *
+	 * @param string $domain Cleaned domain.
+	 * @return string Cleaned domain.
+	 */
+	/**
+	 * Expands one wildcard always-purge pattern against a list of candidate URLs.
+	 *
+	 * @param string            $pattern    Wildcard pattern.
+	 * @param array<int,string> $candidates Candidate URLs.
+	 * @return array<int,string>
+	 */
+	private function expand_purge_pattern( $pattern, $candidates ) {
+		$matched = array();
+		foreach ( $candidates as $candidate ) {
+			if ( ! is_string( $candidate ) || '' === $candidate ) {
+				continue;
+			}
+			if ( $this->is_excluded_by_patterns( $candidate, array( $pattern ) ) ) {
+				$matched[] = $candidate;
+			}
+		}
+		return $matched;
+	}
+
+	/**
 	 * Queues all URLs affected by a post change into the request-level aggregator.
 	 *
 	 * @param int  $post_id           Post ID.
 	 * @param bool $allow_non_publish Whether trashed/deleted posts are included.
+	 * @param array|null $urls              Precomputed URLs to queue.
 	 * @return void
 	 */
-	private function queue_post_for_purge( $post_id, $allow_non_publish = false ) {
+	private function queue_post_for_purge( $post_id, $allow_non_publish = false, $urls = null ) {
 		$post_id = (int) $post_id;
 		if ( $post_id <= 0 || $this->pending_full_purge ) {
 			return;
@@ -1917,7 +2136,9 @@ class Page_Cache {
 		}
 		$this->processed_post_ids[ $post_id ] = true;
 
-		$urls = $this->get_urls_for_post_purge( $post_id, $allow_non_publish );
+		if ( ! is_array( $urls ) ) {
+			$urls = $this->get_urls_for_post_purge( $post_id, $allow_non_publish );
+		}
 		foreach ( $urls as $url ) {
 			$this->queue_url_for_purge( $url );
 		}
@@ -2041,6 +2262,10 @@ class Page_Cache {
 			Bootstrap::flush_all_minified_assets();
 		}
 
+		// Fire D2 action: before clean domain.
+		$home = trailingslashit( home_url( '/' ) );
+		\do_action( 'fastlayer_before_clean_domain', $home );
+
 		if ( ! is_dir( $this->cache_dir ) ) {
 			$this->purge_third_party_host_caches();
 			delete_transient( 'fastlayer_auto_critical_css' );
@@ -2067,6 +2292,9 @@ class Page_Cache {
 		} else {
 			delete_transient( 'fastlayer_auto_critical_css' );
 		}
+
+		// Fire D2 action: after clean domain.
+		\do_action( 'fastlayer_after_clean_domain', trailingslashit( home_url( '/' ) ) );
 
 		if ( $schedule_preload && $this->is_preload_enabled() ) {
 			$this->release_preload_lock();
@@ -2116,6 +2344,9 @@ class Page_Cache {
 	}
 
 	public function clear_cache_by_url( $url ) {
+		// Fire D2 action: before clean URL.
+		\do_action( 'fastlayer_before_clean_url', $url );
+
 		$cache_dir = \trailingslashit( \wp_normalize_path( $this->cache_dir ) );
 		foreach ( $this->get_accept_cache_variants() as $variant ) {
 			foreach ( array( 'desktop', 'mobile' ) as $device ) {
@@ -2128,6 +2359,9 @@ class Page_Cache {
 				}
 			}
 		}
+
+		// Fire D2 action: after clean URL.
+		\do_action( 'fastlayer_after_clean_url', $url );
 
 		$this->purge_third_party_host_caches( $url );
 	}
@@ -2377,6 +2611,9 @@ class Page_Cache {
 			return;
 		}
 
+		// Fire D2 hook: preload started.
+		\do_action( 'fastlayer_preload_started', $state['source'] ?? 'manual' );
+
 		if ( ! $this->acquire_preload_batch_lock() ) {
 			return;
 		}
@@ -2540,6 +2777,8 @@ class Page_Cache {
 		$this->release_preload_batch_lock();
 
 		if ( empty( $queue ) ) {
+			// Fire D2 hook: preload completed.
+			\do_action( 'fastlayer_preload_completed', $state['source'] ?? 'manual', $succeeded_total );
 			$state = $this->finalize_preload_state( $state );
 			$this->save_preload_state( $state );
 			$this->release_preload_lock();

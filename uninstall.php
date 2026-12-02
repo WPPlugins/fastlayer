@@ -130,8 +130,30 @@ if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
 // Remove generated cache files. The multisite layout nests per-site configs
 // under a sites/ subdirectory, so the removal recurses instead of only sweeping
 // the top level (otherwise the directory would not be empty and rmdir fails).
-$fastlayer_cache_dir = WP_CONTENT_DIR . '/cache/wp-fastlayer/';
-if ( is_dir( $fastlayer_cache_dir ) ) {
+if ( ! class_exists( 'FastLayer\\Bootstrap' ) ) {
+	$fastlayer_bootstrap_file = __DIR__ . '/includes/class-bootstrap.php';
+	if ( file_exists( $fastlayer_bootstrap_file ) ) {
+		require_once $fastlayer_bootstrap_file;
+	}
+}
+
+$fastlayer_default_cache_dir = trailingslashit( wp_normalize_path( WP_CONTENT_DIR . '/cache/wp-fastlayer/' ) );
+$fastlayer_cache_dirs        = array( $fastlayer_default_cache_dir );
+if ( class_exists( 'FastLayer\\Bootstrap' ) ) {
+	if ( defined( 'FASTLAYER_CACHE_DIR' ) ) {
+		$fastlayer_resolved_cache_dir = \FastLayer\Bootstrap::resolve_cache_dir( FASTLAYER_CACHE_DIR );
+		if ( $fastlayer_resolved_cache_dir !== $fastlayer_default_cache_dir ) {
+			$fastlayer_cache_dirs[] = $fastlayer_resolved_cache_dir;
+		}
+	}
+}
+
+$fastlayer_cache_dirs = array_values( array_unique( $fastlayer_cache_dirs ) );
+foreach ( $fastlayer_cache_dirs as $fastlayer_cache_dir ) {
+	if ( ! is_dir( $fastlayer_cache_dir ) ) {
+		continue;
+	}
+
 	$fastlayer_cache_iterator = new RecursiveIteratorIterator(
 		new RecursiveDirectoryIterator( $fastlayer_cache_dir, RecursiveDirectoryIterator::SKIP_DOTS ),
 		RecursiveIteratorIterator::CHILD_FIRST
@@ -143,9 +165,21 @@ if ( is_dir( $fastlayer_cache_dir ) ) {
 			}
 			continue;
 		}
+
+		if ( $fastlayer_cache_dir !== $fastlayer_default_cache_dir ) {
+			$cache_root   = trailingslashit( wp_normalize_path( $fastlayer_cache_dir ) );
+			$item_path    = wp_normalize_path( $fastlayer_cache_item->getPathname() );
+			$relative     = 0 === strpos( $item_path, $cache_root ) ? substr( $item_path, strlen( $cache_root ) ) : '';
+			$known_config = in_array( $relative, array( 'config.json', 'config.php', 'sites.json' ), true )
+				|| (bool) preg_match( '#^sites/[0-9]+\.json$#', $relative );
+			$known_cache  = (bool) preg_match( '/^[a-f0-9]{32}\.html(?:\.gz)?(?:\.[A-Za-z0-9]{8}\.tmp)?$/', $relative );
+			if ( ! $known_config && ! $known_cache ) {
+				continue;
+			}
+		}
 		wp_delete_file( $fastlayer_cache_item->getPathname() );
 	}
-	if ( $fastlayer_filesystem ) {
+	if ( $fastlayer_filesystem && $fastlayer_cache_dir === $fastlayer_default_cache_dir ) {
 		$fastlayer_filesystem->rmdir( $fastlayer_cache_dir );
 	}
 }
@@ -193,17 +227,6 @@ if ( $fastlayer_is_ours ) {
 // definition that FastLayer inserted itself. A WP_CACHE define belonging to
 // WordPress core, a manual edit, or another caching plugin is left untouched.
 //
-// WordPress includes uninstall.php directly and never loads the plugin's main
-// file, so the autoloader is not registered here and class_exists() would
-// always be false. The class file is therefore required explicitly; without it
-// this removal silently never ran and the owned define stayed behind forever.
-if ( ! class_exists( 'FastLayer\\Bootstrap' ) ) {
-	$fastlayer_bootstrap_file = __DIR__ . '/includes/class-bootstrap.php';
-	if ( file_exists( $fastlayer_bootstrap_file ) ) {
-		require_once $fastlayer_bootstrap_file;
-	}
-}
-
 // If the Bootstrap class is somehow unavailable we do not touch wp-config.php.
 if ( class_exists( 'FastLayer\\Bootstrap' ) ) {
 	\FastLayer\Bootstrap::remove_wp_cache_constant();

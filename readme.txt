@@ -1,9 +1,9 @@
 === FastLayer ===
 Contributors: kanhajatthap
-Tags: cache, performance, optimization, minify, lazy-load, webp, critical-css, core-web-vitals, page-speed, database-cleanup, cdn, imagekit
+Tags: cache, performance, page speed, core web vitals, lazy load
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 2.0.0
+Stable tag: 2.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -276,6 +276,16 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 2.1.0 =
+* Developer API: added public helper functions `fastlayer_clean_domain()`, `fastlayer_clean_post()`, `fastlayer_clean_url()`, `fastlayer_get_option()`, `fastlayer_is_cacheable()` and `fastlayer_is_optimization_disabled()` (`includes/functions.php`, each `function_exists`-guarded).
+* Developer API: added actions `fastlayer_before_clean_domain` / `fastlayer_after_clean_domain`, `fastlayer_before_clean_post` / `fastlayer_after_clean_post`, `fastlayer_before_clean_url` / `fastlayer_after_clean_url`, `fastlayer_after_purge_cache`, `fastlayer_preload_started` and `fastlayer_preload_completed`, and filters `fastlayer_post_purge_urls`, `fastlayer_override_donotcachepage`, `fastlayer_buffer`, `fastlayer_cache_reject_uri`, `fastlayer_cache_reject_cookies`, `fastlayer_delay_js_exclusions`, `fastlayer_rucss_safelist` and `fastlayer_cdn_reject_files`. Filters fall back to safe defaults when a callback returns the wrong type.
+* Developer API: added constants `FASTLAYER_DISABLE_RUCSS` and `FASTLAYER_WHITE_LABEL`; `FASTLAYER_CACHE_DIR` can now be defined in `wp-config.php` (a value outside `wp-content/` is ignored and reported in an admin notice).
+* Cache: honours `DONOTCACHEPAGE` (page cache) and `FASTLAYER_DONOTOPTIMIZE` (front-end optimization), so pages flagged by other plugins, such as checkout or membership pages, are never cached or optimized.
+* Cache: added "Always Purge URLs" (wildcards supported) and "Cache Query Strings" settings, with matching cache keys in the drop-in and in the plugin.
+* Admin: added a Smart Conflict Detector that warns about competing cache, minify and lazy-load plugins, a leftover foreign `advanced-cache.php`, a disabled `WP_CACHE`, PHP sessions or `no-store` headers that block caching, and contradictory settings, with one-click fixes (nonce and capability checked). Added an "Allow caching when plugins start PHP sessions" option.
+* Media: the LCP image preload is now injected even after the LCP `<img>` is marked, and real `src`/`srcset` are restored when another lazy-loader left a placeholder.
+* Reliability: the `advanced-cache.php` drop-in no longer calls WordPress functions that are not loaded yet at that stage, and `$_SERVER['REQUEST_URI']` is unslashed and sanitized before use.
+
 = 2.0.0 =
 * Cache Engine: added `ETag` and `Last-Modified` conditional `304 Not Modified` responses in `advanced-cache.php` (gzip-aware) and added a copyable Nginx cache directory protection & `gzip_static` snippet on the Cache screen.
 * Media: added Vimeo Preview Facade (`enable_vimeo_facade`) alongside YouTube Facade for zero-request player embeds before user click.
@@ -425,6 +435,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 2.1.0 =
+Developer release: public helper functions, purge/preload actions and cache filters, new constants, `DONOTCACHEPAGE` support, always-purge URLs, cached query strings, and a Smart Conflict Detector. No settings change on upgrade.
 
 = 2.0.0 =
 Major upgrade: adds 304 Not Modified ETag cache responses, Nginx static cache snippets, Vimeo preview facades, 1-click homepage font & asset scanners, WP bloat cleanup toggles, Add-ons connection tests, and security hardening.

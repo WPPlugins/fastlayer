@@ -74,7 +74,7 @@ class CLI {
 			'bytes'      => 0,
 		);
 
-		$dir = defined( 'FASTLAYER_CACHE_DIR' ) ? FASTLAYER_CACHE_DIR : '';
+		$dir = Bootstrap::resolve_cache_dir( FASTLAYER_CACHE_DIR );
 		if ( '' === $dir || ! is_dir( $dir ) ) {
 			return $totals;
 		}

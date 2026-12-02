@@ -547,6 +547,10 @@ class Addons {
 	 * @return void
 	 */
 	public function print_speculation_rules() {
+		if ( Optimizer::is_optimization_disabled() ) {
+			return;
+		}
+
 		if ( is_admin() || is_user_logged_in() ) {
 			return;
 		}

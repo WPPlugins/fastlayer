@@ -10,6 +10,7 @@ class CDN {
 	const IMAGEKIT_FALLBACK_WIDTH = 400;
 	private $lcp_candidate        = array();
 	private $lcp_report_saved     = false;
+	private $reject_files         = null;
 
 	public static function get_instance() {
 		if ( null === self::$instance ) {
@@ -39,6 +40,10 @@ class CDN {
 	}
 
 	public function print_smart_lcp_preload_hint() {
+		if ( Optimizer::is_optimization_disabled() ) {
+			return;
+		}
+
 		if ( ! $this->is_smart_lcp_enabled() || ! $this->is_lcp_preload_enabled() || empty( $this->lcp_candidate['preload_url'] ) ) {
 			return;
 		}
@@ -194,6 +199,12 @@ class CDN {
 	}
 
 	public function rewrite_url( $url ) {
+		if ( null === $this->reject_files ) {
+			$reject_files       = \function_exists( 'apply_filters' ) ? \apply_filters( 'fastlayer_cdn_reject_files', array() ) : array();
+			$this->reject_files = is_array( $reject_files ) ? $reject_files : array();
+		}
+		$reject_files = $this->reject_files;
+
 		if ( $this->is_imagekit_enabled() && $this->is_imagekit_url( $url ) ) {
 			$this->debug_log(
 				'imagekit_skip',
@@ -211,6 +222,15 @@ class CDN {
 
 		if ( ! $this->is_enabled() ) {
 			return $url;
+		}
+
+		// Apply CDN reject filter: if the URL matches a rejected pattern, skip CDN.
+		if ( ! empty( $reject_files ) && is_array( $reject_files ) ) {
+			foreach ( $reject_files as $pattern ) {
+				if ( '' !== $pattern && strpos( $url, $pattern ) !== false ) {
+					return $url;
+				}
+			}
 		}
 
 		return $this->rewrite_internal_url( $url );

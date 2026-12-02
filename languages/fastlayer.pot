@@ -266,6 +266,30 @@ msgstr ""
 msgid "Advanced Rules"
 msgstr ""
 
+#: includes/class-admin.php:6460
+msgid "Always Purge URLs"
+msgstr ""
+
+#: includes/class-admin.php:6462
+msgid "URLs to purge on every post update (one per line)"
+msgstr ""
+
+#: includes/class-admin.php:6464
+msgid "These URLs are purged whenever a post is saved. One URL or wildcard pattern (for example /blog/*) per line."
+msgstr ""
+
+#: includes/class-admin.php:6469
+msgid "Cache Query Strings"
+msgstr ""
+
+#: includes/class-admin.php:6471
+msgid "Query string names that are safe to cache (one per line)"
+msgstr ""
+
+#: includes/class-admin.php:6473
+msgid "Requests containing any other query string are not cached. Enter argument names only, without values."
+msgstr ""
+
 #: includes/class-admin.php:592
 msgid "Combine CSS Files"
 msgstr ""
@@ -454,6 +478,10 @@ msgstr ""
 
 #: includes/class-admin.php:840
 msgid "Combined and minified CSS/JS assets were refreshed successfully!"
+msgstr ""
+
+#: includes/class-admin.php:75
+msgid "Performance"
 msgstr ""
 
 #: includes/class-admin.php:844
@@ -3626,6 +3654,10 @@ msgstr ""
 
 #: includes/class-bootstrap.php:150
 msgid "Open FastLayer Dashboard"
+msgstr ""
+
+#: includes/class-bootstrap.php:143
+msgid "The FASTLAYER_CACHE_DIR value was rejected because it is not a valid directory inside WP_CONTENT_DIR. Using the default cache directory:"
 msgstr ""
 
 #: includes/class-bootstrap.php:1877

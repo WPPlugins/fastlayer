@@ -121,7 +121,29 @@ class Bootstrap {
 		}
 
 		if ( ! $this->is_cache_directory_writable() ) {
-			echo '<div class="notice notice-error wpfastlayer-notice"><p><strong>FastLayer:</strong> Cache directory is not writable. Please check permissions for: ' . esc_html( FASTLAYER_CACHE_DIR ) . '</p></div>';
+			echo '<div class="notice notice-error wpfastlayer-notice"><p><strong>FastLayer:</strong> Cache directory is not writable. Please check permissions for: ' . esc_html( self::resolve_cache_dir( FASTLAYER_CACHE_DIR ) ) . '</p></div>';
+		}
+
+		$resolved_cache_dir   = self::resolve_cache_dir( FASTLAYER_CACHE_DIR );
+		$normalized_requested = is_string( FASTLAYER_CACHE_DIR ) ? self::normalize_cache_path( FASTLAYER_CACHE_DIR ) : false;
+		$requested_cache_dir  = false === $normalized_requested ? '' : trailingslashit( wp_normalize_path( $normalized_requested ) );
+		$default_cache_dir    = self::default_cache_dir();
+		$requested_realpath   = '' === $requested_cache_dir ? false : realpath( $requested_cache_dir );
+		$requested_is_default = false !== $requested_realpath
+			&& self::paths_match( trailingslashit( wp_normalize_path( $requested_realpath ) ), $default_cache_dir );
+		$default_path_matches = '\\' === DIRECTORY_SEPARATOR
+			? 0 === strcasecmp( $requested_cache_dir, $default_cache_dir )
+			: $requested_cache_dir === $default_cache_dir;
+		$cache_dir_rejected   = defined( 'FASTLAYER_CACHE_DIR' ) && (
+			'' === $requested_cache_dir
+			|| ( $resolved_cache_dir === $default_cache_dir && ! $default_path_matches && ! $requested_is_default )
+		);
+		if ( $cache_dir_rejected ) {
+			echo '<div class="notice notice-error wpfastlayer-notice"><p><strong>FastLayer:</strong> '
+				. esc_html__( 'The FASTLAYER_CACHE_DIR value was rejected because it is not a valid directory inside WP_CONTENT_DIR. Using the default cache directory:', 'fastlayer' )
+				. ' '
+				. esc_html( self::default_cache_dir() )
+				. '</p></div>';
 		}
 
 		if ( ! defined( 'WP_CACHE' ) || ! WP_CACHE ) {
@@ -153,7 +175,7 @@ class Bootstrap {
 	}
 
 	private function is_cache_directory_writable() {
-		$cache_dir = FASTLAYER_CACHE_DIR;
+		$cache_dir = self::resolve_cache_dir( FASTLAYER_CACHE_DIR );
 		if ( ! file_exists( $cache_dir ) ) {
 			return wp_mkdir_p( $cache_dir );
 		}
@@ -737,8 +759,9 @@ class Bootstrap {
 	 * rely on the legacy file or on a stale index for long.
 	 */
 	private function ensure_static_config() {
-		$cache_dir   = wp_normalize_path( FASTLAYER_CACHE_DIR );
-		$legacy_file = $cache_dir . 'config.php';
+		$cache_dir     = wp_normalize_path( self::resolve_cache_dir( FASTLAYER_CACHE_DIR ) );
+		$legacy_file   = $cache_dir . 'config.php';
+		$pointer_valid = self::cache_dir_pointer_is_valid( $cache_dir );
 
 		if ( self::is_multisite_install() ) {
 			$blog_id    = self::current_site_id();
@@ -754,7 +777,7 @@ class Bootstrap {
 			$index      = self::read_json_file( $index_file );
 			$site_valid = is_array( self::read_json_file( $site_file ) );
 
-			if ( ! self::index_maps_site( $index, $blog_id ) || ! $site_valid || file_exists( $legacy_file ) ) {
+			if ( ! self::index_maps_site( $index, $blog_id ) || ! $site_valid || ! $pointer_valid || file_exists( $legacy_file ) ) {
 				self::write_static_config( get_option( 'fastlayer_options', array() ) );
 			}
 			return;
@@ -762,7 +785,7 @@ class Bootstrap {
 
 		$json_file  = $cache_dir . 'config.json';
 		$json_valid = is_array( self::read_json_file( $json_file ) );
-		if ( ! $json_valid || file_exists( $legacy_file ) ) {
+		if ( ! $json_valid || ! $pointer_valid || file_exists( $legacy_file ) ) {
 			self::write_static_config( get_option( 'fastlayer_options', array() ) );
 		}
 	}
@@ -989,6 +1012,8 @@ class Bootstrap {
 			'exclude_urls'                            => '',
 			'exclude_cookies'                         => '',
 			'exclude_user_agents'                     => '',
+			'always_purge_urls'                       => '',
+			'cache_query_strings'                     => '',
 			'_version'                                => FASTLAYER_VERSION,
 		);
 	}
@@ -1022,7 +1047,7 @@ class Bootstrap {
 	 * @return bool True when the config file on disk matches the options.
 	 */
 	public static function write_static_config( $options ) {
-		$cache_dir = wp_normalize_path( FASTLAYER_CACHE_DIR );
+		$cache_dir = wp_normalize_path( self::resolve_cache_dir( FASTLAYER_CACHE_DIR ) );
 		if ( ! file_exists( $cache_dir ) ) {
 			wp_mkdir_p( $cache_dir );
 		}
@@ -1038,8 +1063,14 @@ class Bootstrap {
 		// is never written back to the fastlayer_options database row.
 		$options['_home_host'] = self::get_expected_hosts();
 
+		// Store the resolved cache directory so the drop-in can locate it.
+		$options['cache_dir'] = $cache_dir;
+
 		if ( self::is_multisite_install() ) {
-			return self::write_multisite_static_config( $cache_dir, $options );
+			if ( ! self::write_multisite_static_config( $cache_dir, $options ) ) {
+				return false;
+			}
+			return self::write_cache_dir_pointer( $cache_dir );
 		}
 
 		$options['_blog_id'] = 1;
@@ -1061,7 +1092,7 @@ class Bootstrap {
 		self::remove_legacy_config_files( $cache_dir );
 		self::remove_multisite_artifacts( $cache_dir );
 
-		return true;
+		return self::write_cache_dir_pointer( $cache_dir );
 	}
 
 	/**
@@ -1141,7 +1172,7 @@ class Bootstrap {
 	 */
 	private static function update_site_index( $index_file, $home_url, $blog_id ) {
 		$index_file = wp_normalize_path( $index_file );
-		if ( 0 !== strpos( $index_file, wp_normalize_path( FASTLAYER_CACHE_DIR ) ) ) {
+		if ( 0 !== strpos( $index_file, wp_normalize_path( self::resolve_cache_dir( FASTLAYER_CACHE_DIR ) ) ) ) {
 			return false;
 		}
 
@@ -1275,7 +1306,7 @@ class Bootstrap {
 			return false;
 		}
 
-		$index_file = wp_normalize_path( FASTLAYER_CACHE_DIR . 'sites.json' );
+		$index_file = wp_normalize_path( self::resolve_cache_dir( FASTLAYER_CACHE_DIR ) . 'sites.json' );
 		$index      = array();
 
 		foreach ( get_sites( array( 'number' => 0 ) ) as $site ) {
@@ -1324,7 +1355,7 @@ class Bootstrap {
 			return;
 		}
 
-		self::update_site_index( wp_normalize_path( FASTLAYER_CACHE_DIR . 'sites.json' ), $home, $blog_id );
+		self::update_site_index( wp_normalize_path( self::resolve_cache_dir( FASTLAYER_CACHE_DIR ) . 'sites.json' ), $home, $blog_id );
 	}
 
 	/**
@@ -1484,6 +1515,193 @@ class Bootstrap {
 			}
 		}
 		return array_values( array_unique( $hosts ) );
+	}
+
+	/**
+	 * Resolves a candidate cache directory path.
+	 *
+	 * Accepts a directory inside WP_CONTENT_DIR and returns its canonical path.
+	 * Paths outside WP_CONTENT_DIR, traversal, and symlinks that escape it use
+	 * the hard-coded default directory.
+	 *
+	 * @param string $candidate The candidate directory path to validate.
+	 * @return string The resolved directory path (inside WP_CONTENT_DIR or the default).
+	 */
+	public static function resolve_cache_dir( $candidate ) {
+		$default_dir = self::default_cache_dir();
+		if ( ! is_string( $candidate ) || '' === $candidate || false !== strpos( $candidate, "\0" ) ) {
+			return $default_dir;
+		}
+
+		$candidate_norm = self::normalize_cache_path( $candidate );
+		$wp_content_dir = self::normalize_cache_path( WP_CONTENT_DIR );
+		if ( false === $candidate_norm || false === $wp_content_dir ) {
+			return $default_dir;
+		}
+
+		$wp_content_prefix = trailingslashit( wp_normalize_path( WP_CONTENT_DIR ) );
+		$prefix_matches    = '\\' === DIRECTORY_SEPARATOR
+			? 0 === stripos( trailingslashit( $candidate_norm ), $wp_content_prefix )
+			: 0 === strpos( trailingslashit( $candidate_norm ), $wp_content_prefix );
+		if ( ! $prefix_matches ) {
+			return $default_dir;
+		}
+
+		if ( trailingslashit( $candidate_norm ) === trailingslashit( $wp_content_dir ) ) {
+			return $default_dir;
+		}
+
+		$existing_path = untrailingslashit( $candidate_norm );
+		$missing_parts = array();
+		while ( ! file_exists( $existing_path ) && ! is_link( $existing_path ) ) {
+			$parent_path = dirname( $existing_path );
+			if ( $parent_path === $existing_path ) {
+				return $default_dir;
+			}
+			array_unshift( $missing_parts, basename( $existing_path ) );
+			$existing_path = $parent_path;
+		}
+
+		if ( ! is_dir( $existing_path ) ) {
+			return $default_dir;
+		}
+
+		$real_existing_path = realpath( $existing_path );
+		$real_content_dir   = realpath( WP_CONTENT_DIR );
+		if ( false === $real_existing_path || false === $real_content_dir ) {
+			return $default_dir;
+		}
+
+		$resolved_path = wp_normalize_path( $real_existing_path );
+		if ( ! empty( $missing_parts ) ) {
+			$resolved_path = trailingslashit( $resolved_path ) . implode( '/', $missing_parts );
+		}
+		$resolved_path = trailingslashit( wp_normalize_path( $resolved_path ) );
+
+		$real_content_prefix = trailingslashit( wp_normalize_path( $real_content_dir ) );
+		$real_prefix_matches = '\\' === DIRECTORY_SEPARATOR
+			? 0 === stripos( $resolved_path, $real_content_prefix )
+			: 0 === strpos( $resolved_path, $real_content_prefix );
+		if ( ! $real_prefix_matches || $resolved_path === $real_content_prefix ) {
+			return $default_dir;
+		}
+
+		$default_config_dir = self::default_cache_dir();
+		$contains_default   = '\\' === DIRECTORY_SEPARATOR
+			? 0 === stripos( $default_config_dir, $resolved_path )
+			: 0 === strpos( $default_config_dir, $resolved_path );
+		if ( ! self::paths_match( $resolved_path, $default_config_dir ) && $contains_default ) {
+			return $default_dir;
+		}
+
+		return $resolved_path;
+	}
+
+	/**
+	 * Returns the plugin's fixed default cache directory.
+	 *
+	 * @return string
+	 */
+	public static function default_cache_dir() {
+		return trailingslashit( wp_normalize_path( WP_CONTENT_DIR . '/cache/wp-fastlayer/' ) );
+	}
+
+	/**
+	 * Normalizes an absolute path and resolves dot segments without filesystem access.
+	 *
+	 * @param string $path Candidate path.
+	 * @return string|false Normalized path or false for an unsupported path.
+	 */
+	private static function normalize_cache_path( $path ) {
+		$path = wp_normalize_path( $path );
+		if ( preg_match( '/^[A-Za-z]:\//', $path ) ) {
+			$root = substr( $path, 0, 3 );
+			$rest = substr( $path, 3 );
+		} elseif ( 0 === strpos( $path, '//' ) ) {
+			$segments = explode( '/', trim( substr( $path, 2 ), '/' ) );
+			if ( count( $segments ) < 2 ) {
+				return false;
+			}
+			$root = '//' . array_shift( $segments ) . '/' . array_shift( $segments ) . '/';
+			$rest = implode( '/', $segments );
+		} elseif ( 0 === strpos( $path, '/' ) ) {
+			$root = '/';
+			$rest = ltrim( $path, '/' );
+		} else {
+			return false;
+		}
+
+		$parts = array();
+		foreach ( explode( '/', $rest ) as $part ) {
+			if ( '' === $part || '.' === $part ) {
+				continue;
+			}
+			if ( '..' === $part ) {
+				if ( empty( $parts ) ) {
+					return false;
+				}
+				array_pop( $parts );
+				continue;
+			}
+			$parts[] = $part;
+		}
+
+		return $root . implode( '/', $parts );
+	}
+
+	/**
+	 * Checks whether the default config points to the currently resolved cache directory.
+	 *
+	 * @param string $cache_dir Resolved cache directory.
+	 * @return bool
+	 */
+	private static function cache_dir_pointer_is_valid( $cache_dir ) {
+		$default_dir = self::default_cache_dir();
+		$pointer     = self::read_json_file( $default_dir . 'config.json' );
+		return is_array( $pointer )
+			&& isset( $pointer['cache_dir'] )
+			&& self::paths_match(
+				self::resolve_cache_dir( $pointer['cache_dir'] ),
+				trailingslashit( wp_normalize_path( $cache_dir ) )
+			);
+	}
+
+	/**
+	 * Compares normalized paths using the platform's case-sensitivity rules.
+	 *
+	 * @param string $first  First path.
+	 * @param string $second Second path.
+	 * @return bool
+	 */
+	private static function paths_match( $first, $second ) {
+		return '\\' === DIRECTORY_SEPARATOR ? 0 === strcasecmp( $first, $second ) : $first === $second;
+	}
+
+	/**
+	 * Writes a JSON pointer at the fixed default path for early drop-in loading.
+	 *
+	 * @param string $cache_dir Resolved cache directory.
+	 * @return bool
+	 */
+	private static function write_cache_dir_pointer( $cache_dir ) {
+		$cache_dir   = trailingslashit( wp_normalize_path( $cache_dir ) );
+		$default_dir = self::default_cache_dir();
+		if ( $cache_dir === $default_dir ) {
+			return true;
+		}
+
+		if ( ! is_dir( $default_dir ) && ! wp_mkdir_p( $default_dir ) ) {
+			self::record_write_failure( 'config.json', 'the cache directory pointer could not be created.' );
+			return false;
+		}
+		self::ensure_directory_protection( $default_dir );
+
+		if ( ! self::write_json_file( $default_dir . 'config.json', array( 'cache_dir' => $cache_dir ) ) ) {
+			self::record_write_failure( 'config.json', 'the cache directory pointer could not be written to ' . $default_dir . 'config.json.' );
+			return false;
+		}
+
+		return true;
 	}
 
 	/**
@@ -2025,7 +2243,7 @@ class Bootstrap {
 	 * @return void
 	 */
 	public static function cleanup_cache_on_deactivate() {
-		$cache_dir = wp_normalize_path( FASTLAYER_CACHE_DIR );
+		$cache_dir = wp_normalize_path( self::resolve_cache_dir( FASTLAYER_CACHE_DIR ) );
 		if ( is_dir( $cache_dir ) ) {
 			// Invalidate config.json immediately so any lingering drop-in refuses to serve cache.
 			$config_file = $cache_dir . 'config.json';
@@ -2708,7 +2926,7 @@ class Bootstrap {
 	}
 
 	private function create_cache_directory() {
-		$cache_dir = FASTLAYER_CACHE_DIR;
+		$cache_dir = self::resolve_cache_dir( FASTLAYER_CACHE_DIR );
 		if ( ! file_exists( $cache_dir ) ) {
 			wp_mkdir_p( $cache_dir );
 		}

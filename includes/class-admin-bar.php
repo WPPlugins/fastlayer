@@ -65,7 +65,7 @@ class Admin_Bar {
 		$wp_admin_bar->add_node(
 			array(
 				'id'    => $root_id,
-				'title' => esc_html__( 'FastLayer', 'fastlayer' ) . $status_badge,
+				'title' => ( defined( 'FASTLAYER_WHITE_LABEL' ) && FASTLAYER_WHITE_LABEL ) ? esc_html__( 'Performance', 'fastlayer' ) : esc_html__( 'FastLayer', 'fastlayer' ) . $status_badge,
 				'href'  => admin_url( 'admin.php?page=wp-fastlayer' ),
 				'meta'  => array(
 					'class' => 'wp-fastlayer-admin-bar-root',
@@ -460,7 +460,7 @@ class Admin_Bar {
 			return;
 		}
 
-		$this->delete_directory_recursive( FASTLAYER_CACHE_DIR );
+		$this->delete_directory_recursive( Bootstrap::resolve_cache_dir( FASTLAYER_CACHE_DIR ) );
 	}
 
 	private function clear_assets_cache() {
