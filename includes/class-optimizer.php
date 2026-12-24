@@ -3442,35 +3442,7 @@ class Optimizer {
 					continue;
 				}
 
-				// Strip comments
-				$content = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $content );
-
-				// Match above-the-fold critical structures across all major builders & frameworks
-				$patterns = array(
-					'/@font-face\s*\{[^}]+\}/i',
-					'/:root\s*\{[^}]+\}/i',
-					'/(?:header|\.site-header|\.header|nav|\.nav|\.navigation|\.navbar|#site-navigation|\.main-navigation|\.site-branding|\.custom-logo)[^{]*\{[^}]+\}/i',
-					'/(?:\.hero|#hero|\.banner|\.featured|\.container|\.site-content|\.main-content|#main|\.wrap|\.content-area)[^{]*\{[^}]+\}/i',
-					'/(?:h1|h2|h3|\.entry-title|\.page-title|\.post-title)[^{]*\{[^}]+\}/i',
-					'/(?:\.elementor-section|\.elementor-container|\.elementor-row|\.elementor-column|\.elementor-widget|\.elementor-top-section|\.elementor-section-wrap|\.elementor-heading-title|\.elementor-widget-heading|\.elementor-widget-image|\.elementor-nav-menu|\.elementor-button|\.e-con|\.e-con-inner|\.e-con-boxed|\.e-con-full)[^{]*\{[^}]+\}/i',
-					'/(?:\.wp-block-columns|\.wp-block-column|\.wp-block-cover|\.wp-block-group|\.wp-block-heading|\.wp-block-image|\.wp-block-navigation|\.wp-block-buttons|\.wp-site-blocks|\.is-layout-flow|\.is-layout-flex|\.is-layout-constrained|\.wp-block-post-title|\.wp-block-site-logo|\.wp-block-site-title)[^{]*\{[^}]+\}/i',
-					'/(?:\.et_pb_section|\.et_pb_row|\.et_pb_column|\.et_pb_text|\.et_pb_fullwidth_header|\.et_pb_image|\.et_pb_button|\.et_pb_module|\.et_pb_section_first|\.et_pb_row_inner|#main-header|#top-header|\.et_header_style_left|\.et_header_style_centered)[^{]*\{[^}]+\}/i',
-					'/(?:\.vc_row|\.wpb_row|\.vc_column|\.vc_column_container|\.vc_column-inner|\.vc_row-fluid|\.vc_row-has-fill|\.vc_custom_[0-9]+|\.wpb_wrapper|\.wpb_heading|\.wpb_single_image|\.vc_btn|\.vc_custom_heading)[^{]*\{[^}]+\}/i',
-					'/(?:\.fl-row|\.fl-row-content|\.fl-col|\.fl-col-group|\.fl-module|\.fl-heading|\.fl-photo|\.fl-page-header|\.fl-node-[a-z0-9]+)[^{]*\{[^}]+\}/i',
-					'/(?:\.brx-section|\.brx-container|\.brxe-heading|\.brxe-text-basic|\.brxe-image|\.brxe-nav-menu|\.ct-section|\.ct-section-inner-wrap|\.ct-headline|\.oxy-header|\.oxy-nav-menu)[^{]*\{[^}]+\}/i',
-					'/(?:\.uagb-container|\.uagb-columns|\.uagb-column|\.kt-blocks-row|\.kt-row-layout|\.kt-row-column|\.kt-blocks-header|\.gb-container|\.gb-grid-wrapper|\.gb-grid-column|\.gb-headline|\.ast-container|\.ast-builder-header)[^{]*\{[^}]+\}/i',
-				);
-
-				foreach ( $patterns as $pat ) {
-					if ( preg_match_all( $pat, $content, $m ) ) {
-						foreach ( $m[0] as $r ) {
-							$r = trim( $r );
-							if ( ! empty( $r ) && ! in_array( $r, $rules, true ) ) {
-								$rules[] = $r;
-							}
-						}
-					}
-				}
+				$rules = array_merge( $rules, $this->extract_critical_css_rules( $content, $src ) );
 
 				if ( count( $rules ) > 120 ) {
 					break;
@@ -3478,14 +3450,89 @@ class Optimizer {
 			}
 		}
 
-		$css = implode( '', $rules );
-		$css = preg_replace( '/\s+/', ' ', $css );
-		$css = trim( substr( $css, 0, 35000 ) );
+		$css = self::join_critical_css_rules( $rules );
 
 		if ( ! empty( $css ) ) {
 			set_transient( $transient_key, $css, HOUR_IN_SECONDS * 12 );
 		}
 		delete_transient( $lock_key );
+
+		return $css;
+	}
+
+	/**
+	 * Picks the above-the-fold rules out of a stylesheet, in source order.
+	 *
+	 * Rules are read whole: a selector is never shortened and a rule inside
+	 * @media stays inside it. Reading stops at the first malformed rule.
+	 *
+	 * @param string $css      Stylesheet source.
+	 * @param string $base_url URL that relative url() values resolve against.
+	 * @return array<int,string>
+	 */
+	public function extract_critical_css_rules( $css, $base_url ) {
+		$css = preg_replace( '#/\*.*?\*/#s', '', (string) $css ) ?? '';
+		return self::filter_critical_css_rules( $this->rewrite_css_urls( $css, $base_url ) );
+	}
+
+	private static function filter_critical_css_rules( $css ) {
+		$string   = '"(?:[^"\\\\]|\\\\.)*+"|\'(?:[^\'\\\\]|\\\\.)*+\'';
+		$critical = '/(?:^|,)\s*(?:html|body|\*|:root)'
+			. '|(?<![\w.#-])(?:header|nav|h[1-3])(?![\w-])'
+			. '|\.(?:site-header|header|nav|main-navigation|site-branding|custom-logo|hero|banner|featured|container|site-content|main-content|wrap|content-area|entry-title|page-title|post-title)'
+			. '|#(?:site-navigation|hero|main|top-header)'
+			. '|\.elementor-(?:section|container|row|column|widget|top-section|heading-title|nav-menu|button)|\.e-con'
+			. '|\.wp-block-(?:column|cover|group|heading|image|navigation|buttons|post-title|site-)|\.wp-site-blocks|\.is-layout-'
+			. '|\.et_pb_(?:section|row|column|text|fullwidth_header|image|button|module)|\.et_header_style_'
+			. '|\.vc_(?:row|column|custom_|btn)|\.wpb_(?:row|wrapper|heading|single_image)'
+			. '|\.fl-(?:row|col|module|heading|photo|page-header|node-)'
+			. '|\.brx-(?:section|container)|\.brxe-(?:heading|text-basic|image|nav-menu)|\.ct-(?:section|headline)|\.oxy-(?:header|nav-menu)'
+			. '|\.uagb-(?:container|column)|\.kt-(?:blocks-row|row-|blocks-header)|\.gb-(?:container|grid-|headline)|\.ast-(?:container|builder-header)/i';
+
+		preg_match_all( '/\G((?:[^{};"\']++|' . $string . ')++)?+(?:;|(\{(?:[^{}"\']++|' . $string . '|(?2))*+\}))/s', $css, $statements, PREG_SET_ORDER );
+
+		$rules = array();
+		foreach ( (array) $statements as $statement ) {
+			if ( empty( $statement[2] ) ) {
+				continue;
+			}
+			$selector = trim( $statement[1] );
+
+			if ( 0 !== strpos( $selector, '@' ) ) {
+				if ( preg_match( $critical, $selector ) ) {
+					$rules[] = $selector . $statement[2];
+				}
+			} elseif ( preg_match( '/^@font-face/i', $selector ) ) {
+				// A font embedded as data can fill the whole result on its own.
+				if ( false === stripos( $statement[2], 'data:' ) ) {
+					$rules[] = $selector . $statement[2];
+				}
+			} elseif ( preg_match( '/^@(?:media(?!\s+print)|supports|layer|container)/i', $selector ) ) {
+				$inner = self::filter_critical_css_rules( substr( $statement[2], 1, -1 ) );
+				if ( $inner ) {
+					$rules[] = $selector . '{' . implode( '', $inner ) . '}';
+				}
+			}
+		}
+
+		return $rules;
+	}
+
+	/**
+	 * Joins critical rules up to the 35,000-character limit without cutting one.
+	 *
+	 * @param array<int,string> $rules Complete CSS rules.
+	 * @return string
+	 */
+	public static function join_critical_css_rules( array $rules ) {
+		$css = '';
+		foreach ( $rules as $rule ) {
+			$rule = preg_replace( '/\s+/', ' ', $rule ) ?? $rule;
+			if ( strlen( $css ) + strlen( $rule ) > 35000 ) {
+				break;
+			}
+			$css .= $rule;
+		}
 
 		return $css;
 	}
@@ -5494,18 +5541,23 @@ class Optimizer {
 	}
 
 	/**
-	 * Fetches homepage HTML for admin asset/font scanners when no fixture HTML is given.
+	 * Fetches homepage HTML for the asset and font scanners and the critical CSS sample.
 	 *
 	 * @return string
 	 */
-	private static function fetch_homepage_html_for_scan() {
+	public static function fetch_homepage_html_for_scan() {
 		$sslverify = (bool) apply_filters( 'fastlayer_preload_sslverify', ! function_exists( 'wp_get_environment_type' ) || 'local' !== wp_get_environment_type() );
 		$response  = wp_remote_get(
 			home_url( '/' ),
 			array(
-				'timeout'   => 8,
-				'sslverify' => $sslverify,
-				'headers'   => array( 'X-FastLayer-Preload' => 'discovery' ),
+				'timeout'    => 15,
+				'sslverify'  => $sslverify,
+				// Identify as the preloader does: some hosts refuse the default WordPress user agent.
+				'user-agent' => 'WP FastLayer Preloader',
+				'headers'    => array(
+					'Accept'              => 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+					'X-FastLayer-Preload' => 'discovery',
+				),
 			)
 		);
 		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {

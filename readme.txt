@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, page speed, core web vitals, lazy load
 Requires at least: 6.0
 Tested up to: 7.2
-Stable tag: 2.2.1
+Stable tag: 2.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -339,6 +339,16 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 2.2.2 =
+* Fix: with Smart LCP on, a logo or an image far down the page could be preloaded as the main image. Only the real main image is preloaded now.
+* Fix: the cache warming panel stopped updating after its first check, and a paused job was labelled "never run".
+* Fix: cache warming could finish with a wrong count, such as "6 of 25", when the server cut a batch short.
+* Fix: the homepage scan for scripts and styles reported "0 found" as a success. It now asks for the page the same way cache warming does, and shows a warning when nothing is found.
+* Fix: the critical CSS button gave no message. It now says whether the CSS was generated and what to check when it was not.
+* Fix: a font embedded in a stylesheet could fill the generated critical CSS and push out the page's own rules.
+* Fix: critical CSS could contain shortened selectors, mobile rules without their media query, and a last rule cut in half. Only complete rules are used now.
+* Fix: Async JavaScript and Combine JavaScript turned themselves off after saving when Delay or Defer was on. The switches are now locked and say why.
+
 = 2.2.1 =
 * Fix: when Google's shared daily PageSpeed limit is used up, the speed audit now shows a clear message and a link to PageSpeed Insights instead of Google's raw quota error.
 * New: define `FASTLAYER_PAGESPEED_API_KEY` in `wp-config.php` to run speed audits with your own free Google API key. The key is never saved in the database.
@@ -545,6 +555,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 2.2.2 =
+Fixes the wrong image being preloaded, cache warming progress and counts, the homepage scan, and critical CSS generation. No settings change.
 
 = 2.2.1 =
 Fixes Delay JavaScript breaking late-loaded Elementor scripts, settings import, Combine JavaScript, Google Fonts with Elementor, admin buttons that did nothing, and cache warming that stopped on hosts without WP-Cron. Speed audits explain Google's daily limit and can use your own API key.

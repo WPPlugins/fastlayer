@@ -1477,6 +1477,7 @@ class CDN {
 
 		$selected_probe = null;
 		$selected_tag   = '';
+		$probes_seen    = 0;
 		$scan_html      = preg_replace( '#<noscript\b[^>]*>.*?</noscript>#is', '', $html );
 		if ( ! is_string( $scan_html ) ) {
 			$scan_html = $html;
@@ -1497,6 +1498,11 @@ class CDN {
 					continue;
 				}
 
+				// shortcut: only the first five usable images can be the main image, raise it if a hero sits later in the HTML.
+				if ( ++$probes_seen > 5 ) {
+					break;
+				}
+
 				if ( ! $this->is_better_lcp_probe( $selected_probe, $probe ) ) {
 					continue;
 				}
@@ -1508,6 +1514,10 @@ class CDN {
 
 		if ( is_array( $selected_probe ) && '' !== $selected_tag && ( empty( $this->lcp_candidate ) || $this->is_better_lcp_probe( $this->lcp_candidate, $selected_probe ) ) ) {
 			$this->set_lcp_candidate( $selected_probe, 'content_img' );
+
+			// An earlier, smaller choice must not keep the priority or the preload.
+			$html         = $this->remove_lcp_markers( $html );
+			$selected_tag = $this->remove_lcp_markers( $selected_tag );
 
 			$updated_tag = $this->apply_lcp_attributes_to_img_tag( $selected_tag );
 			if ( '' !== $updated_tag && $updated_tag !== $selected_tag ) {
@@ -1546,6 +1556,24 @@ class CDN {
 		$this->persist_lcp_report();
 
 		return $html;
+	}
+
+	/**
+	 * Removes the main-image preload and the priority markers set by an earlier choice.
+	 *
+	 * @param string $html HTML document or a single tag.
+	 * @return string
+	 */
+	private function remove_lcp_markers( $html ) {
+		$html = preg_replace( '/<link\b[^>]*\bdata-wpfl-lcp\s*=\s*["\']1["\'][^>]*>\s*/i', '', $html ) ?? $html;
+
+		return preg_replace_callback(
+			'/<img\b[^>]*\bdata-wpfl-lcp\s*=\s*["\']1["\'][^>]*>/i',
+			function ( $img ) {
+				return preg_replace( '/\s(?:data-wpfl-lcp\s*=\s*["\']1["\']|fetchpriority\s*=\s*["\']high["\'])/i', '', $img[0] ) ?? $img[0];
+			},
+			$html
+		) ?? $html;
 	}
 
 	public function optimize_full_page_html( $html ) {

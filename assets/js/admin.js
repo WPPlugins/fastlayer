@@ -1123,7 +1123,8 @@
                 running: settings.preload_status_running,
                 completed: settings.preload_status_completed,
                 completed_with_errors: settings.preload_status_completed_with_errors,
-                failed: settings.preload_status_failed
+                failed: settings.preload_status_failed,
+                stopped: settings.preload_status_stopped
             };
 
             var preloadIsActive = function () {
@@ -1222,7 +1223,7 @@
                     if (!response || !response.success) {
                         return;
                     }
-                    renderPreloadState(response.data);
+                    renderPreloadState(response.data && response.data.state);
                 });
             };
 

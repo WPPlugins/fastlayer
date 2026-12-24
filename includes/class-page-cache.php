@@ -2940,6 +2940,14 @@ class Page_Cache {
 			return;
 		}
 
+		// Another batch may have moved or finished the job between the read above and the lock.
+		\wp_cache_delete( $this->preload_state_option, 'options' );
+		$state = \get_option( $this->preload_state_option, array() );
+		if ( ! is_array( $state ) || ! $this->is_preload_job_active( $state ) ) {
+			$this->release_preload_batch_lock();
+			return;
+		}
+
 		if ( ! $this->is_cache_enabled() || ! $this->is_preload_enabled() ) {
 			$this->stop_preload_job( $state, __( 'Warming stopped because page caching or automatic warming was turned off.', 'fastlayer' ) );
 			return;
@@ -3101,6 +3109,15 @@ class Page_Cache {
 			if ( ! empty( $queue ) && $attempted_this_batch < $batch_size ) {
 				\usleep( self::PRELOAD_URL_PAUSE_MICROSECONDS );
 			}
+		}
+
+		// The queue rows are the record: a batch the host killed part way has
+		// marked its URLs there but never saved its counters.
+		$counts = array_count_values( Preload_Queue::statuses() );
+		if ( $counts ) {
+			$succeeded_total = $counts['done'] ?? 0;
+			$failed_total    = $counts['failed'] ?? 0;
+			$state['total']  = array_sum( $counts );
 		}
 
 		// Derived, never accumulated separately, so processed always equals

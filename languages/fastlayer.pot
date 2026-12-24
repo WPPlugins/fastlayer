@@ -2,7 +2,7 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: FastLayer – Page Cache, Speed Optimization & WebP 2.2.1\n"
+"Project-Id-Version: FastLayer – Page Cache, Speed Optimization & WebP 2.2.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fastlayer\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -788,6 +788,26 @@ msgstr ""
 
 #: includes/class-admin.php:1453
 msgid "Paused by Safe Mode"
+msgstr ""
+
+#: includes/class-admin.php
+msgid "To use this, turn off Delay JavaScript and save."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "To use this, turn off Delay JavaScript and Defer JavaScript, then save."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "Critical CSS sample generated. You can review it under Custom Critical CSS."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "Critical CSS could not be generated because no stylesheets were found on the homepage. Your server may be blocking requests to its own pages."
+msgstr ""
+
+#: includes/class-admin.php
+msgid "No scripts or styles were found on the homepage. Your server may be blocking requests to its own pages."
 msgstr ""
 
 #: includes/class-admin.php:1462

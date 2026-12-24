@@ -1236,7 +1236,7 @@ class Admin {
 			<?php foreach ( $boosts as $key => $boost ) : ?>
 				<?php
 				$on         = $this->is_speed_boost_on( $key, $options );
-				$attributes = 'enable_js_combine' === $key && '1' === (string) $options['enable_js_defer'] ? 'disabled' : '';
+				$attributes = $this->is_js_setting_blocked( $key, $options ) ? 'disabled' : '';
 				if ( 'enable_webp' === $key && ! $on && ! WebP::get_instance()->is_webp_supported() ) {
 					$attributes = 'disabled';
 				}
@@ -1377,6 +1377,7 @@ class Admin {
 			<?php if ( in_array( $key, array( 'enable_js_defer', 'enable_js_smart_delay', 'enable_css_combine', 'enable_js_combine' ), true ) && '1' === (string) ( $options['enable_js_safe_mode'] ?? '0' ) ) : ?>
 				<?php $this->render_safe_mode_pause_note(); ?>
 			<?php endif; ?>
+			<?php $this->render_js_blocked_note( $key, $options ); ?>
 			<?php if ( ! empty( $setting[2] ) ) : ?>
 				<?php $this->render_layout_caution(); ?>
 			<?php endif; ?>
@@ -1469,6 +1470,37 @@ class Admin {
 
 	private function render_safe_mode_pause_note() {
 		echo '<p class="description wpfl-safe-mode-note"><span class="dashicons dashicons-controls-pause" aria-hidden="true"></span><span>' . esc_html__( 'Paused by Safe Mode', 'fastlayer' ) . '</span></p>';
+	}
+
+	/**
+	 * Tells whether another JavaScript setting switches this one off on save.
+	 *
+	 * Mirrors the conflict rules in sanitize_options().
+	 *
+	 * @param string $key     Setting key.
+	 * @param array  $options Saved settings.
+	 * @return bool
+	 */
+	private function is_js_setting_blocked( $key, $options ) {
+		$delay = '1' === (string) ( $options['enable_js_smart_delay'] ?? '0' );
+		$defer = '1' === (string) ( $options['enable_js_defer'] ?? '0' );
+		return ( 'enable_js_async' === $key && $delay ) || ( 'enable_js_combine' === $key && ( $delay || $defer ) );
+	}
+
+	/**
+	 * Explains why a blocked JavaScript setting cannot be switched on.
+	 *
+	 * @param string $key     Setting key.
+	 * @param array  $options Saved settings.
+	 */
+	private function render_js_blocked_note( $key, $options ) {
+		if ( ! $this->is_js_setting_blocked( $key, $options ) ) {
+			return;
+		}
+		$note = 'enable_js_async' === $key
+			? __( 'To use this, turn off Delay JavaScript and save.', 'fastlayer' )
+			: __( 'To use this, turn off Delay JavaScript and Defer JavaScript, then save.', 'fastlayer' );
+		echo '<p class="description wpfl-safe-mode-note"><span class="dashicons dashicons-lock" aria-hidden="true"></span><span>' . esc_html( $note ) . '</span></p>';
 	}
 
 	private function render_page_header() {
@@ -3752,14 +3784,7 @@ class Admin {
 	}
 
 	private function build_critical_css_sample() {
-		$home_url = home_url( '/' );
-		$response = wp_safe_remote_get( $home_url, array( 'timeout' => 30 ) );
-
-		if ( is_wp_error( $response ) ) {
-			return '';
-		}
-
-		$body = wp_remote_retrieve_body( $response );
+		$body = Optimizer::fetch_homepage_html_for_scan();
 		if ( empty( $body ) ) {
 			return '';
 		}
@@ -3769,77 +3794,27 @@ class Admin {
 			return '';
 		}
 
-		$raw_css = '';
+		$optimizer = Optimizer::get_instance();
+		$rules     = array();
 		foreach ( $matches[0] as $link_tag ) {
 			if ( preg_match( '/href=["\']([^"\']+)["\']/', $link_tag, $href_match ) ) {
 				$stylesheet_url = esc_url_raw( $href_match[1] );
 				if ( $this->is_internal_url( $stylesheet_url ) ) {
 					$path = $this->url_to_path( $stylesheet_url );
 					if ( $path && is_file( $path ) && is_readable( $path ) && 'css' === strtolower( (string) pathinfo( $path, PATHINFO_EXTENSION ) ) ) {
-						$raw_css .= file_get_contents( $path ) . "\n";
+						$rules = array_merge( $rules, $optimizer->extract_critical_css_rules( file_get_contents( $path ), $stylesheet_url ) );
 					}
 				}
-			}
-
-			if ( strlen( $raw_css ) > 80000 ) {
-				break;
 			}
 		}
 
 		// Also check inline style blocks on home page
 		preg_match_all( '/<style[^>]*>(.*?)<\/style>/is', $body, $inline_matches );
-		if ( ! empty( $inline_matches[1] ) ) {
-			foreach ( $inline_matches[1] as $inline_block ) {
-				$raw_css .= $inline_block . "\n";
-			}
+		foreach ( $inline_matches[1] as $inline_block ) {
+			$rules = array_merge( $rules, $optimizer->extract_critical_css_rules( $inline_block, home_url( '/' ) ) );
 		}
 
-		if ( empty( $raw_css ) ) {
-			return '';
-		}
-
-		// Strip comments
-		$raw_css = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $raw_css );
-
-		// Extract prioritized above-the-fold selectors (reset, header, nav, hero, typography, layout, page builders)
-		$critical_rules    = array();
-		$critical_patterns = array(
-			'/@font-face\s*\{[^}]+\}/i',
-			'/@keyframes\s+[a-zA-Z0-9_-]+\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/i',
-			'/:root\s*\{[^}]+\}/i',
-			'/(?:html|body|\*)\s*\{[^}]+\}/i',
-			'/(?:header|\.site-header|\.header|nav|\.nav|\.navigation|\.navbar|#site-navigation|\.main-navigation|\.site-branding|\.custom-logo)[^{]*\{[^}]+\}/i',
-			'/(?:\.hero|#hero|\.banner|\.featured|\.container|\.site-content|\.main-content|#main|\.wrap|\.content-area)[^{]*\{[^}]+\}/i',
-			'/(?:h1|h2|h3|\.entry-title|\.page-title|\.post-title)[^{]*\{[^}]+\}/i',
-			'/(?:\.elementor-section|\.elementor-container|\.elementor-row|\.elementor-column|\.elementor-widget|\.elementor-top-section|\.elementor-section-wrap|\.elementor-heading-title|\.elementor-widget-heading|\.elementor-widget-image|\.elementor-nav-menu|\.elementor-button|\.e-con|\.e-con-inner|\.e-con-boxed|\.e-con-full)[^{]*\{[^}]+\}/i',
-			'/(?:\.wp-block-columns|\.wp-block-column|\.wp-block-cover|\.wp-block-group|\.wp-block-heading|\.wp-block-image|\.wp-block-navigation|\.wp-block-buttons|\.wp-site-blocks|\.is-layout-flow|\.is-layout-flex|\.is-layout-constrained|\.wp-block-post-title|\.wp-block-site-logo|\.wp-block-site-title)[^{]*\{[^}]+\}/i',
-			'/(?:\.et_pb_section|\.et_pb_row|\.et_pb_column|\.et_pb_text|\.et_pb_fullwidth_header|\.et_pb_image|\.et_pb_button|\.et_pb_module|\.et_pb_section_first|\.et_pb_row_inner|#main-header|#top-header|\.et_header_style_left|\.et_header_style_centered)[^{]*\{[^}]+\}/i',
-			'/(?:\.vc_row|\.wpb_row|\.vc_column|\.vc_column_container|\.vc_column-inner|\.vc_row-fluid|\.vc_row-has-fill|\.vc_custom_[0-9]+|\.wpb_wrapper|\.wpb_heading|\.wpb_single_image|\.vc_btn|\.vc_custom_heading)[^{]*\{[^}]+\}/i',
-			'/(?:\.fl-row|\.fl-row-content|\.fl-col|\.fl-col-group|\.fl-module|\.fl-heading|\.fl-photo|\.fl-page-header|\.fl-node-[a-z0-9]+)[^{]*\{[^}]+\}/i',
-			'/(?:\.brx-section|\.brx-container|\.brxe-heading|\.brxe-text-basic|\.brxe-image|\.brxe-nav-menu|\.ct-section|\.ct-section-inner-wrap|\.ct-headline|\.oxy-header|\.oxy-nav-menu)[^{]*\{[^}]+\}/i',
-			'/(?:\.uagb-container|\.uagb-columns|\.uagb-column|\.kt-blocks-row|\.kt-row-layout|\.kt-row-column|\.kt-blocks-header|\.gb-container|\.gb-grid-wrapper|\.gb-grid-column|\.gb-headline|\.ast-container|\.ast-builder-header)[^{]*\{[^}]+\}/i',
-		);
-
-		foreach ( $critical_patterns as $pattern ) {
-			if ( preg_match_all( $pattern, $raw_css, $extracted ) ) {
-				foreach ( $extracted[0] as $rule ) {
-					$rule = trim( $rule );
-					if ( ! empty( $rule ) && ! in_array( $rule, $critical_rules, true ) ) {
-						$critical_rules[] = $rule;
-					}
-				}
-			}
-		}
-
-		$final_css = implode( "\n", $critical_rules );
-
-		// If specific patterns matched less than 1500 chars, append foundational rules from raw CSS
-		if ( strlen( $final_css ) < 1500 ) {
-			$final_css .= "\n" . substr( $raw_css, 0, 15000 );
-		}
-
-		$final_css = preg_replace( '/\s+/', ' ', $final_css );
-		return trim( substr( $final_css, 0, 35000 ) );
+		return Optimizer::join_critical_css_rules( $rules );
 	}
 
 	private function is_internal_url( $url ) {
@@ -4333,6 +4308,7 @@ class Admin {
 				'preload_status_completed'             => __( 'Completed.', 'fastlayer' ),
 				'preload_status_completed_with_errors' => __( 'Completed with errors.', 'fastlayer' ),
 				'preload_status_failed'                => __( 'Failed.', 'fastlayer' ),
+				'preload_status_stopped'               => __( 'Paused', 'fastlayer' ),
 				'preload_status_never_run'             => __( 'No preload job has been run yet.', 'fastlayer' ),
 				'preload_status_progress_template'     => __( '%processed% of %total% pages processed', 'fastlayer' ),
 				/* translators: %succeeded%: number of pages warmed successfully. */
@@ -6386,6 +6362,13 @@ class Admin {
 						)
 					) . '</p></div>';
 				}
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect notice flag from our own admin-post handler.
+				$critical_css_result = isset( $_GET['critical_css'] ) ? sanitize_key( wp_unslash( $_GET['critical_css'] ) ) : '';
+				if ( 'generated' === $critical_css_result ) {
+					echo '<div class="notice notice-success wpfastlayer-notice"><p>' . esc_html__( 'Critical CSS sample generated. You can review it under Custom Critical CSS.', 'fastlayer' ) . '</p></div>';
+				} elseif ( 'error' === $critical_css_result ) {
+					echo '<div class="notice notice-error wpfastlayer-notice"><p>' . esc_html__( 'Critical CSS could not be generated because no stylesheets were found on the homepage. Your server may be blocking requests to its own pages.', 'fastlayer' ) . '</p></div>';
+				}
 				?>
 					<div class="wpfl-section">
 						<h2><?php echo esc_html__( 'HTML Optimization', 'fastlayer' ); ?> <?php echo wp_kses_post( $this->render_help_icon( __( 'Minify HTML output, strip unnecessary comments, and collapse whitespace to reduce document transfer size.', 'fastlayer' ) ) ); ?></h2>
@@ -6690,11 +6673,12 @@ class Admin {
 						<h2><?php esc_html_e( 'JavaScript File Optimization', 'fastlayer' ); ?> <?php echo wp_kses_post( $this->render_help_icon( __( 'Control combination, defer, and exclusions for JavaScript files to avoid render-blocking and compatibility issues.', 'fastlayer' ) ) ); ?></h2>
 						<div class="wpfl-field">
 							<label class="wpfl-toggle">
-								<?php $this->render_toggle_input( 'enable_js_async', $options['enable_js_async'] ?? 0 ); ?>
+								<?php $this->render_toggle_input( 'enable_js_async', $options['enable_js_async'] ?? 0, '', $this->is_js_setting_blocked( 'enable_js_async', $options ) ? 'disabled' : '' ); ?>
 								<span class="wpfl-toggle-slider"></span>
 								<span class="wpfl-toggle-label"><?php esc_html_e( 'Load JavaScript Asynchronously', 'fastlayer' ); ?></span>
 							</label>
 							<p class="description"><?php esc_html_e( 'Use async loading for eligible scripts to improve execution speed. Safe mode and exclusions are still respected.', 'fastlayer' ); ?></p>
+							<?php $this->render_js_blocked_note( 'enable_js_async', $options ); ?>
 							<?php if ( '1' === (string) ( $options['enable_js_safe_mode'] ?? '0' ) ) : ?>
 								<?php $this->render_safe_mode_pause_note(); ?>
 							<?php endif; ?>
@@ -7639,13 +7623,17 @@ class Admin {
 				if ( isset( $_GET['assets_scanned'] ) ) {
 					// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect notice flag from our own admin-post handler.
 					$assets_found = absint( wp_unslash( $_GET['assets_scanned'] ) );
-					echo '<div class="notice notice-success wpfastlayer-notice"><p>' . esc_html(
-						sprintf(
-							/* translators: %d: number of discovered script and style handles. */
-							__( 'Scanned homepage and discovered %d enqueued script/style handle(s). Check handles below to mark them for dequeue.', 'fastlayer' ),
-							$assets_found
-						)
-					) . '</p></div>';
+					if ( 0 === $assets_found ) {
+						echo '<div class="notice notice-warning wpfastlayer-notice"><p>' . esc_html__( 'No scripts or styles were found on the homepage. Your server may be blocking requests to its own pages.', 'fastlayer' ) . '</p></div>';
+					} else {
+						echo '<div class="notice notice-success wpfastlayer-notice"><p>' . esc_html(
+							sprintf(
+								/* translators: %d: number of discovered script and style handles. */
+								__( 'Scanned homepage and discovered %d enqueued script/style handle(s). Check handles below to mark them for dequeue.', 'fastlayer' ),
+								$assets_found
+							)
+						) . '</p></div>';
+					}
 				}
 				?>
 
