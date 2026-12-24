@@ -6,6 +6,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 // Directory removal uses the WordPress filesystem API (not rmdir() directly)
 // so it behaves on hosts where WordPress abstracts the filesystem.
 global $wp_filesystem;
+require_once __DIR__ . '/includes/class-preload-queue.php';
 $fastlayer_base_dir = function_exists( 'get_home_path' ) ? get_home_path() : ( defined( 'ABSPATH' ) ? constant( 'ABSPATH' ) : '' );
 if ( ! function_exists( 'WP_Filesystem' ) ) {
 	$fastlayer_filesystem_file = trailingslashit( $fastlayer_base_dir ) . 'wp-admin/includes/file.php';
@@ -41,7 +42,11 @@ $fastlayer_option_names = array(
 	'fastlayer_pending_local_fonts',
 	'fastlayer_pagespeed_last_audit_mobile',
 	'fastlayer_pagespeed_last_audit_desktop',
+	'fastlayer_pagespeed_history',
 	'fastlayer_onboarding_completed',
+	'fastlayer_review_notice',
+	'fastlayer_activation_notice',
+	'fastlayer_cache_self_check',
 	'fastlayer_discovered_assets',
 );
 $fastlayer_site_ids     = array( 0 );
@@ -63,6 +68,7 @@ foreach ( $fastlayer_site_ids as $fastlayer_site_id ) {
 	foreach ( $fastlayer_option_names as $fastlayer_option_name ) {
 		delete_option( $fastlayer_option_name );
 	}
+	\FastLayer\Preload_Queue::drop();
 	if ( function_exists( 'delete_post_meta_by_key' ) ) {
 		delete_post_meta_by_key( '_fastlayer_page_settings' );
 	}
@@ -167,13 +173,14 @@ foreach ( $fastlayer_cache_dirs as $fastlayer_cache_dir ) {
 		}
 
 		if ( $fastlayer_cache_dir !== $fastlayer_default_cache_dir ) {
-			$cache_root   = trailingslashit( wp_normalize_path( $fastlayer_cache_dir ) );
-			$item_path    = wp_normalize_path( $fastlayer_cache_item->getPathname() );
-			$relative     = 0 === strpos( $item_path, $cache_root ) ? substr( $item_path, strlen( $cache_root ) ) : '';
-			$known_config = in_array( $relative, array( 'config.json', 'config.php', 'sites.json' ), true )
-				|| (bool) preg_match( '#^sites/[0-9]+\.json$#', $relative );
-			$known_cache  = (bool) preg_match( '/^[a-f0-9]{32}\.html(?:\.gz)?(?:\.[A-Za-z0-9]{8}\.tmp)?$/', $relative );
-			if ( ! $known_config && ! $known_cache ) {
+			$fastlayer_cache_root    = trailingslashit( wp_normalize_path( $fastlayer_cache_dir ) );
+			$fastlayer_item_path     = wp_normalize_path( $fastlayer_cache_item->getPathname() );
+			$fastlayer_relative      = 0 === strpos( $fastlayer_item_path, $fastlayer_cache_root ) ? substr( $fastlayer_item_path, strlen( $fastlayer_cache_root ) ) : '';
+			$fastlayer_known_config  = in_array( $fastlayer_relative, array( 'config.json', 'config.php', 'sites.json' ), true )
+				|| (bool) preg_match( '#^sites/[0-9]+\.json$#', $fastlayer_relative );
+			$fastlayer_known_cache   = (bool) preg_match( '/^[a-f0-9]{32}\.html(?:\.gz)?(?:\.[A-Za-z0-9]{8}\.tmp)?$/', $fastlayer_relative );
+			$fastlayer_known_private = (bool) preg_match( '#^logged-in/(?:index\.php|\.htaccess|[a-f0-9]{64}/[a-f0-9]{64}\.php)(?:\.[A-Za-z0-9]{8}\.tmp\.php)?$#D', $fastlayer_relative );
+			if ( ! $fastlayer_known_config && ! $fastlayer_known_cache && ! $fastlayer_known_private ) {
 				continue;
 			}
 		}

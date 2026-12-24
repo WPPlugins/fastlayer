@@ -128,6 +128,11 @@ class Media_Optimizer {
 		if ( $this->flag( $options, 'enable_vimeo_facade' ) && $this->html_contains_ci( $html, '<iframe' ) ) {
 			$html = $this->apply_vimeo_facade( $html, $exclusions );
 		}
+		if ( ( $this->flag( $options, 'enable_youtube_facade' ) || $this->flag( $options, 'enable_vimeo_facade' ) ) && false === strpos( $html, 'wpfl-yt-facade' ) ) {
+			// The script is enqueued before the page is known; drop it when no embed became a facade.
+			$stripped = preg_replace( '#<script\b[^>]*\bid=["\']fastlayer-youtube-facade-js["\'][^>]*>\s*</script>\s*#i', '', $html );
+			$html     = is_string( $stripped ) ? $stripped : $html;
+		}
 
 		// 2. Auto missing image width/height dimensions (R14).
 		if ( $this->flag( $options, 'enable_image_dimensions' ) && $this->html_contains_ci( $html, '<img' ) ) {

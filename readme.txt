@@ -1,169 +1,212 @@
-=== FastLayer ===
+=== FastLayer – Page Cache, Speed Optimization & WebP ===
 Contributors: kanhajatthap
 Tags: cache, performance, page speed, core web vitals, lazy load
 Requires at least: 6.0
-Tested up to: 7.1
-Stable tag: 2.1.0
+Tested up to: 7.2
+Stable tag: 2.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
 
-FastLayer speeds up WordPress with page caching, CSS/JS optimization, WebP images, lazy loading, optional ImageKit CDN and database cleanup.
+Speed up WordPress with page cache, CSS/JS minify, WebP, lazy load and database cleanup. Better Core Web Vitals and PageSpeed scores, all free.
 
 == Description ==
 
-FastLayer is a performance plugin that brings page caching, code optimization, image delivery and database cleanup together under one **FastLayer** menu in the WordPress admin. Instead of installing and tuning several single-purpose plugins, you enable only the tools you need from one place.
+**FastLayer makes your WordPress site load faster.** It combines page caching, CSS/JS optimization, WebP images, lazy loading and database cleanup in one free plugin.
 
-It is built for typical WordPress sites, such as blogs, business sites and WooCommerce stores. Every feature is off by default and can be switched on independently, and FastLayer only writes to files it created itself, so it will not overwrite another plugin's cache drop-in or configuration line.
+Faster pages improve Core Web Vitals and PageSpeed measurements; your final result also depends on your theme, hosting and third-party scripts. FastLayer suits blogs, business sites, WooCommerce stores and page-builder sites.
 
-> **Everything is off by default.** Turn on one feature at a time and check the front end after each change, so you always know what made the difference.
+* **One plugin:** page cache, minify, critical CSS, unused CSS removal, WebP, lazy loading, CDN and database cleanup.
+* **Works on activation:** the safe optimizations switch on by themselves; anything that could change your layout stays off until you choose it.
+* **Easy switching:** the Smart Conflict Detector finds competing cache, minify and lazy-load plugins and can fix them in one click.
+* **Free and private:** no pro version, account or API key. External Services lists every outside request.
+* **Developer ready:** helper functions, actions, filters, constants, WP-CLI commands and an admin-only REST API.
+
+> **New installs start with safe defaults:** page cache, cache warming, compression, browser caching, image lazy loading and main-image priority. Updating keeps your saved settings.
 
 == Highlights ==
 
-* **Page caching** that serves static HTML to anonymous visitors, with optional background preloading.
-* **Asset optimization** for HTML, CSS and JavaScript: minify, combine, defer and delay.
-* **Image optimization** with WebP conversion and responsive delivery.
-* **Lazy loading** for images, iframes and videos, with low-quality image placeholders.
-* **Optional ImageKit CDN** for image delivery, using an endpoint you control.
-* **Database cleanup** for revisions, transients and orphaned metadata.
+* **Page caching** with static HTML, automatic background preloading and an optional logged-in user cache.
+* **CSS and JavaScript:** minify, combine, defer, delay until interaction, critical CSS and unused CSS removal.
+* **Images:** WebP conversion, responsive sizes, lazy loading, blur-up placeholders and Smart LCP.
+* **Database cleanup:** revisions, spam, transients and orphaned metadata, with counts before deletion.
+* **CDN and optional ImageKit:** rewrite assets and images to a host you control; no API keys are stored.
+* **Smart Conflict Detector** with one-click fixes for competing plugins.
+* **Developer API:** helpers, hooks, filters, constants, WP-CLI commands and a `fastlayer/v1` REST API.
 
 == Features ==
 
-Every tool has its own settings screen and can be enabled independently.
+Settings live on four tabs: **Overview**, **Speed boosts**, **Rules & exclusions** and **Database & tools**.
 
 = Page caching and cache preloading =
 
-Caches anonymous page views as static HTML and refills the cache automatically after a clear.
+Caches pages as static HTML and warms them after a clear.
 
-* **Cache lifetime:** cached pages are kept for a set time (1 to 720 hours) and cleared automatically after that.
-* **Automatic preloading:** after a cache clear, pages are warmed in background batches so visitors are less likely to hit a cold cache.
-* **Page discovery:** preloading reads your XML sitemap (the WordPress core sitemap, Yoast SEO or All in One SEO), with built-in limits so a large or slow sitemap cannot stall the job. It can also be started manually at any time.
-* **Manual control:** clear everything from the **FastLayer** admin-bar menu or the Dashboard.
-* **Never cached:** logged-in users, the admin area, AJAX and REST requests, previews, 404 pages, search results, and POST or HEAD requests.
+* **Cache lifetime:** 1 to 720 hours, cleared automatically.
+* **Automatic preloading:** after a clear, pages are warmed in background batches with batch and time limits.
+* **Page discovery:** reads the WordPress core, Yoast SEO or All in One SEO XML sitemap, with limits so a slow sitemap cannot stall the job; can also be started manually.
+* **Manual control:** clear everything from the admin bar or the Overview tab.
+* **Logged-in cache (optional):** caches pages for eligible logged-in users only when the server executes PHP in the cache directory. Users with editing capabilities and non-cacheable session requests are excluded.
+* **Never cached:** admin, AJAX, REST, previews, 404s, search, POST/HEAD requests and responses marked not to be stored.
 
 = HTML, CSS and JavaScript optimization =
 
-Reduces page weight and render-blocking requests. Each option can be enabled separately.
+Reduces page weight and render-blocking requests; each option is separate.
 
-* **HTML:** minifies markup by removing comments and collapsing extra whitespace, with an option to keep Gutenberg block comments so block markup stays intact.
+* **HTML:** removes comments and extra whitespace, with an option to keep Gutenberg block comments.
 * **Minify:** shrinks CSS and JavaScript files and can remove comments.
-* **Combine:** merges stylesheets and scripts to reduce requests while preserving media-specific styles.
-* **CSS delivery:** loads styles without blocking rendering, with a custom critical CSS box, a one-click sample generator, Smart Gutenberg CSS optimization and `display=swap` for Google Fonts.
-* **JavaScript loading:** defers and/or async-loads eligible scripts.
-* **Smart JS Delay:** waits for the first user interaction before running eligible non-critical scripts, then restores them after a configurable timeout so nothing is left unloaded.
-* **Safety controls:** Safe Mode and exclusion lists (by handle, keyword or pattern) keep chosen scripts untouched.
+* **Combine:** merges stylesheets and scripts while preserving media-specific styles.
+* **CSS delivery:** non-blocking styles, custom critical CSS with a sample generator, Smart Gutenberg CSS and `display=swap` for Google Fonts.
+* **JavaScript loading:** defer and/or async eligible scripts.
+* **Smart JS Delay:** runs non-critical scripts on first interaction and restores them after a configurable timeout.
+* **Safety controls:** Safe Mode plus exclusions by handle, keyword or pattern.
 
 = Image optimization, WebP and lazy loading =
 
-Generates lighter image files and defers media that is off screen.
+Generates lighter images and defers off-screen media.
 
-* **WebP conversion:** converts JPEG and PNG attachments to WebP, either automatically on upload or in resumable batches for images that already exist.
-* **Responsive delivery:** serves optimized responsive sizes and WebP variants.
+* **WebP conversion:** converts JPEG and PNG uploads automatically or in resumable batches.
+* **Responsive delivery:** serves optimized sizes and WebP variants.
 * **Lazy loading:** defers images, iframes (YouTube, Vimeo and others) and HTML5 videos.
-* **LQIP:** progressive loading with low-quality image placeholders, including placeholder width, quality, blur strength and fade duration controls.
-* **Smart LCP:** prioritizes one above-the-fold hero image or background without disabling lazy loading everywhere, with optional preload hints, hero background support and debug logging.
+* **LQIP:** blur-up placeholders with width, quality, blur and fade controls.
+* **Smart LCP:** prioritizes one above-the-fold hero image or background without disabling lazy loading everywhere, with optional preload hints and debug logging.
 
 = CDN and optional ImageKit integration =
 
-Serves assets and images from a host outside your server, or keeps everything on your own domain.
+Serves assets and images from a host you configure, or keeps everything on your domain.
 
-* **Custom CDN:** rewrites internal asset URLs to a CDN hostname you configure.
-* **ImageKit:** optionally delivers images through ImageKit. Only your ImageKit endpoint is stored; no API keys are requested or saved. See External Services for exactly what is sent, and by whom.
+* **Custom CDN:** rewrites internal asset URLs to your CDN hostname.
+* **ImageKit:** optional image delivery using only your saved endpoint; no API keys are requested or stored. See External Services.
 
 = Database cleanup =
 
-Removes unused rows and optimizes tables, showing counts before anything is deleted.
+Removes unused rows and optimizes tables, with counts before deletion.
 
 * **Tables:** optimizes database tables.
-* **Posts:** removes post revisions, trashed posts, spam comments and auto-drafts.
-* **Transients and cache:** removes expired or all transients, and oEmbed cache rows.
+* **Posts:** removes revisions, trashed posts, spam comments and auto-drafts.
+* **Transients and cache:** removes expired or all transients and oEmbed cache rows.
 * **Orphaned data:** removes duplicate or orphaned post, comment, user and term metadata.
-* **Safety:** item counts are shown before cleaning, and a Clean All control selects every option at once.
+* **Safety:** counts are shown first; Clean All selects every option.
 
 = Exclusions and diagnostics =
 
-Keeps FastLayer away from anything that must stay untouched, and explains cache decisions when something looks wrong.
+Keeps FastLayer away from anything that must stay untouched and explains cache decisions.
 
-* **Cache exclusions:** exclude URLs, cookies and user agents from caching.
-* **Asset exclusions:** exclude individual CSS and JS files by path, pattern or external domain.
-* **Debug Mode:** records cache decisions (hit, miss and the exact skip reason) for the Dashboard debug panel, plus Smart LCP and Smart JS Delay activity. Off by default so it never costs a database write per page view.
+* **Cache exclusions:** URLs, cookies and user agents.
+* **Asset exclusions:** CSS and JS files by path, pattern or external domain.
+* **Cache debug log:** records hits, misses and exact skip reasons. Off by default, so it adds no database write per view.
 * **Admin-bar actions:** Clear All Cache, Clear CSS/JS Cache and Preload Cache.
+
+= For developers and agencies =
+
+Small, stable API; full reference in `docs/HOOKS.md` on GitHub.
+
+* **Helpers:** `fastlayer_clean_domain()`, `fastlayer_clean_post()`, `fastlayer_clean_url()`, `fastlayer_get_option()`, `fastlayer_is_cacheable()` and `fastlayer_is_optimization_disabled()`.
+* **Actions:** before/after purge hooks, `fastlayer_after_purge_cache`, `fastlayer_preload_started` and `fastlayer_preload_completed`.
+* **Filters:** `fastlayer_post_purge_urls`, `fastlayer_cache_reject_uri`, `fastlayer_cache_reject_cookies`, `fastlayer_delay_js_exclusions`, `fastlayer_rucss_safelist`, `fastlayer_cdn_reject_files`, `fastlayer_buffer` and more.
+* **Constants:** `DONOTCACHEPAGE`, `FASTLAYER_DONOTOPTIMIZE`, `FASTLAYER_DISABLE_RUCSS`, `FASTLAYER_WHITE_LABEL` and `FASTLAYER_CACHE_DIR`.
+* **REST API:** admin-only `fastlayer/v1` routes: `POST /purge` (one of `url`, `post_id`, `all`; foreign URLs rejected), `POST /preload` and `GET /status`.
+* **WP-CLI:** `status`, cache flush/preload/purge-url/stats, WebP convert, `rucss clear`, `ccss regenerate`, and settings `get` / `set` / `export` / `import` through the admin sanitizer.
 
 == Installation ==
 
 FastLayer installs like any other WordPress plugin.
 
-> On activation, FastLayer installs its `advanced-cache.php` drop-in and adds `define( 'WP_CACHE', true );` to `wp-config.php` so page caching can work. Both changes are undone automatically when you deactivate the plugin.
+> On activation, FastLayer installs its `advanced-cache.php` drop-in and adds `define( 'WP_CACHE', true );` to `wp-config.php` so page caching can work. If another cache plugin is active, it leaves both alone and tells you. Both changes are undone automatically when you deactivate the plugin.
 
 1. In your WordPress admin, open Plugins > Add New, search for "FastLayer", then click Install Now and Activate.
 2. To install manually, upload the `fastlayer` folder to `/wp-content/plugins/` and activate the plugin from the Plugins screen.
-3. Open **FastLayer** in the admin menu. The Dashboard shows cache status, a cached-pages count and quick actions.
+3. Open **FastLayer** in the admin menu. The **Overview** tab shows your cache status, the optimizations that are already on, and quick actions.
 
 = Recommended configuration =
 
-Every feature is off by default. Turn on one group at a time and check the
-front end after each change, so you always know what made the difference.
+You do not need to configure anything to start. New installs already have the safe optimizations on, and the **Overview** tab lists them. If you updated from an older version, click **Turn on all safe optimizations** there. If page caching is off, for example because another cache plugin was active, the same tab has a **Turn on** button for it.
 
-**Least effort, most gain (works on most sites):**
+**For a higher score, open FastLayer > Speed boosts.** Turn on one option at a time and check the front end after each change:
 
-1. **Page caching** is the single biggest win: HTML is served without running PHP or querying the database. Enable **Page Caching**, leave the cache lifetime at 24 hours, and turn on **Cache Preloading** so pages are warmed again after a clear.
-2. **Minification.** Enable HTML minification, then CSS and JavaScript minification. Same pages, fewer bytes.
-3. **Images.** Run **Bulk WebP Generation** once for existing images, keep WebP delivery on, then enable **Lazy Loading**. Images are usually the largest part of a page.
-4. **Critical CSS.** Generate it from the CSS tab, review the result once, then enable it. This removes the stylesheet that blocks the first paint.
-5. **Unused CSS (RUCSS).** Drops the rules no element on the page uses. Try it on a staging copy first; any stylesheet FastLayer cannot parse is returned unchanged, but a custom theme may still need an exclusion.
+1. **Options marked Safe**, such as **Minify CSS** and **WebP conversion**, suit almost every site. WebP covers new uploads; convert existing images from **Media delivery > More settings**.
+2. **Options marked Test first** give the biggest gains but can affect layout or scripts: **Delay JavaScript**, **Remove unused CSS** and **Async CSS delivery**. Check your menus, sliders, forms and checkout afterwards.
+3. **Combine CSS files** and **Combine JavaScript** rarely help on HTTP/2 and conflict with some page builders. Leave them off unless you measured a gain.
+4. **Use a CDN** and **ImageKit delivery** move assets to another host. See External Services before you enable ImageKit.
 
-**Enable only after checking the front end:**
-
-* **Combine CSS/JS** reduces requests, but it conflicts with some page builders, and on HTTP/2 many small requests are already cheap.
-* **Smart JS Delay** is a large win on third-party scripts, but it changes when scripts run. Keep the cart, checkout and navigation exclusions in place.
-* **CDN / ImageKit** moves assets to another host. Nothing is sent to ImageKit until you enter your own endpoint; see External Services for exactly what is requested.
-
-**Order matters.** Get a cache `HIT` first, then add asset optimization. If a page breaks, switch on **Safe Mode** (it stops FastLayer changing the output without touching your saved settings) and check the debug panel before changing anything else.
+If a page breaks, turn off the last option you enabled.
 
 = Verify it is working =
 
 1. **Page cache:** open a front-end page in a private or logged-out browser window. A cached response includes the `X-Cache-Status: HIT` response header.
-2. **Dashboard:** the FastLayer Dashboard reports a cached-pages count and cache status, and offers quick actions to clear or preload the cache.
-3. **Media:** the Media screen reports whether the server supports WebP, and bulk generation reports how many images converted, failed or remain.
+2. **Overview:** the **FastLayer > Overview** tab reports cache status and offers quick actions to clear or warm the cache.
+3. **Media:** **FastLayer > Speed boosts > Media delivery** reports whether the server supports WebP, and bulk generation reports how many images converted, failed or remain.
 4. **Assets:** with combination enabled, check that combined CSS and JS files are served from `wp-content/uploads/wp-fastlayer-min/`.
 
 = Requirements =
 
 * WordPress 6.0 or newer and PHP 7.4 or newer.
-* WebP conversion needs the GD library with WebP support, or Imagick with WebP support. The Media screen reports what your server supports.
-* FastLayer writes to `wp-config.php` and, when WebP is enabled, to the site root `.htaccess`. Both files must be writable by WordPress for FastLayer to add its rules automatically.
+* WebP conversion needs the GD library with WebP support, or Imagick with WebP support. **FastLayer > Speed boosts > Media delivery** reports what your server supports.
+* FastLayer writes to `wp-config.php` and, for compression, browser caching and WebP rules, to the site root `.htaccess`. Both files must be writable by WordPress for FastLayer to add its rules automatically.
 
 == Compatibility ==
 
-FastLayer is built to sit alongside the plugins and themes you already run.
+Built to sit alongside the plugins and themes you already run.
 
-> **Run one page-cache engine and one minify engine per site.** Two plugins doing the same job can produce conflicting output.
+> **Run one page-cache engine and one minify engine per site.** Two plugins doing the same job can conflict.
 
-* **Page builders and e-commerce:** Smart JS Delay keeps critical dependencies, Elementor and WooCommerce checkout/cart, and navigation scripts running immediately; exclusions and Safe Mode cover anything left over.
-* **Servers:** Apache and LiteSpeed apply the `.htaccess` rules directly, while nginx needs a manual server-level WebP rule. Page caching and asset optimization work on nginx, and FastLayer shows an admin notice with guidance when it detects nginx.
+* **Page builders and e-commerce:** Smart JS Delay keeps critical dependencies, Elementor, WooCommerce cart/checkout and navigation scripts running immediately; exclusions and Safe Mode cover the rest.
+* **Servers:** Apache and LiteSpeed use `.htaccess` directly; nginx needs a manual server-level WebP rule. Page caching and asset optimization work on nginx, with admin guidance when nginx is detected.
 * **Multisite:** not currently supported.
 
 == Frequently Asked Questions ==
 
 Answers to the questions that come up most often.
 
+= Is FastLayer really free? =
+
+Yes. Every feature is included, with no pro version, no license key and no account. FastLayer is GPLv2 licensed.
+
+= Will FastLayer improve my PageSpeed Insights score? =
+
+On most sites, yes. Page caching cuts server response time, and minification, critical CSS, WebP and lazy loading reduce what the browser has to download before the first paint. Your final score also depends on your theme, hosting and third-party scripts, so measure before and after each change.
+
+= Does it work with WooCommerce? =
+
+Yes. Cart, checkout and account pages are never cached, WooCommerce session cookies prevent caching for that visitor, and Smart JS Delay keeps cart and checkout scripts running immediately.
+
+= Does it work with Elementor, Divi and other page builders? =
+
+Yes. Page caching, minification, WebP and lazy loading work with page builders. If a layout breaks after enabling Combine or Smart JS Delay, add the affected file to the exclusion list or turn on Safe Mode.
+
+= I already use another caching plugin. Can I switch? =
+
+Yes. Run only one page cache at a time. FastLayer's Smart Conflict Detector lists competing cache, minify and lazy-load plugins and can deactivate them for you with one click, then installs its own cache drop-in.
+
+= My host already has server caching. Do I still need FastLayer? =
+
+Server caching only covers the HTML page. FastLayer also optimizes CSS, JavaScript and images, and cleans the database, which server caching does not do. Both can run together; after a design change, clear the host's cache as well.
+
+= Does FastLayer work on nginx? =
+
+Yes. Page caching and asset optimization work on nginx. Only the automatic WebP rewrite needs a manual server rule, and FastLayer shows the guidance in an admin notice.
+
 = Does FastLayer change WordPress core files? =
 
 No. FastLayer never edits files in `wp-includes/` or `wp-admin/`. Like most caching plugins, it creates and manages its own files outside the plugin folder:
 
-* On activation it installs `wp-content/advanced-cache.php`.
-* On activation it adds `define( 'WP_CACHE', true );` to `wp-config.php`, above the "That's all, stop editing!" line. `wp-config.php` is backed up outside the web root first, and the line is removed again only when it carries FastLayer's own ownership marker.
-* When WebP is enabled it adds a marked `WP FastLayer WebP` block to the `.htaccess` file in your WordPress root.
+* On activation, unless another cache plugin is active, it installs `wp-content/advanced-cache.php`.
+* At the same time it adds `define( 'WP_CACHE', true );` to `wp-config.php`, above the "That's all, stop editing!" line. `wp-config.php` is backed up outside the web root first, and the line is removed again only when it carries FastLayer's own ownership marker.
+* On servers that use `.htaccess`, it adds marked blocks to the one in your WordPress root: compression and browser caching (on for new installs), and `WP FastLayer WebP` when WebP is enabled.
 
 See Uninstall and data removal for what happens when you deactivate or delete the plugin.
 
 = How do I clear the cache? =
 
-Use the **FastLayer** menu in the admin bar to **Clear All Cache**, **Clear CSS/JS Cache** or **Preload Cache**. The same actions are on the plugin Dashboard.
+Use the **FastLayer** menu in the admin bar to **Clear All Cache**, **Clear CSS/JS Cache** or **Preload Cache**. You can also clear and warm the cache from the **Overview** tab.
 
 = How do I exclude a URL, cookie or script? =
 
-Cache exclusions for URLs, cookies and user agents are on the Advanced Rules screen. Individual CSS and JS files can be excluded by path, pattern or external domain on their own screens, and **Safe Mode** disables script delaying entirely. See Exclusions and diagnostics.
+Open **FastLayer > Rules & exclusions** to exclude URLs, cookies, user agents, and CSS or JS files. Exclusions for **Delay JavaScript** and **Remove unused CSS** sit under those options on the **Speed boosts** tab.
+
+= Does FastLayer have a REST API or WP-CLI commands? =
+
+Yes. Administrators can use the authenticated `fastlayer/v1` REST routes to purge a URL, purge a post, purge all cache, queue preload, or read status. WP-CLI includes cache, WebP, RUCSS, Critical CSS and settings commands, including settings export/import through the same sanitizer as the admin.
 
 = Do I need an ImageKit account? =
 
@@ -177,76 +220,102 @@ No. ImageKit is optional and off by default, and FastLayer works fully without i
 
 = What happens when I deactivate or delete FastLayer? =
 
-Deactivating removes the drop-in, the `wp-config.php` line and the WebP `.htaccess` directives, and leaves your settings and cached files in place. Deleting removes the plugin's options, transients, cron jobs and cache files. See Uninstall and data removal for the full details.
+Deactivating removes the drop-in, the `wp-config.php` line, the FastLayer `.htaccess` blocks and the cached files, and keeps your settings. Deleting removes the plugin's options, transients, cron jobs and cache files. See Uninstall and data removal for the full details.
 
 = Is any data sent to a third party? =
 
-No data leaves your site by default. The only external service is the optional ImageKit integration, and it does nothing until you configure it. See External Services for exactly what is sent, and by whom.
+Your server sends nothing to a third party by default. If your theme or a plugin already loads Google Fonts, FastLayer makes visitors' browsers connect to Google a little earlier. PageSpeed audits, Cloudflare, ImageKit, YouTube previews and self-hosted Google Fonts make requests only when you use them. See External Services for exactly what is sent, and by whom.
 
 = Does FastLayer add any public URLs or endpoints? =
 
-No. Every setting, cache action, bulk job and debug endpoint requires the `manage_options` capability plus a per-action nonce, and there is no unauthenticated AJAX action, no REST route and no public form. The only thing a visitor can trigger is the WebP fallback, and that one only ever serves a WebP file that already exists next to a real image inside your uploads folder.
+No public purge or settings endpoint is exposed to anonymous visitors. REST routes under `fastlayer/v1` require the `manage_options` capability. Every admin setting, cache action, bulk job and debug endpoint also requires `manage_options` plus a per-action nonce. The only thing a visitor can trigger is the WebP fallback, and that one only ever serves a WebP file that already exists next to a real image inside your uploads folder.
 
 = What happens if a database cleanup is already running? =
 
 FastLayer takes a per-user lock before it deletes anything. A second click, a double-submitted form or a reloaded page reports that a cleanup is already running instead of starting a second one.
 
+= Why are some pages not cached? =
+
+FastLayer stores only responses that are safe for every visitor. Logged-in users, POST/HEAD, AJAX, REST, cron, previews, search and 404 requests are skipped, as are URLs, cookies or user agents you exclude. Unknown query parameters are not cached so crawlers cannot fill the disk; campaign parameters (`utm_*`, `fbclid`, `gclid`, `msclkid`) are ignored in the cache key. Responses that are not `200`, are marked `private` / `no-store`, or set login/session cookies are also skipped. Turn on **Cache debug log** under **FastLayer > Database & tools > Diagnostics** for the exact reason.
+
+= Do cached pages keep headers set by other plugins? =
+
+No. A cache hit is served by the `advanced-cache.php` drop-in before WordPress loads, so headers such as CSP, `X-Frame-Options`, `X-Robots-Tag` and `Link` preload hints are not sent. Set those rules at the server level.
+
 = Where can I report a bug or ask for help? =
 
 Please open an issue on the plugin's GitHub repository: https://github.com/kanhajatthap/WP-FastLayer
 
+= How can I support FastLayer? =
+
+If FastLayer made your site faster, please leave a review on WordPress.org. It helps other site owners find the plugin.
+
 == Troubleshooting ==
 
-Start here when something does not look right, and change one option at a time.
+Start here, change one option at a time, and see the FAQ for full steps.
 
-= My changes are not showing on the front end =
+= Changes are not showing on the front end =
 
-FastLayer clears its cache automatically when posts, comments, terms or the active theme change. If you are also running a server, CDN or second caching layer, that layer may still be serving an older copy. Clear the FastLayer cache from the admin bar, then clear your CDN or server cache as well.
+Clear the FastLayer cache from the admin bar, then clear any server or CDN cache. See the FAQ.
 
-= Styles or scripts break after I enable optimization =
+= Styles or scripts break after optimization =
 
-Turn the feature off, then re-enable options one at a time to find the cause. Add the affected files to the exclude list on the CSS or JavaScript screen. For JavaScript, enable **Safe Mode** or use **Smart JS Delay** instead of plain defer, so fragile scripts keep working.
+Turn off the last **Speed boosts** option you enabled, or add the file under **Rules & exclusions**. See the FAQ.
 
-= WebP conversion is unavailable on my server =
+= WebP conversion is unavailable =
 
-WebP conversion needs GD with WebP support or Imagick with WebP support. The Media screen reports exactly what your server has. Ask your host to enable GD WebP or Imagick WebP, then reload the screen.
+Check GD/Imagick WebP support under **Speed boosts > Media delivery**.
 
-= Some images were not converted to WebP =
+= Some images were not converted =
 
-WebP conversion only processes images the server can read and write to. The bulk screen reports how many images converted, how many failed and how many remain, and **View Detailed Logs** shows which files were skipped.
+Check the bulk-job logs for skipped or unwritable files.
 
-= My host does not allow .htaccess changes =
+= .htaccess changes are blocked =
 
-On nginx and on hosting that blocks `.htaccess` edits, add the WebP rule at the server level instead. Page caching does not depend on `.htaccess` and continues to work normally.
+Add the WebP rule at server level; page caching still works. See the FAQ.
 
-= Some pages are never cached. Why? =
+= Some pages are never cached =
 
-FastLayer only stores a response that is safe to hand to every visitor. These are the usual reasons a page is skipped (enable **Debug Mode** on the Advanced Rules screen, then reload this page to see the exact reason in the Dashboard debug panel):
+Turn on **Cache debug log** under **Database & tools > Diagnostics** and read the exact reason. See the FAQ.
 
-* The visitor is logged in, or the request is a `POST`/`HEAD`, AJAX, REST, cron, preview, search or 404 request.
-* The page URL matches one of your cache exclusions, or the request carries an excluded cookie or user agent.
-* The URL has a query parameter FastLayer does not recognise. Standard WordPress parameters (`page`, `paged`, `p`, `page_id`, `cat`, `tag`, `author`, `m`, `orderby`, `lang` and the other archive/pagination parameters) are cached; anything else is not, so a crawler cannot fill the disk with `?random=1`, `?random=2`, ... entries. Campaign parameters (`utm_*`, `fbclid`, `gclid`, `msclkid` and similar) are ignored when the cache key is built, so the same page reached from two campaigns shares one cache entry.
-* The response was not a `200`, or another plugin marked it `private` / `no-store`, or it set a login/session cookie (`wordpress_logged_in_*`, `wp_woocommerce_session_*`, `comment_author_*`, `PHPSESSID`, ...). Those responses are per-visitor and must never be replayed from cache.
+= The debug panel is empty =
 
-= The Dashboard "Temporary Cache Debug" panel is empty =
+Turn on **Cache debug log** (or `WP_DEBUG`) and load the front end once.
 
-Cache decision tracing is off by default, because recording it writes to the database on every page view. Enable **Debug Mode** on the Advanced Rules screen (or set `WP_DEBUG` to `true`) and load the front end once to populate the panel.
+= Cached pages miss headers from other plugins =
 
-= Does the cached HTML include headers set by other plugins? =
-
-No. A cache hit is served by the `advanced-cache.php` drop-in before WordPress loads, so headers other plugins add through WordPress (CSP, `X-Frame-Options`, `X-Robots-Tag`, `Link` preload hints) are not sent with a cached page, and the response status is `200`. If your site depends on such headers, add those rules at the server level, where they also apply to cached pages.
+A cache hit is served before WordPress loads, so set those headers at the server level. See the FAQ.
 
 == External Services ==
 
-This plugin can optionally integrate with one external, third-party service. It is off by default, and FastLayer only contacts that service once you configure it. The per-service notes below explain exactly when a request is made and what it contains.
+FastLayer needs no outside service to cache or optimize your site. These notes list each third party it can contact, when, and what is sent.
+
+= Google PageSpeed Insights =
+
+Only when an administrator runs a speed audit on the **Overview** tab, your server sends your home page address, the device type (mobile or desktop) and the FastLayer version to `www.googleapis.com`. Google then loads that page. No audit runs by itself. If you define `FASTLAYER_PAGESPEED_API_KEY` in `wp-config.php`, that Google API key is sent with the request; it is never saved in the database. [Terms](https://developers.google.com/terms), [privacy](https://policies.google.com/privacy).
+
+= Google Fonts =
+
+* **Preconnect (on by default):** on pages where your theme or a plugin already loads Google Fonts, FastLayer asks the visitor's browser to connect early to `fonts.googleapis.com` and `fonts.gstatic.com`, so Google receives the visitor's IP address. Other pages get no hint, and neither do sites that self-host their Google Fonts.
+* **Self-hosted fonts (off by default):** your server downloads the font files your pages use from those hosts, and visitors then load them from your site.
+
+[Terms](https://developers.google.com/terms), [privacy](https://policies.google.com/privacy).
+
+= YouTube =
+
+With **YouTube previews** on (off by default), the visitor's browser loads the video thumbnail from `i.ytimg.com`, and the player only after a click. [Terms](https://www.youtube.com/t/terms), [privacy](https://policies.google.com/privacy).
+
+= Cloudflare =
+
+With the Cloudflare add-on set up (off by default), your server sends your Zone ID, your API token and any URLs to purge to `api.cloudflare.com` when the cache is cleared, when you change Development Mode, or when you test the connection. The token is read from `wp-config.php` and never stored in the database. [Terms](https://www.cloudflare.com/terms/), [privacy](https://www.cloudflare.com/privacypolicy/).
 
 = ImageKit =
 
 ImageKit is a third-party image optimization and delivery service operated by ImageKit (https://imagekit.io/). It is not operated by, affiliated with, or endorsed by FastLayer. By enabling it you are choosing to have your site contact a service outside of your own hosting, so you should review ImageKit's terms of service and privacy policy on their own website before enabling it.
 
-* **Is it on by default?** No. Image delivery stays off until you turn on the "Enable ImageKit for image delivery" toggle under FastLayer > CDN. FastLayer only rewrites your image URLs to ImageKit while that toggle is on and an endpoint is saved. Be aware that FastLayer still contacts your endpoint from the admin screen even when the toggle is off: once an endpoint is saved, opening the CDN settings screen, or clicking the connection test, sends the server-side request described below before you enable the toggle.
+* **Is it on by default?** No. Image delivery stays off until you turn on the "ImageKit delivery" toggle under **FastLayer > Speed boosts > Media delivery**. FastLayer only rewrites your image URLs to ImageKit while that toggle is on and an endpoint is saved. Be aware that FastLayer still contacts your endpoint from the admin screen even when the toggle is off: once an endpoint is saved, opening the **FastLayer > Speed boosts** tab, or clicking the connection test, sends the server-side request described below before you enable the toggle.
 * **What does FastLayer ask you for?** Only your ImageKit URL endpoint. FastLayer does not ask for, store, or transmit an ImageKit public key, private key, auth key, or any other account credential. Authentication and billing remain entirely between you and ImageKit.
-* **What does FastLayer itself send, and when?** Only from your admin screen, and only when you act: when you click the plugin's ImageKit connection test, and when an administrator opens the FastLayer > CDN settings screen. On each of those actions your WordPress server requests one image URL at the endpoint you configured. That request contains:
+* **What does FastLayer itself send, and when?** Only from your admin screen, and only when you act: when you click the plugin's ImageKit connection test, and when an administrator opens the **FastLayer > Speed boosts** tab. On each of those actions your WordPress server requests one image URL at the endpoint you configured. That request contains:
   * the uploads path of one of your own images (with your site's scheme and domain removed);
   * an image transformation string in the `tr` query parameter that asks ImageKit to choose the output format and quality automatically and to return a specific display width.
   FastLayer never uploads the contents of your image files to ImageKit, and these server-side requests carry no visitor or user data: no IP addresses, user agents, cookies, referrer data, WordPress user names, or e-mail addresses.
@@ -256,25 +325,66 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Uninstall and data removal ==
 
-* **Deactivate:** removes the `advanced-cache.php` drop-in, the `define( 'WP_CACHE', true );` line in `wp-config.php`, and the marked WebP block in `.htaccess`. Your settings and cached files are kept.
+* **Deactivate:** removes the `advanced-cache.php` drop-in, the `define( 'WP_CACHE', true );` line in `wp-config.php`, the marked FastLayer blocks in `.htaccess`, and the cached files. Your settings are kept.
 * **Delete:** removes the plugin's options, transients, cron jobs and generated cache files, including the saved ImageKit endpoint, which is stored in your options and in the generated `wp-content/cache/wp-fastlayer/config.json` (or per-site JSON files).
 * **Not removed:** WebP image files created next to your uploads are left in place.
 
 == Screenshots ==
 
-1. FastLayer admin dashboard showing cache status and quick actions.
-2. Page caching, cache expiration, and automated cache preloading.
-3. HTML optimization and extra whitespace removal.
-4. CSS minification, stylesheet combination, and critical CSS.
-5. JavaScript loading modes, script deferral, and Smart JS Delay.
-6. Media optimization, WebP conversion, and lazy loading.
-7. Custom CDN asset delivery and ImageKit optimization.
-8. FastLayer Fonts & Typography hub with webfont preloading.
-9. Database cleanup for revisions, transients, and table optimization.
-10. Advanced cache exclusions, URL rules, and diagnostic logging.
-11. One-click settings import, export, and JSON snapshot backups.
+1. Overview: speed score, page cache status, and the safe optimizations running automatically.
+2. Speed boosts: one tab per topic, with Safe, Recommended and Test first labels on each option.
+3. Media delivery: CDN, ImageKit, video previews, lazy loading and WebP conversion.
+4. Rules & exclusions: URLs, cookies, CSS and JavaScript that FastLayer should skip.
+5. Database & tools: clean revisions, drafts, spam and transients in one place.
 
 == Changelog ==
+
+= 2.2.1 =
+* Fix: when Google's shared daily PageSpeed limit is used up, the speed audit now shows a clear message and a link to PageSpeed Insights instead of Google's raw quota error.
+* New: define `FASTLAYER_PAGESPEED_API_KEY` in `wp-config.php` to run speed audits with your own free Google API key. The key is never saved in the database.
+* Fix: Delay JavaScript could break Elementor and Backbone scripts that were added late on the page, with "Cannot read properties of undefined" errors in the browser console.
+* Fix: the Clear & rebuild cache and Run first audit buttons did nothing outside the Speed boosts tab.
+* Fix: the Page cache card no longer breaks its labels or pushes the Warm cache button out of the card on narrow screens, and shows why cache warming stopped.
+* Fix: Warm cache and Clear & rebuild cache stopped after a few pages on hosts where WP-Cron does not run. The open admin page now keeps warming going.
+* Fix: the Database tab showed an overdue automatic cleanup as "Next automated run in 2 months". It now says the run is overdue because WP-Cron is not running.
+* Fix: Import settings rejected every exported settings file with "invalid file type".
+* Fix: Combine JavaScript files did nothing, because footer scripts were never eligible. Scripts that load one after another are now combined, and a script that cannot be combined keeps its own place in the page.
+* Fix: Combine Google Fonts now also merges the older fonts.googleapis.com/css links that Elementor prints.
+* Fix: The Google Fonts preconnect hint was missing when the fonts were added late in the page, as Elementor does.
+* Fix: Self-hosted Google Fonts are downloaded even when WP-Cron does not run (on PHP-FPM and LiteSpeed hosts), and cached pages are refreshed once they are.
+* Fix: the Tools tab had no button to scan the homepage for scripts and styles, so the Script manager lists could not be filled.
+* Fix: the Quick Setup popup said "All set" even when applying the preset failed. It now shows the error instead.
+* Improved: redesigned the Quick Setup popup and the Tools tab.
+* Fix: the cache warming stop message told you to click "Re-warm now", a button the Overview card does not have; both buttons now read "Warm cache".
+* Fix: the "Remove HTML Whitespace" switch was ignored; with HTML minify on, whitespace was always removed. Turning it off now keeps the page's whitespace.
+* Improved: the YouTube and Vimeo preview script now loads only on pages that have a video.
+* Improved: "Cache for signed-in visitors" now says that editors and admins always get live pages.
+* Fix: changing a setting such as "Disable oEmbeds", "Disable emojis" or "Minify JS" did not clear the page cache, so visitors kept getting the old page. Every setting that changes the page now clears it.
+* Fix: if a site migration left out the cache warming table, warming failed forever; the table is now rebuilt on the next attempt.
+* Improved: "Limit browser permissions" now says that it needs "Send security headers" to be on.
+* Fix: with a CDN hostname set, responsive image sizes, WebP images and background images were still loaded from your own server. They now use the CDN too.
+* Fix: with a CDN hostname set, the main image lost its preload and could be lazy-loaded.
+* Fix: the main image was preloaded as JPG while the page showed the WebP version, so browsers downloaded it twice.
+* Fix: the Script Manager ignored scripts and styles with capital letters or dots in their name, such as "jquery.fancybox".
+* Fix: Async JS no longer changes scripts that other scripts or inline code depend on, which could run them in the wrong order.
+* Fix: deleting an image from the Media Library left its generated WebP and placeholder files on the server. They are now deleted too.
+* Fix: a WebP image you uploaded yourself could be overwritten when you later uploaded a JPG or PNG with the same name.
+
+= 2.2.0 =
+* New safe defaults: a new install starts with page cache, cache warming, compression, browser caching, native lazy loading, main-image priority and emoji script removal already on. Page caching stays off, with the reason shown, when another cache plugin is active or the needed files cannot be written. Updating keeps your saved settings.
+* Changed defaults for new installs: HTML whitespace removal, Heartbeat changes, WooCommerce script changes and the WordPress hardening options (XML-RPC, security headers, query blocking, user enumeration, application passwords) now start off.
+* Admin: redesigned settings with four tabs: Overview, Speed boosts, Rules & exclusions, and Database & tools. Old FastLayer admin URLs redirect to the matching tab.
+* Admin: Speed boosts has one tab per topic (JavaScript, CSS, Caching choices, Media delivery, Fonts, WooCommerce), with labels such as Safe and Test first on each option.
+* Admin: the Overview tab lists the optimizations that are on, lets existing sites turn on the safe ones with one click, and keeps a history of PageSpeed audit scores.
+* Cache: warming runs from a background queue in limited batches. The new `fastlayer_preload_batch_size` filter changes the batch size.
+* Cache: added an optional cache for signed-in visitors, off by default, with purging on logout, password or profile changes. Turn it on only when your server executes PHP files in the cache directory.
+* WooCommerce: cart, checkout and account pages with translated or custom addresses are never cached.
+* Fix: the Purge All Cache and Warm Cache buttons no longer end on "The link you followed has expired" when they fall back to a normal form submit.
+* Privacy: the Google Fonts preconnect hint is now added only on pages that load Google Fonts, not on every page.
+* Developer: added `fastlayer/v1` REST routes for administrators: `POST /purge` (url, post_id, or all), `POST /preload` and `GET /status`.
+* Developer: added WP-CLI commands `rucss clear`, `ccss regenerate` and settings `get` / `set` / `export` / `import`.
+* Admin: added a review notice on FastLayer screens.
+* Readme: External Services now lists every third party FastLayer can contact, including Google PageSpeed Insights, Google Fonts, YouTube and Cloudflare.
 
 = 2.1.0 =
 * Developer API: added public helper functions `fastlayer_clean_domain()`, `fastlayer_clean_post()`, `fastlayer_clean_url()`, `fastlayer_get_option()`, `fastlayer_is_cacheable()` and `fastlayer_is_optimization_disabled()` (`includes/functions.php`, each `function_exists`-guarded).
@@ -436,8 +546,14 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Upgrade Notice ==
 
+= 2.2.1 =
+Fixes Delay JavaScript breaking late-loaded Elementor scripts, settings import, Combine JavaScript, Google Fonts with Elementor, admin buttons that did nothing, and cache warming that stopped on hosts without WP-Cron. Speed audits explain Google's daily limit and can use your own API key.
+
+= 2.2.0 =
+Redesigned, simpler settings, and safe optimizations that switch on by themselves for new installs. Your saved settings are kept; open the Overview tab to turn on the new safe defaults.
+
 = 2.1.0 =
-Developer release: public helper functions, purge/preload actions and cache filters, new constants, `DONOTCACHEPAGE` support, always-purge URLs, cached query strings, and a Smart Conflict Detector. No settings change on upgrade.
+Developer release: helper functions, purge/preload hooks, cache filters, new constants, DONOTCACHEPAGE support, cache controls, and conflict detector. No settings change.
 
 = 2.0.0 =
 Major upgrade: adds 304 Not Modified ETag cache responses, Nginx static cache snippets, Vimeo preview facades, 1-click homepage font & asset scanners, WP bloat cleanup toggles, Add-ons connection tests, and security hardening.
@@ -452,7 +568,7 @@ Core Web Vitals upgrade: adds native lazy loading, iframe/video/bg lazy-load, Yo
 Cache engine upgrade: adds optional `.html.gz` pre-compressed cache, separate mobile cache, `.htaccess` browser caching & Gzip/Brotli rules, smart partial purging with targeted re-warming, and WP-CLI cache commands. All new options default to off.
 
 = 1.6.0 =
-UI/UX, reliability and performance update: cleans up Nginx WebP notices into a compact collapsible card on the Media screen, enables full-page WebP rewriting, protects page builders with automatic jQuery and Elementor exclusions, and implements fail-safe deactivation cleanup to prevent layout distortion.
+UI, reliability and performance update: cleaner Nginx WebP notice, full-page WebP rewriting, safer jQuery/Elementor exclusions, and fail-safe deactivation cleanup.
 
 = 1.5.9 =
 UI bugfix: restores Dark / Light theme switcher functionality in the admin settings header.

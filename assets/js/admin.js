@@ -13,6 +13,54 @@
     var settings = (typeof fastLayerAdmin !== 'undefined' && fastLayerAdmin) ? fastLayerAdmin : {};
 
     $(document).ready(function () {
+        if (window.location.hash === '#wpfl-safe-mode-control') {
+            var $safeModeControl = $('#wpfl-safe-mode-control');
+            var $moreOptions = $safeModeControl.closest('details.wpfl-advanced');
+            if ($moreOptions.length) {
+                $moreOptions.prop('open', true);
+            }
+            if ($safeModeControl.length) {
+                window.setTimeout(function () {
+                    $safeModeControl[0].scrollIntoView({ block: 'center' });
+                    $safeModeControl.find('input[type="checkbox"]').trigger('focus');
+                }, 50);
+            }
+        }
+
+        var $reviewNotice = $('#fastlayer-review-notice');
+        if ($reviewNotice.length) {
+          var $reviewForm = $reviewNotice.find('form');
+          var reviewAjaxUrl = $reviewForm.attr('data-wpfl-review-ajax');
+          if (reviewAjaxUrl) {
+            var saveReviewChoice = function (choice) {
+              $.post(reviewAjaxUrl, {
+                action: 'fastlayer_review_notice',
+                fastlayer_review_nonce: $reviewForm.find('[name="fastlayer_review_nonce"]').val(),
+                choice: choice
+              }).done(function (result) {
+                if (result && result.success) {
+                  $reviewNotice.remove();
+                }
+              });
+            };
+
+            $reviewForm.find('[data-wpfl-review-fallback]').hide();
+            $reviewForm.find('[data-wpfl-review-link]').prop('hidden', false).on('click', function () {
+              saveReviewChoice('review');
+            });
+            $reviewForm.on('submit', function (event) {
+              var submitter = event.originalEvent && event.originalEvent.submitter;
+              if (submitter && submitter.name === 'choice') {
+                event.preventDefault();
+                saveReviewChoice(submitter.value);
+              }
+            });
+            $reviewNotice.on('click', '.notice-dismiss', function () {
+              saveReviewChoice('later');
+            });
+          }
+        }
+
         $(document).on('click', '.fastlayer_dismiss_nginx_notice', function (event) {
             event.preventDefault();
             var $notice = $(this).closest('.notice');
@@ -1178,16 +1226,29 @@
                 });
             };
 
-            if (preloadIsActive()) {
-                var preloadTimer = window.setInterval(function () {
+            // Each status poll also runs the next batch, so a job started from
+            // this page must start polling too: hosts that block loopback
+            // requests never run the WP-Cron batches.
+            var preloadTimer = null;
+            var startPreloadStatusPolling = function () {
+                if (preloadTimer) {
+                    return;
+                }
+                preloadTimer = window.setInterval(function () {
                     if (!preloadIsActive()) {
                         window.clearInterval(preloadTimer);
+                        preloadTimer = null;
                         return;
                     }
                     pollPreloadState();
                 }, 5000);
 
                 pollPreloadState();
+            };
+            window.wpflStartPreloadStatusPolling = startPreloadStatusPolling;
+
+            if (preloadIsActive()) {
+                startPreloadStatusPolling();
             }
         }
 
@@ -1300,6 +1361,11 @@
                     nonce: settings.preset_nonce,
                     preset: selectedPresetKey
                 }).done(function (response) {
+                    if (response && response.success && $('[data-wpfl-settings-tab="boost"]').length) {
+                        // Refresh the form so a later save cannot restore values from before the preset.
+                        window.location.reload();
+                        return;
+                    }
                     setTimeout(function () {
                         presetIsRunning = false;
                         if (response && response.success) {
@@ -1311,15 +1377,15 @@
                             $presetModalClose.prop('hidden', false).show();
 
                             $('.wpfl-preset-card').removeClass('wpfl-preset-card-active');
-                            $('.wpfl-preset-card .wpfl-preset-active-pill').remove();
+                            $('.wpfl-preset-card .wpfl-preset-active-pill').prop('hidden', true);
                             $('.wpfl-preset-btn').each(function () {
                                 var $btn = $(this);
                                 if ($btn.data('preset') === selectedPresetKey) {
                                     $btn.closest('.wpfl-preset-card').addClass('wpfl-preset-card-active');
-                                    $btn.closest('.wpfl-preset-card').find('.wpfl-preset-top').append('<span class="wpfl-preset-active-pill"><span class="dashicons dashicons-yes"></span> </span>');
-                                    $btn.data('is-active', '1').html('<span class="dashicons dashicons-performance"></span> Re-apply Preset');
+                                    $btn.closest('.wpfl-preset-card').find('.wpfl-preset-active-pill').prop('hidden', false);
+                                    $btn.data('is-active', '1');
                                 } else {
-                                    $btn.data('is-active', '0').html('<span class="dashicons dashicons-performance"></span> Apply Preset');
+                                    $btn.data('is-active', '0');
                                 }
                             });
                             if (typeof window.wpflUpdateHealthCard === 'function' && response.data && response.data.health) {
@@ -1349,11 +1415,51 @@
                     }, 1200);
                 });
             };
+        }
 
-            
         /* -------------------------------------------------------------------------
          * Live Google PageSpeed Insights Audit Handler
          * ---------------------------------------------------------------------- */
+        $('#wpfl-rebuild-cache').on('click', function () {
+            var $button = $(this);
+            var $status = $('#wpfl-rebuild-status');
+            $button.prop('disabled', true);
+            $status.text('');
+
+            $.post(settings.ajax_url, {
+                action: 'fastlayer_clear_cache_ajax',
+                nonce: settings.clear_cache_nonce
+            }).then(function (cleared) {
+                if (!cleared || !cleared.success) {
+                    return $.Deferred().reject(settings.rebuild_purge_failed);
+                }
+                $('#wpfl-stat-cached-pages-count').text('0');
+                return $.post(settings.ajax_url, {
+                    action: 'fastlayer_manual_preload_ajax',
+                    nonce: settings.preload_nonce
+                }).then(function (warm) {
+                    if (!warm || (!warm.success && (!warm.data || warm.data.status !== 'busy'))) {
+                        return $.Deferred().reject(settings.rebuild_warm_failed);
+                    }
+                }, function () {
+                    return $.Deferred().reject(settings.rebuild_warm_failed);
+                });
+            }).done(function () {
+                $status.text(settings.rebuild_queued);
+                if (typeof window.wpflStartWarmupPolling === 'function') {
+                    window.wpflStartWarmupPolling();
+                }
+                if (typeof window.wpflStartPreloadStatusPolling === 'function') {
+                    $('[data-wpfl-preload-status]').attr('data-wpfl-preload-active', 'yes');
+                    window.wpflStartPreloadStatusPolling();
+                }
+            }).fail(function (message) {
+                $status.text(typeof message === 'string' ? message : settings.rebuild_purge_failed);
+            }).always(function () {
+                $button.prop('disabled', false);
+            });
+        });
+
         var $pagespeedBtn = $('#wpfl-run-pagespeed-btn');
         if ($pagespeedBtn.length) {
             $pagespeedBtn.on('click', function (event) {
@@ -1365,64 +1471,63 @@
 
                 var $statusLabel = $('#wpfl-pagespeed-status-label');
                 var $strategyLabel = $('#wpfl-pagespeed-strategy-label');
-                var $ringFill = $('#wpfl-pagespeed-ring-fill');
-                var $ringText = $('#wpfl-pagespeed-ring-text');
-                var $metricsBox = $('#wpfl-pagespeed-metrics');
+                var $card = $('#wpfl-pagespeed-display');
                 var originalBtnHtml = $btn.html();
+                var originalLabel = $strategyLabel.text();
+                var waitText = settings.pagespeed_running || 'Running mobile and desktop audits. This takes about a minute.';
 
-                $btn.prop('disabled', true).html('<span class="dashicons dashicons-update" style="animation: wpfl-spin 1s linear infinite;"></span> Analyzing with Google...');
-                $statusLabel.text('Connecting to Google API...');
-                $strategyLabel.text('Please wait 10-20 seconds');
-                $ringText.text('...');
+                $btn.prop('disabled', true).attr('aria-busy', 'true').text(settings.pagespeed_button_running || 'Auditing...');
+                $card.addClass('is-loading');
+                $strategyLabel.text(waitText);
+                $statusLabel.text(waitText);
 
-                $.post(settings.ajax_url, {
-                    action: settings.pagespeed_action || 'fastlayer_fetch_pagespeed',
-                    nonce: settings.pagespeed_nonce,
-                    strategy: 'mobile'
-                }).done(function (response) {
-                    $btn.prop('disabled', false).html(originalBtnHtml);
-                    if (response && response.success && response.data) {
-                        var score = response.data.score || 0;
-                        $ringText.text(score);
-                        $ringFill.attr('stroke-dasharray', score + ', 100');
-                        $ringFill.removeClass('is-orange is-red');
-
-                        if (score >= 90) {
-                            $statusLabel.text('Great Score (' + score + '/100)');
-                        } else if (score >= 50) {
-                            $ringFill.addClass('is-orange');
-                            $statusLabel.text('Needs Improvement (' + score + '/100)');
+                // Both strategies run in parallel; each result is stored server-side,
+                // so the page reloads to render both gauges from the saved audits.
+                var runAudit = function (strategy) {
+                    var deferred = $.Deferred();
+                    $.post(settings.ajax_url, {
+                        action: settings.pagespeed_action || 'fastlayer_fetch_pagespeed',
+                        nonce: settings.pagespeed_nonce,
+                        strategy: strategy
+                    }).done(function (response) {
+                        if (response && response.success) {
+                            deferred.resolve({ ok: true });
                         } else {
-                            $ringFill.addClass('is-red');
-                            $statusLabel.text('Poor Performance (' + score + '/100)');
+                            deferred.resolve({ ok: false, message: response && response.data && response.data.message });
                         }
+                    }).fail(function (xhr) {
+                        var data = xhr.responseJSON && xhr.responseJSON.data;
+                        deferred.resolve({
+                            ok: false,
+                            message: data && data.message,
+                            reportUrl: data && data.report_url
+                        });
+                    });
+                    return deferred.promise();
+                };
 
-                        $strategyLabel.text('Tested just now');
-
-                        if (response.data.fcp) {
-                            $('#wpfl-metric-fcp').text(response.data.fcp);
-                            $('#wpfl-metric-lcp').text(response.data.lcp || '--');
-                            $('#wpfl-metric-cls').text(response.data.cls || '--');
-                            $metricsBox.show();
-                        }
-                    } else {
-                        var errMsg = response && response.data && response.data.message ? response.data.message : 'Audit failed.';
-                        alert(errMsg);
-                        $statusLabel.text('Audit Failed');
-                        $strategyLabel.text(errMsg);
-                        $ringText.text('--');
+                $.when(runAudit('mobile'), runAudit('desktop')).done(function (mobile, desktop) {
+                    if (mobile.ok || desktop.ok) {
+                        window.location.reload();
+                        return;
                     }
-                }).fail(function (xhr) {
-                    $btn.prop('disabled', false).html(originalBtnHtml);
-                    var err = xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message ? xhr.responseJSON.data.message : 'Google API request timed out or domain is not public.';
-                    alert(err);
-                    $statusLabel.text('Audit Unavailable');
-                    $strategyLabel.text(err);
-                    $ringText.text('--');
+                    var err = mobile.message || desktop.message || settings.pagespeed_failed || 'The audit could not finish. Google needs a public site address.';
+                    $card.removeClass('is-loading');
+                    $btn.prop('disabled', false).removeAttr('aria-busy').html(originalBtnHtml);
+                    $strategyLabel.text(originalLabel);
+                    $statusLabel.text(err);
+                    $card.find('.wpfl-v4-audit-error').remove();
+                    var $error = $('<p class="wpfl-v4-audit-error" role="alert"></p>').text(err);
+                    var reportUrl = mobile.reportUrl || desktop.reportUrl;
+                    if (reportUrl && /^https:\/\/pagespeed\.web\.dev\//.test(reportUrl)) {
+                        $error.append(' ', $('<a target="_blank" rel="noopener noreferrer"></a>').attr('href', reportUrl).text(settings.pagespeed_report_link || 'Open PageSpeed Insights'));
+                    }
+                    $error.appendTo($card);
                 });
             });
         }
 
+        if ($presetModal.length) {
             $(document).on('click', '.wpfl-preset-btn', function (event) {
                 event.preventDefault();
                 var $btn = $(this);
@@ -1500,7 +1605,7 @@
                 var $label = $btn.find('.wpfl-btn-label');
                 var $trashWrap = $btn.find('.wpfl-trash-icon-wrap');
                 var $stage = $btn.find('.wpfl-particle-stage');
-                var defaultText = $btn.data('default-text') || 'Purge All Cache';
+                var defaultText = $label.text().trim() || $btn.data('default-text') || 'Purge All Cache';
 
                 var totalDuration = 1800;
                 var startTime = Date.now();
@@ -1614,6 +1719,9 @@
                                 $('#wpfl-stat-cached-pages-count').text('0');
                                 $('#wpfl-stat-cache-size-val').text('0 B');
                             }
+                            $('#wpfl-cache-overview')
+                                .toggleClass('is-empty-cache', !ajaxStats || !parseInt(ajaxStats.files, 10))
+                                .removeClass('is-warming');
 
                             window.setTimeout(function () {
                                 $btn.removeClass('is-success').prop('disabled', false);
@@ -1644,7 +1752,7 @@
                 var $bar = $btn.find('.wpfl-btn-progress-bar');
                 var $label = $btn.find('.wpfl-btn-label');
                 var $stage = $btn.find('.wpfl-particle-stage');
-                var defaultText = $btn.data('default-text') || 'Warm Cache (Preload)';
+                var defaultText = $label.text().trim() || $btn.data('default-text') || 'Warm Cache (Preload)';
 
                 var totalDuration = 1800;
                 var startTime = Date.now();
@@ -1730,12 +1838,16 @@
                             $bar.css('width', '100%');
                             $btn.removeClass('is-animating').addClass('is-success');
                             $label.html('<span class="wpfl-success-checkmark">🚀</span> Preload Started!');
+                            $('#wpfl-cache-overview.is-empty-cache').addClass('is-warming');
 
                             var $preloadStatus = $('[data-wpfl-preload-status]');
                             if ($preloadStatus.length) {
                                 $preloadStatus.attr('data-wpfl-preload-active', 'yes');
                                 $preloadStatus.find('[data-wpfl-preload-label]').text('Running');
                                 $preloadStatus.find('.wpfl-preload-progressbar-wrap').show();
+                            }
+                            if (typeof window.wpflStartPreloadStatusPolling === 'function') {
+                                window.wpflStartPreloadStatusPolling();
                             }
 
                             window.setTimeout(function () {
@@ -1809,10 +1921,11 @@
         /* -------------------------------------------------------------------------
          * Interactive Option Details & Examples Modal Hub
          * ---------------------------------------------------------------------- */
+        var optionTitles = (window.fastLayerAdmin && window.fastLayerAdmin.option_titles) || {};
         var OPTION_GUIDES = {
             /* ===================== CACHE TAB ===================== */
             enable_cache: {
-                title: 'Enable Page Caching',
+                title: optionTitles.enable_cache,
                 category: 'Page Cache',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -1831,7 +1944,7 @@
                 tip: 'If you update theme templates via FTP, click "Purge All Cache" in the top admin bar or Dashboard so visitors immediately see the new layout.'
             },
             enable_cache_gzip: {
-                title: 'Pre-Compressed Gzip Cache (.html.gz)',
+                title: optionTitles.enable_cache_gzip,
                 category: 'Page Cache',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -1846,7 +1959,7 @@
                 tip: 'Clearing cache removes both .html and .html.gz files atomically.'
             },
             enable_mobile_cache: {
-                title: 'Separate Cache Files for Mobile Devices',
+                title: optionTitles.enable_mobile_cache,
                 category: 'Page Cache',
                 impact: 'Medium Impact · Conditional',
                 impactType: 'optional',
@@ -1861,7 +1974,7 @@
                 tip: 'When enabled, cache preloading warms both desktop and mobile variants automatically.'
             },
             enable_browser_cache: {
-                title: 'Enable Browser Caching (.htaccess)',
+                title: optionTitles.enable_browser_cache,
                 category: 'Page Cache',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -1876,7 +1989,7 @@
                 tip: 'On Nginx servers, copy the Nginx snippet displayed in this section into your server block instead.'
             },
             enable_htaccess_gzip: {
-                title: 'Enable Server Gzip & Brotli Compression (.htaccess)',
+                title: optionTitles.enable_htaccess_gzip,
                 category: 'Page Cache',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -1891,7 +2004,7 @@
                 tip: 'FastLayer automatically backs up .htaccess before writing and removes its directives on deactivation.'
             },
             enable_youtube_facade: {
-                title: 'Replace YouTube Iframes with Preview Facade',
+                title: optionTitles.enable_youtube_facade,
                 category: 'Media',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -1906,7 +2019,7 @@
                 tip: 'Preconnects to YouTube on pointer hover so video playback starts immediately on click.'
             },
             enable_image_dimensions: {
-                title: 'Add Missing Image Dimensions (Zero CLS)',
+                title: optionTitles.enable_image_dimensions,
                 category: 'Media',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -1921,7 +2034,7 @@
                 tip: 'Never stores transients in wp_options and caps filesystem lookups at 50 per page.'
             },
             enable_lazyload_bg_images: {
-                title: 'Lazy Load CSS Background Images',
+                title: optionTitles.enable_lazyload_bg_images,
                 category: 'Media',
                 impact: 'Medium Impact · Recommended',
                 impactType: 'recommended',
@@ -1936,7 +2049,7 @@
                 tip: 'Add class names or image filenames to Lazy Load Exclusions if an above-the-fold background should load immediately.'
             },
             enable_js_delay_inline: {
-                title: 'Delay Raw HTML Third-Party Scripts',
+                title: optionTitles.enable_js_delay_inline,
                 category: 'JS Optimization',
                 impact: 'High Impact · Test Layout',
                 impactType: 'caution',
@@ -1951,7 +2064,7 @@
                 tip: 'Requires Enable Smart JS Delay to be turned on.'
             },
             enable_google_fonts_local: {
-                title: 'Self-Host Google Fonts Locally',
+                title: optionTitles.enable_google_fonts_local,
                 category: 'Fonts',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -1966,7 +2079,7 @@
                 tip: 'The local fonts folder survives normal page cache clears and is removed automatically on uninstall.'
             },
             enable_rucss_external: {
-                title: 'Prune Local External Stylesheets (RUCSS)',
+                title: optionTitles.enable_rucss_external,
                 category: 'HTML & CSS',
                 impact: 'Medium Impact · Test Layout',
                 impactType: 'caution',
@@ -1981,7 +2094,7 @@
                 tip: 'Requires Smart Unused CSS Engine (RUCSS) to be enabled.'
             },
             enable_cloudflare_addon: {
-                title: 'Enable Cloudflare Automatic Cache Purge',
+                title: optionTitles.enable_cloudflare_addon,
                 category: 'Add-ons',
                 impact: 'High Impact · Conditional',
                 impactType: 'optional',
@@ -1996,7 +2109,7 @@
                 tip: 'Non-blocking 3-second timeout ensures post saves never stall if Cloudflare API is slow.'
             },
             enable_varnish_addon: {
-                title: 'Enable Varnish HTTP PURGE Sync',
+                title: optionTitles.enable_varnish_addon,
                 category: 'Add-ons',
                 impact: 'High Impact · Conditional',
                 impactType: 'optional',
@@ -2011,7 +2124,7 @@
                 tip: 'Ensure your Varnish VCL permits PURGE requests from localhost.'
             },
             enable_speculation_rules: {
-                title: 'Enable Browser Speculation Rules',
+                title: optionTitles.enable_speculation_rules,
                 category: 'Add-ons',
                 impact: 'Medium Impact · Recommended',
                 impactType: 'recommended',
@@ -2026,7 +2139,7 @@
                 tip: 'Checkout, cart, my-account, admin, and logout URLs are automatically excluded.'
             },
             cache_expiration: {
-                title: 'Cache Expiration (Hours)',
+                title: optionTitles.cache_expiration,
                 category: 'Page Cache',
                 impact: 'Safe · Configurable',
                 impactType: 'safe',
@@ -2041,7 +2154,7 @@
                 tip: 'WordPress security nonces expire after 12–24 hours. If your pages have public AJAX forms without dynamic nonce refresh, keep Cache Expiration at 10 or 12 hours.'
             },
             enable_preload: {
-                title: 'Enable Cache Preloading',
+                title: optionTitles.enable_preload,
                 category: 'Page Cache',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2056,7 +2169,7 @@
                 tip: 'Preloading runs in throttled background batches via WP-Cron so it will not spike CPU usage on shared hosting.'
             },
             enable_instant_click: {
-                title: 'Enable Instant Click (0ms Navigation)',
+                title: optionTitles.enable_instant_click,
                 category: 'Speculative Loading',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2073,7 +2186,7 @@
 
             /* ===================== HTML TAB ===================== */
             enable_minify: {
-                title: 'Enable HTML Minification',
+                title: optionTitles.enable_minify,
                 category: 'HTML Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -2088,7 +2201,7 @@
                 tip: 'HTML minification runs only once when the page is cached, meaning zero extra CPU overhead on subsequent cached visits.'
             },
             enable_html_remove_comments: {
-                title: 'Remove HTML Comments',
+                title: optionTitles.enable_html_remove_comments,
                 category: 'HTML Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'safe',
@@ -2103,7 +2216,7 @@
                 tip: 'If your site relies on Gutenberg block comment delimiters at runtime, keep "Preserve Gutenberg Block Comments" enabled below.'
             },
             enable_html_remove_whitespace: {
-                title: 'Remove HTML Whitespace',
+                title: optionTitles.enable_html_remove_whitespace,
                 category: 'HTML Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'safe',
@@ -2118,7 +2231,7 @@
                 tip: 'Inline `<code>` and `<pre>` blocks are automatically isolated before whitespace collapsing so code snippets never lose formatting.'
             },
             enable_html_preserve_gutenberg_comments: {
-                title: 'Preserve Gutenberg Block Comments',
+                title: optionTitles.enable_html_preserve_gutenberg_comments,
                 category: 'HTML Optimization',
                 impact: 'Safe · Compatibility',
                 impactType: 'safe',
@@ -2135,7 +2248,7 @@
 
             /* ===================== CSS TAB ===================== */
             enable_minify_css: {
-                title: 'Minify CSS Files',
+                title: optionTitles.enable_minify_css,
                 category: 'CSS Optimization',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2150,7 +2263,7 @@
                 tip: 'If a specific plugin stylesheet already uses non-standard CSS hacks and breaks when minified, add its path under "Excluded CSS Files" below.'
             },
             enable_css_delivery: {
-                title: 'Optimize CSS Delivery',
+                title: optionTitles.enable_css_delivery,
                 category: 'CSS Optimization',
                 impact: 'High Impact · Core Web Vitals',
                 impactType: 'recommended',
@@ -2165,7 +2278,7 @@
                 tip: 'If you notice a brief Flash of Unstyled Content (FOUC) on first load, enable "Auto Critical CSS Generator" or exclude your main header stylesheet in "Excluded CSS Files".'
             },
             enable_css_remove_unused: {
-                title: 'Remove Unused CSS',
+                title: optionTitles.enable_css_remove_unused,
                 category: 'CSS Optimization',
                 impact: 'High Impact · Advanced',
                 impactType: 'advanced',
@@ -2180,7 +2293,7 @@
                 tip: 'Always test interactive popups, mobile menus, and sliders in an Incognito window after enabling Unused CSS removal.'
             },
             enable_smart_gutenberg_css_optimization: {
-                title: 'Smart Gutenberg CSS Optimization',
+                title: optionTitles.enable_smart_gutenberg_css_optimization,
                 category: 'CSS Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -2195,7 +2308,7 @@
                 tip: 'If a page uses even a single core Gutenberg block, FastLayer automatically keeps the block library CSS active for that page.'
             },
             enable_google_fonts_display: {
-                title: 'Optimize Google Fonts Display',
+                title: optionTitles.enable_google_fonts_display,
                 category: 'Fonts & CSS',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -2210,7 +2323,7 @@
                 tip: 'Fixes the PageSpeed audit "Ensure text remains visible during webfont load" with zero visual regressions.'
             },
             enable_css_combine: {
-                title: 'Combine CSS Files',
+                title: optionTitles.enable_css_combine,
                 category: 'CSS Optimization',
                 impact: 'Advanced · HTTP/1.1 & Small Sites',
                 impactType: 'advanced',
@@ -2225,7 +2338,7 @@
                 tip: 'If combining CSS changes cascade priority on a complex theme, leave Combine CSS off and keep Minify CSS + Optimize CSS Delivery enabled.'
             },
             enable_css_remove_comments: {
-                title: 'Remove CSS Comments',
+                title: optionTitles.enable_css_remove_comments,
                 category: 'CSS Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'safe',
@@ -2240,7 +2353,7 @@
                 tip: 'Completely safe for all browsers; CSS comments have no runtime effect on styling.'
             },
             enable_css_inline: {
-                title: 'Inline Critical CSS',
+                title: optionTitles.enable_css_inline,
                 category: 'CSS Optimization',
                 impact: 'High Impact · FCP & LCP',
                 impactType: 'recommended',
@@ -2255,7 +2368,7 @@
                 tip: 'Pair with "Auto Critical CSS Generator" or paste your own rules in "Custom Critical CSS" below.'
             },
             enable_critical_css: {
-                title: 'Enable Critical CSS',
+                title: optionTitles.enable_critical_css,
                 category: 'CSS Optimization',
                 impact: 'High Impact · Core Web Vitals',
                 impactType: 'recommended',
@@ -2270,7 +2383,7 @@
                 tip: 'Use the "Generate Critical CSS Sample" button below to automatically extract your homepage\'s foundational header and hero rules.'
             },
             enable_auto_critical_css: {
-                title: 'Auto Critical CSS Generator (Lighthouse 100)',
+                title: optionTitles.enable_auto_critical_css,
                 category: 'CSS Optimization',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2285,7 +2398,7 @@
                 tip: 'If you also paste custom rules into "Custom Critical CSS", your custom rules take priority.'
             },
             enable_rucss: {
-                title: 'Smart Unused CSS Engine (RUCSS)',
+                title: optionTitles.enable_rucss,
                 category: 'CSS Optimization',
                 impact: 'High Impact · Advanced',
                 impactType: 'advanced',
@@ -2300,7 +2413,7 @@
                 tip: 'If a mobile menu or modal class is added dynamically by JavaScript after click, add its class prefix into "RUCSS Exclusions" right below.'
             },
             rucss_exclusions: {
-                title: 'RUCSS Exclusions (Preserve Dynamic Selectors)',
+                title: optionTitles.rucss_exclusions,
                 category: 'CSS Optimization',
                 impact: 'Compatibility · Exclusions',
                 impactType: 'safe',
@@ -2323,7 +2436,7 @@
                 tip: 'You can enter partial keywords like `swiper-` or `popup`—any CSS rule containing that fragment will be safely preserved.'
             },
             critical_css_custom: {
-                title: 'Custom Critical CSS',
+                title: optionTitles.critical_css_custom,
                 category: 'CSS Optimization',
                 impact: 'Advanced · Custom Input',
                 impactType: 'safe',
@@ -2338,7 +2451,7 @@
                 tip: 'Keep Custom Critical CSS under 30KB so your HTML document remains lightweight.'
             },
             exclude_css_files: {
-                title: 'Excluded CSS Files',
+                title: optionTitles.exclude_css_files,
                 category: 'CSS Optimization',
                 impact: 'Compatibility · Exclusions',
                 impactType: 'safe',
@@ -2363,7 +2476,7 @@
 
             /* ===================== FONTS TAB ===================== */
             enable_google_fonts_preconnect: {
-                title: 'Preconnect to Google Fonts (fonts.gstatic.com)',
+                title: optionTitles.enable_google_fonts_preconnect,
                 category: 'Fonts & Typography',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2378,7 +2491,7 @@
                 tip: 'Google PageSpeed Insights specifically checks for `crossorigin` on `fonts.gstatic.com`—FastLayer includes it automatically.'
             },
             enable_elementor_icon_font_swap: {
-                title: 'Enforce font-display: swap on Elementor & Font Awesome Icons',
+                title: optionTitles.enable_elementor_icon_font_swap,
                 category: 'Fonts & Typography',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2393,7 +2506,7 @@
                 tip: 'For even better performance in Elementor, enable Elementor -> Settings -> Features -> "Inline Font Icons".'
             },
             enable_local_font_display_swap: {
-                title: 'Auto-Inject font-display: swap for All @font-face Rules',
+                title: optionTitles.enable_local_font_display_swap,
                 category: 'Fonts & Typography',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -2408,7 +2521,7 @@
                 tip: 'Prevents the "Flash of Invisible Text" (FOIT) where browsers hide headings for up to 3 seconds on slow mobile connections.'
             },
             enable_preload_fonts: {
-                title: 'Enable Critical Webfont Preloading',
+                title: optionTitles.enable_preload_fonts,
                 category: 'Fonts & Typography',
                 impact: 'High Impact · Core Web Vitals',
                 impactType: 'recommended',
@@ -2423,7 +2536,7 @@
                 tip: 'Only preload fonts that are actually used above the fold. Preloading more than 4 font files can compete with your LCP hero image for bandwidth.'
             },
             preload_fonts_list: {
-                title: 'Font URLs to Preload (One URL per line)',
+                title: optionTitles.preload_fonts_list,
                 category: 'Fonts & Typography',
                 impact: 'High Impact · Custom Input',
                 impactType: 'recommended',
@@ -2442,7 +2555,7 @@
                 tip: 'Always prefer `.woff2` files over `.ttf` or `.otf`—WOFF2 is 30%+ smaller and supported by all modern browsers.'
             },
             enable_disable_dashicons: {
-                title: 'Disable Dashicons for Public Visitors',
+                title: optionTitles.enable_disable_dashicons,
                 category: 'Fonts & Typography',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -2459,7 +2572,7 @@
 
             /* ===================== JS TAB ===================== */
             enable_minify_js: {
-                title: 'Minify JavaScript Files',
+                title: optionTitles.enable_minify_js,
                 category: 'JavaScript Optimization',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2474,7 +2587,7 @@
                 tip: 'If a custom script fails after minification due to missing semicolons, add its path in "Excluded JavaScript Files" below.'
             },
             exclude_js_files: {
-                title: 'Excluded JavaScript Files (From Minify & Combine)',
+                title: optionTitles.exclude_js_files,
                 category: 'JavaScript Optimization',
                 impact: 'Compatibility · Exclusions',
                 impactType: 'safe',
@@ -2497,7 +2610,7 @@
                 tip: 'Click "+ Insert into Field" on any card above to append those exclusions directly into the box!'
             },
             enable_js_combine: {
-                title: 'Combine JavaScript Files',
+                title: optionTitles.enable_js_combine,
                 category: 'JavaScript Optimization',
                 impact: 'Advanced · Caution',
                 impactType: 'advanced',
@@ -2512,7 +2625,7 @@
                 tip: 'FastLayer automatically disables JS Combine when Defer JS is enabled to prevent dependency order conflicts.'
             },
             enable_js_remove_comments: {
-                title: 'Remove JavaScript Comments',
+                title: optionTitles.enable_js_remove_comments,
                 category: 'JavaScript Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'safe',
@@ -2527,7 +2640,7 @@
                 tip: 'URLs containing `http://` or `https://` inside strings are safely protected and never mistaken for `//` comments.'
             },
             enable_js_defer: {
-                title: 'Defer JavaScript Loading',
+                title: optionTitles.enable_js_defer,
                 category: 'JavaScript Optimization',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2542,7 +2655,7 @@
                 tip: 'If an inline script on your page calls `jQuery(...)` immediately before deferred scripts run, add `jquery.min.js` to "Excluded JavaScript Files (Defer)" below or enable "Safe Mode".'
             },
             enable_js_async: {
-                title: 'Load JavaScript Asynchronously',
+                title: optionTitles.enable_js_async,
                 category: 'JavaScript Optimization',
                 impact: 'Advanced · Optional',
                 impactType: 'advanced',
@@ -2557,7 +2670,7 @@
                 tip: 'Leave Async OFF if you already use Defer JavaScript Loading + Smart JS Delay.'
             },
             exclude_js_defer: {
-                title: 'Excluded JavaScript Files (From Defer / Async)',
+                title: optionTitles.exclude_js_defer,
                 category: 'JavaScript Optimization',
                 impact: 'Compatibility · Exclusions',
                 impactType: 'safe',
@@ -2580,7 +2693,7 @@
                 tip: 'Click "+ Insert into Field" on any example above to add those compatibility exclusions with 1 click!'
             },
             enable_js_safe_mode: {
-                title: 'JavaScript Safe Mode',
+                title: optionTitles.enable_js_safe_mode,
                 category: 'JavaScript Optimization',
                 impact: 'Safe · Compatibility',
                 impactType: 'safe',
@@ -2595,7 +2708,7 @@
                 tip: 'For maximum PageSpeed scores (95–100), try keeping Safe Mode OFF and using targeted exclusions in "Smart Delay Exclusions" instead.'
             },
             enable_js_smart_delay: {
-                title: 'Enable Smart JS Delay (Interaction Trigger)',
+                title: optionTitles.enable_js_smart_delay,
                 category: 'JavaScript Optimization',
                 impact: 'Maximum Speed · Recommended',
                 impactType: 'recommended',
@@ -2610,7 +2723,7 @@
                 tip: 'If a header mobile menu, hero slider, or dark-mode toggle needs two clicks to open on mobile, add its script keyword to "Smart Delay Exclusions" below!'
             },
             smart_js_delay_timeout: {
-                title: 'Smart Delay Timeout Fallback (ms)',
+                title: optionTitles.smart_js_delay_timeout,
                 category: 'JavaScript Optimization',
                 impact: 'Safe · Configurable',
                 impactType: 'safe',
@@ -2625,7 +2738,7 @@
                 tip: 'Keep the timeout between 4000ms and 8000ms so analytics tags still record visits from users who land on a page and read without scrolling immediately.'
             },
             smart_js_delay_exclusions: {
-                title: 'Smart Delay Exclusions (Never Delay These Scripts)',
+                title: optionTitles.smart_js_delay_exclusions,
                 category: 'JavaScript Optimization',
                 impact: 'Compatibility · Exclusions',
                 impactType: 'safe',
@@ -2648,7 +2761,7 @@
                 tip: 'Click "+ Insert into Field" on any example card above to instantly add those patterns to your Smart Delay Exclusions!'
             },
             enable_js_smart_delay_debug: {
-                title: 'Smart JS Delay Debug Mode',
+                title: optionTitles.enable_js_smart_delay_debug,
                 category: 'JavaScript Optimization',
                 impact: 'Developer Tool · Diagnostics',
                 impactType: 'advanced',
@@ -2665,7 +2778,7 @@
 
             /* ===================== MEDIA TAB ===================== */
             enable_webp: {
-                title: 'Convert Images to WebP Format',
+                title: optionTitles.enable_webp,
                 category: 'Media Optimization',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2680,7 +2793,7 @@
                 tip: 'After enabling, scroll down to "Bulk WebP Generation" to convert your existing Media Library images in safe background batches.'
             },
             enable_image_delivery: {
-                title: 'Improve Image Delivery',
+                title: optionTitles.enable_image_delivery,
                 category: 'Media Optimization',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2695,7 +2808,7 @@
                 tip: 'Explicit `width` and `height` attributes allow the browser to reserve the exact aspect-ratio box before the image loads, eliminating layout jumps.'
             },
             webp_quality: {
-                title: 'WebP Quality (50–100)',
+                title: optionTitles.webp_quality,
                 category: 'Media Optimization',
                 impact: 'Safe · Configurable',
                 impactType: 'safe',
@@ -2710,7 +2823,7 @@
                 tip: 'PageSpeed Insights tests images against a quality-85 benchmark—setting WebP Quality to 80 guarantees you pass Google\'s compression audit.'
             },
             enable_progressive_image_loading: {
-                title: 'Enable Progressive Image Loading',
+                title: optionTitles.enable_progressive_image_loading,
                 category: 'Media Optimization',
                 impact: 'Visual Polish · Optional',
                 impactType: 'safe',
@@ -2725,7 +2838,7 @@
                 tip: 'Your primary above-the-fold LCP image is automatically excluded from LQIP placeholders so it paints at 100% sharpness immediately.'
             },
             enable_lqip_placeholders: {
-                title: 'Generate LQIP Placeholders',
+                title: optionTitles.enable_lqip_placeholders,
                 category: 'Media Optimization',
                 impact: 'Safe · Recommended with LQIP',
                 impactType: 'safe',
@@ -2740,7 +2853,7 @@
                 tip: 'Placeholders take virtually zero disk space (<1KB per image).'
             },
             lqip_width: {
-                title: 'LQIP Width (Pixels)',
+                title: optionTitles.lqip_width,
                 category: 'Media Optimization',
                 impact: 'Safe · Configurable',
                 impactType: 'safe',
@@ -2755,7 +2868,7 @@
                 tip: 'Changes apply to newly uploaded or bulk-regenerated images.'
             },
             lqip_quality: {
-                title: 'LQIP Quality (1–50)',
+                title: optionTitles.lqip_quality,
                 category: 'Media Optimization',
                 impact: 'Safe · Configurable',
                 impactType: 'safe',
@@ -2770,7 +2883,7 @@
                 tip: 'Lower values keep inline or preloaded placeholders tiny.'
             },
             lqip_blur_intensity: {
-                title: 'Placeholder Blur Strength (px)',
+                title: optionTitles.lqip_blur_intensity,
                 category: 'Media Optimization',
                 impact: 'Safe · Visual Tuning',
                 impactType: 'safe',
@@ -2785,7 +2898,7 @@
                 tip: 'Set to `0` if you prefer a pixelated retro-reveal without Gaussian blur.'
             },
             lqip_fade_duration: {
-                title: 'Placeholder Fade Duration (ms)',
+                title: optionTitles.lqip_fade_duration,
                 category: 'Media Optimization',
                 impact: 'Safe · Visual Tuning',
                 impactType: 'safe',
@@ -2800,7 +2913,7 @@
                 tip: 'Set to `0` for an instant swap with no fade animation.'
             },
             enable_smart_lcp_optimization: {
-                title: 'Enable Smart LCP Optimization',
+                title: optionTitles.enable_smart_lcp_optimization,
                 category: 'Core Web Vitals · LCP',
                 impact: 'Maximum Impact · Recommended',
                 impactType: 'recommended',
@@ -2815,7 +2928,7 @@
                 tip: 'Logos, avatars, and tiny icons (<100px) are automatically ignored so only the true large hero/featured image gets `fetchpriority="high"`.'
             },
             enable_lcp_preload: {
-                title: 'Enable LCP Preload Hint',
+                title: optionTitles.enable_lcp_preload,
                 category: 'Core Web Vitals · LCP',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2830,7 +2943,7 @@
                 tip: 'FastLayer guarantees at most ONE LCP image preload per page so bandwidth is never diluted.'
             },
             enable_lcp_hero_background: {
-                title: 'Enable Hero Background LCP Support',
+                title: optionTitles.enable_lcp_hero_background,
                 category: 'Core Web Vitals · LCP',
                 impact: 'High Impact · Elementor & Builders',
                 impactType: 'recommended',
@@ -2845,7 +2958,7 @@
                 tip: 'Background images hidden inside CSS files are normally discovered very late by the browser; preloading them in `<head>` often cuts LCP by 800ms–1,500ms!'
             },
             enable_lcp_debug_mode: {
-                title: 'Smart LCP Debug Mode',
+                title: optionTitles.enable_lcp_debug_mode,
                 category: 'Core Web Vitals · Diagnostics',
                 impact: 'Developer Tool · Diagnostics',
                 impactType: 'advanced',
@@ -2860,7 +2973,7 @@
                 tip: 'After enabling, visit your homepage once in an Incognito window and refresh this Media settings tab to see the full detection report table.'
             },
             enable_bulk_webp_generation: {
-                title: 'Enable Bulk WebP Generation',
+                title: optionTitles.enable_bulk_webp_generation,
                 category: 'Media Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'safe',
@@ -2875,7 +2988,7 @@
                 tip: 'Original `.jpg` and `.png` files are never deleted—FastLayer creates sibling `.webp` files right next to them.'
             },
             enable_lazyload: {
-                title: 'Enable Lazy Loading for Images',
+                title: optionTitles.enable_lazyload,
                 category: 'Media Optimization',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2890,7 +3003,7 @@
                 tip: 'FastLayer automatically skips lazy-loading on images that have `no-lazy`, `skip-lazy`, `eager`, or `data-no-lazy` attributes.'
             },
             enable_lazyload_iframes: {
-                title: 'Enable Lazy Loading for Iframes',
+                title: optionTitles.enable_lazyload_iframes,
                 category: 'Media Optimization',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2905,7 +3018,7 @@
                 tip: 'Replaces heavy initial iframe network requests with native/intersection lazy loading.'
             },
             enable_lazyload_videos: {
-                title: 'Enable Lazy Loading for Videos',
+                title: optionTitles.enable_lazyload_videos,
                 category: 'Media Optimization',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -2922,7 +3035,7 @@
 
             /* ===================== CDN TAB ===================== */
             enable_cdn: {
-                title: 'Enable CDN Replacement (Static Assets)',
+                title: optionTitles.enable_cdn,
                 category: 'CDN & Edge Delivery',
                 impact: 'High Impact · Global Speed',
                 impactType: 'recommended',
@@ -2937,7 +3050,7 @@
                 tip: 'If you use Cloudflare full-domain proxy (Orange Cloud on your root domain), you do not need a separate CDN CNAME here unless you use a dedicated static subdomain.'
             },
             cdn_cname: {
-                title: 'CDN Hostname / CNAME',
+                title: optionTitles.cdn_cname,
                 category: 'CDN & Edge Delivery',
                 impact: 'Custom Input · CDN Endpoint',
                 impactType: 'safe',
@@ -2960,7 +3073,7 @@
                 tip: 'Click "+ Insert into Field" on a template above, replace with your real hostname, and verify that opening a CSS file on that hostname returns HTTP 200.'
             },
             enable_imagekit_cdn: {
-                title: 'Enable ImageKit for Image Delivery',
+                title: optionTitles.enable_imagekit_cdn,
                 category: 'ImageKit Real-Time CDN',
                 impact: 'Maximum Media Speed · Recommended',
                 impactType: 'recommended',
@@ -2975,7 +3088,7 @@
                 tip: 'When ImageKit CDN is active, FastLayer automatically coordinates local WebP rules so images are never double-processed.'
             },
             imagekit_endpoint: {
-                title: 'ImageKit URL Endpoint',
+                title: optionTitles.imagekit_endpoint,
                 category: 'ImageKit Real-Time CDN',
                 impact: 'Required for ImageKit',
                 impactType: 'recommended',
@@ -2990,7 +3103,7 @@
                 tip: 'After saving your endpoint, click the "Test CDN URL" button on this screen to verify a live HTTP 200 connection with ImageKit edge servers.'
             },
             imagekit_origin_path_mode: {
-                title: 'ImageKit Origin Path Mode',
+                title: optionTitles.imagekit_origin_path_mode,
                 category: 'ImageKit Real-Time CDN',
                 impact: 'Configuration · Origin Mapping',
                 impactType: 'safe',
@@ -3009,7 +3122,7 @@
                 tip: 'Check the "Live URL Transformation Preview" box right below this dropdown—it updates in real time as you switch modes!'
             },
             imagekit_auto_quality: {
-                title: 'Auto Quality Compression (q-auto)',
+                title: optionTitles.imagekit_auto_quality,
                 category: 'ImageKit Transformations',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -3024,7 +3137,7 @@
                 tip: 'Reduces image weight by an additional 25%–40% even on images that were already compressed before upload.'
             },
             imagekit_auto_format: {
-                title: 'Auto Format Delivery (WebP / AVIF)',
+                title: optionTitles.imagekit_auto_format,
                 category: 'ImageKit Transformations',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -3039,7 +3152,7 @@
                 tip: 'Requires zero extra storage on your WordPress hosting server.'
             },
             imagekit_auto_format_mode: {
-                title: 'Auto Format Mode (f-auto vs. fm-auto)',
+                title: optionTitles.imagekit_auto_format_mode,
                 category: 'ImageKit Transformations',
                 impact: 'Safe · Configurable',
                 impactType: 'recommended',
@@ -3054,7 +3167,7 @@
                 tip: 'Watch the Live URL Preview box above to see the exact query string generated.'
             },
             imagekit_max_oversize_ratio: {
-                title: 'Max Oversize Ratio (1.0 – 3.0)',
+                title: optionTitles.imagekit_max_oversize_ratio,
                 category: 'ImageKit Transformations',
                 impact: 'Bandwidth Saver · Recommended',
                 impactType: 'safe',
@@ -3069,7 +3182,7 @@
                 tip: 'Set to `1.2` for aggressive mobile data savings, or `2.0` for ultra-crisp 2x Retina photography sites.'
             },
             imagekit_runtime_correction: {
-                title: 'Runtime Width Correction (WP_DEBUG)',
+                title: optionTitles.imagekit_runtime_correction,
                 category: 'ImageKit Diagnostics',
                 impact: 'Developer Tool · Optional',
                 impactType: 'advanced',
@@ -3084,7 +3197,7 @@
                 tip: 'Works alongside the Frontend Image Inspection HUD Overlay below.'
             },
             imagekit_debug_overlay: {
-                title: 'Frontend Image Inspection HUD Overlay (WP_DEBUG)',
+                title: optionTitles.imagekit_debug_overlay,
                 category: 'ImageKit Diagnostics',
                 impact: 'Developer Tool · Diagnostics',
                 impactType: 'advanced',
@@ -3101,7 +3214,7 @@
 
             /* ===================== ADVANCED TAB ===================== */
             exclude_urls: {
-                title: 'Never Cache URLs (One per line)',
+                title: optionTitles.exclude_urls,
                 category: 'Advanced Cache Rules',
                 impact: 'Compatibility · Exclusions',
                 impactType: 'safe',
@@ -3124,7 +3237,7 @@
                 tip: 'Click "+ Insert into Field" on any example above to add those URL patterns directly into the box!'
             },
             exclude_cookies: {
-                title: 'Never Cache Cookies (One per line)',
+                title: optionTitles.exclude_cookies,
                 category: 'Advanced Cache Rules',
                 impact: 'Compatibility · Exclusions',
                 impactType: 'safe',
@@ -3143,7 +3256,7 @@
                 tip: 'Do NOT add analytics cookies like `_ga` or `_fbp` here—those cookies exist on every visitor and would disable caching site-wide!'
             },
             exclude_user_agents: {
-                title: 'Never Cache User Agents (One per line)',
+                title: optionTitles.exclude_user_agents,
                 category: 'Advanced Cache Rules',
                 impact: 'Compatibility · Exclusions',
                 impactType: 'safe',
@@ -3158,7 +3271,7 @@
                 tip: 'Do not exclude `Googlebot` or `Mozilla`—search engines should always receive your fastest cached pages!'
             },
             debug_mode: {
-                title: 'Enable Debug Mode',
+                title: optionTitles.debug_mode,
                 category: 'Advanced Diagnostics',
                 impact: 'Developer Tool · Diagnostics',
                 impactType: 'advanced',
@@ -3175,7 +3288,7 @@
 
             /* ===================== SCRIPT MANAGER & HEARTBEAT TAB ===================== */
             heartbeat_control: {
-                title: 'Heartbeat Behavior (Global)',
+                title: optionTitles.heartbeat_control,
                 category: 'Heartbeat API Control',
                 impact: 'Server CPU Saver · Recommended',
                 impactType: 'recommended',
@@ -3190,7 +3303,7 @@
                 tip: 'Avoid selecting "Disable Completely" if multiple authors edit posts simultaneously or if you use Elementor\'s live editor.'
             },
             heartbeat_frontend_behavior: {
-                title: 'Frontend Heartbeat Behavior',
+                title: optionTitles.heartbeat_frontend_behavior,
                 category: 'Heartbeat API Control',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -3205,7 +3318,7 @@
                 tip: 'If a front-end auction or live-bidding plugin specifically requires Heartbeat on public pages, switch this to "Follow Global Frequency".'
             },
             heartbeat_frequency: {
-                title: 'Heartbeat Interval (Seconds)',
+                title: optionTitles.heartbeat_frequency,
                 category: 'Heartbeat API Control',
                 impact: 'Safe · Configurable',
                 impactType: 'safe',
@@ -3220,7 +3333,7 @@
                 tip: 'This setting takes effect whenever Heartbeat Behavior is set to "Reduce Frequency".'
             },
             enable_script_manager: {
-                title: 'Enable Asset Script Manager',
+                title: optionTitles.enable_script_manager,
                 category: 'Asset CleanUp & Dequeue',
                 impact: 'Advanced · Bloat Removal',
                 impactType: 'advanced',
@@ -3235,7 +3348,7 @@
                 tip: 'Strip the trailing `-js` or `-css` from the HTML `id` attribute when entering a handle name below.'
             },
             disabled_scripts_list: {
-                title: 'Disabled Script Handles (One per line)',
+                title: optionTitles.disabled_scripts_list,
                 category: 'Asset CleanUp & Dequeue',
                 impact: 'Advanced · Custom Input',
                 impactType: 'advanced',
@@ -3254,7 +3367,7 @@
                 tip: 'Inspect your page source (`Ctrl+U`), find `<script id="example-handle-js">`, remove the `-js` suffix, and enter `example-handle`.'
             },
             disabled_styles_list: {
-                title: 'Disabled Style Handles (One per line)',
+                title: optionTitles.disabled_styles_list,
                 category: 'Asset CleanUp & Dequeue',
                 impact: 'Advanced · Custom Input',
                 impactType: 'advanced',
@@ -3275,7 +3388,7 @@
 
             /* ===================== WOOCOMMERCE TAB ===================== */
             enable_woocommerce_turbo: {
-                title: 'Enable WooCommerce Turbo Engine',
+                title: optionTitles.enable_woocommerce_turbo,
                 category: 'WooCommerce Optimization',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -3290,7 +3403,7 @@
                 tip: 'Even if WooCommerce is not installed yet, keeping this enabled ensures your store is optimized the moment you activate WooCommerce.'
             },
             wc_disable_cart_fragments: {
-                title: 'Disable Cart Fragments on Non-Shop Pages',
+                title: optionTitles.wc_disable_cart_fragments,
                 category: 'WooCommerce Optimization',
                 impact: 'Huge Speedup · Recommended',
                 impactType: 'recommended',
@@ -3305,7 +3418,7 @@
                 tip: 'Cart fragments automatically remain active on all WooCommerce shop, category, product, cart, and checkout pages.'
             },
             wc_dequeue_styles_non_shop: {
-                title: 'Dequeue WooCommerce Styles on Non-Shop Pages',
+                title: optionTitles.wc_dequeue_styles_non_shop,
                 category: 'WooCommerce Optimization',
                 impact: 'High Impact · Recommended',
                 impactType: 'recommended',
@@ -3320,7 +3433,7 @@
                 tip: 'If you embed a `[products]` shortcode on a custom landing page and notice unstyled product cards, disable this toggle.'
             },
             wc_defer_scripts: {
-                title: 'Defer WooCommerce Scripts on Shop Pages',
+                title: optionTitles.wc_defer_scripts,
                 category: 'WooCommerce Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -3337,7 +3450,7 @@
 
             /* ===================== DATABASE TAB ===================== */
             db_clean_post_revisions: {
-                title: 'Clean Post Revisions',
+                title: optionTitles.db_clean_post_revisions,
                 category: 'Database Optimization',
                 impact: 'Safe · Space Saver',
                 impactType: 'safe',
@@ -3352,7 +3465,7 @@
                 tip: 'Finish any active editing sessions before cleaning revisions if you might want to revert a draft you edited today.'
             },
             db_clean_trashed_posts: {
-                title: 'Clean Trashed Posts',
+                title: optionTitles.db_clean_trashed_posts,
                 category: 'Database Optimization',
                 impact: 'Safe · Cleanup',
                 impactType: 'safe',
@@ -3367,7 +3480,7 @@
                 tip: 'Double-check your Posts -> Trash folder first if you recently trashed something by mistake.'
             },
             db_clean_spam_comments: {
-                title: 'Clean Spam Comments',
+                title: optionTitles.db_clean_spam_comments,
                 category: 'Database Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -3382,7 +3495,7 @@
                 tip: 'Approved and pending moderation comments are never affected.'
             },
             db_clean_auto_drafts: {
-                title: 'Clean Auto Drafts',
+                title: optionTitles.db_clean_auto_drafts,
                 category: 'Database Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -3397,7 +3510,7 @@
                 tip: 'Make sure no author is currently typing in an unsaved "Add New" screen while running this cleanup.'
             },
             db_clean_all_transients: {
-                title: 'Clean All Transients',
+                title: optionTitles.db_clean_all_transients,
                 category: 'Database Optimization',
                 impact: 'Safe · Cache Reset',
                 impactType: 'safe',
@@ -3412,7 +3525,7 @@
                 tip: 'Active FastLayer background batch locks are automatically protected during transient cleanup.'
             },
             db_clean_expired_transients: {
-                title: 'Clean Expired Transients',
+                title: optionTitles.db_clean_expired_transients,
                 category: 'Database Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -3427,7 +3540,7 @@
                 tip: 'Reduces `wp_options` table bloat and speeds up autoloaded option queries.'
             },
             db_clean_oembed_cache: {
-                title: 'Clean oEmbed Cache in Post Metadata',
+                title: optionTitles.db_clean_oembed_cache,
                 category: 'Database Optimization',
                 impact: 'Safe · Space Saver',
                 impactType: 'safe',
@@ -3442,7 +3555,7 @@
                 tip: 'WordPress automatically re-fetches active oEmbed HTML the next time a post with an embed is viewed.'
             },
             db_clean_duplicated_postmeta: {
-                title: 'Clean Duplicated Posts Metadata',
+                title: optionTitles.db_clean_duplicated_postmeta,
                 category: 'Database Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -3457,7 +3570,7 @@
                 tip: 'Shrinking `wp_postmeta` directly speeds up WooCommerce product filtering and admin post searches.'
             },
             db_clean_duplicated_commentmeta: {
-                title: 'Clean Duplicated Comments Metadata',
+                title: optionTitles.db_clean_duplicated_commentmeta,
                 category: 'Database Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'safe',
@@ -3472,7 +3585,7 @@
                 tip: 'Helps keep WooCommerce order notes and review metadata lean.'
             },
             db_clean_duplicated_usermeta: {
-                title: 'Clean Duplicated User Metadata',
+                title: optionTitles.db_clean_duplicated_usermeta,
                 category: 'Database Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'safe',
@@ -3487,7 +3600,7 @@
                 tip: 'Improves login and customer profile query performance.'
             },
             db_clean_duplicated_termmeta: {
-                title: 'Clean Duplicated Term Metadata',
+                title: optionTitles.db_clean_duplicated_termmeta,
                 category: 'Database Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'safe',
@@ -3502,7 +3615,7 @@
                 tip: 'Keeps category and product attribute queries fast.'
             },
             db_clean_orphaned_postmeta: {
-                title: 'Clean Orphaned Posts Metadata',
+                title: optionTitles.db_clean_orphaned_postmeta,
                 category: 'Database Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -3517,7 +3630,7 @@
                 tip: 'Often reclaims megabytes of wasted space on older WordPress installations.'
             },
             db_clean_orphaned_usermeta: {
-                title: 'Clean Orphan User Metadata',
+                title: optionTitles.db_clean_orphaned_usermeta,
                 category: 'Database Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -3532,7 +3645,7 @@
                 tip: 'Cleans up leftover metadata from deleted spam user registrations.'
             },
             db_clean_orphaned_termmeta: {
-                title: 'Clean Orphan Term Metadata',
+                title: optionTitles.db_clean_orphaned_termmeta,
                 category: 'Database Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -3547,7 +3660,7 @@
                 tip: 'Cleans up metadata from deleted product categories and tags.'
             },
             db_clean_orphaned_commentmeta: {
-                title: 'Clean Orphaned Comments Metadata',
+                title: optionTitles.db_clean_orphaned_commentmeta,
                 category: 'Database Optimization',
                 impact: 'Safe · Recommended',
                 impactType: 'recommended',
@@ -3873,33 +3986,33 @@
         var cmdSelectedIndex = 0;
         var cmdFilteredItems = [];
 
-        var CATEGORY_PAGE_MAP = {
-            'Page Cache': 'wp-fastlayer-cache',
-            'Cache Preload': 'wp-fastlayer-cache',
-            'Navigation Speed': 'wp-fastlayer-cache',
-            'HTML Optimization': 'wp-fastlayer-css',
-            'CSS Optimization': 'wp-fastlayer-css',
-            'Fonts Optimization': 'wp-fastlayer-fonts',
-            'JavaScript Optimization': 'wp-fastlayer-js',
-            'Media Optimization': 'wp-fastlayer-media',
-            'CDN Integration': 'wp-fastlayer-cdn',
-            'ImageKit CDN': 'wp-fastlayer-cdn',
-            'Database Cleanup': 'wp-fastlayer-database',
-            'Heartbeat Control': 'wp-fastlayer-tools',
-            'Script Manager': 'wp-fastlayer-tools',
-            'WooCommerce Turbo': 'wp-fastlayer-woocommerce',
-            'Cache Exclusions': 'wp-fastlayer-advanced',
-            'Diagnostics': 'wp-fastlayer-advanced'
+        var CATEGORY_TAB_MAP = {
+            'Page Cache': 'boost',
+            'Cache Preload': 'boost',
+            'Navigation Speed': 'boost',
+            'HTML Optimization': 'boost',
+            'CSS Optimization': 'boost',
+            'Fonts Optimization': 'boost',
+            'JavaScript Optimization': 'boost',
+            'Media Optimization': 'boost',
+            'CDN Integration': 'boost',
+            'ImageKit CDN': 'boost',
+            'Database Cleanup': 'tools',
+            'Heartbeat Control': 'tools',
+            'Script Manager': 'tools',
+            'WooCommerce Turbo': 'boost',
+            'Cache Exclusions': 'rules',
+            'Diagnostics': 'tools'
         };
 
         function buildCommandCatalog() {
             var items = [
                 {
                     key: '__nav_dashboard',
-                    title: 'Open FastLayer Dashboard & Presets',
+                    title: 'Open FastLayer overview',
                     category: 'Quick Action',
                     badge: 'Navigation',
-                    page: 'wp-fastlayer',
+                    tab: 'overview',
                     icon: 'dashicons-dashboard',
                     keywords: 'dashboard home overview presets pagespeed stats cache clear'
                 },
@@ -3908,7 +4021,7 @@
                     title: 'Automatic Scheduled Database Cleanup (Daily / Weekly / Monthly)',
                     category: 'Database Cleanup',
                     badge: 'Pro Automation',
-                    page: 'wp-fastlayer-database',
+                    tab: 'tools',
                     icon: 'dashicons-calendar-alt',
                     keywords: 'schedule cron automatic database cleanup weekly daily monthly'
                 },
@@ -3917,7 +4030,7 @@
                     title: 'Export or Import Configuration Snapshot (JSON)',
                     category: 'Quick Action',
                     badge: 'Backup & Restore',
-                    page: 'wp-fastlayer-import-export',
+                    tab: 'tools',
                     icon: 'dashicons-database-export',
                     keywords: 'backup export import json migrate settings restore'
                 }
@@ -3925,13 +4038,20 @@
 
             Object.keys(OPTION_GUIDES).forEach(function (k) {
                 var g = OPTION_GUIDES[k];
-                var pageSlug = CATEGORY_PAGE_MAP[g.category] || 'wp-fastlayer';
+                var overviewKeys = settings.overview_option_keys || [];
+                var ruleKeys = ['exclude_css_files', 'exclude_js_files', 'exclude_js_defer', 'lazyload_exclusions'];
+                var tabKey = CATEGORY_TAB_MAP[g.category] || 'overview';
+                if (overviewKeys.indexOf(k) !== -1) {
+                    tabKey = 'overview';
+                } else if (ruleKeys.indexOf(k) !== -1) {
+                    tabKey = 'rules';
+                }
                 items.push({
                     key: k,
                     title: g.title || k,
                     category: g.category || 'Setting',
                     badge: g.impact || 'Setting',
-                    page: pageSlug,
+                    tab: tabKey,
                     icon: 'dashicons-admin-settings',
                     keywords: [k, g.title, g.category, g.overview].join(' ').toLowerCase()
                 });
@@ -3946,6 +4066,7 @@
             if (!key || key.indexOf('__') === 0) {
                 return false;
             }
+            if (key === 'enable_rucss') key = 'enable_css_remove_unused';
             var $el = $('#' + key);
             if (!$el.length) {
                 $el = $('[name="fastlayer_options[' + key + ']"]').last();
@@ -3957,6 +4078,21 @@
                 return false;
             }
 
+            var $hiddenRow = $el.closest('[data-wpfl-option-parent][hidden]');
+            if ($hiddenRow.length) {
+                var parent = $hiddenRow.attr('data-wpfl-option-parent');
+                $el = $('[data-high-risk-field="' + parent + '"]').first();
+                if (!$el.length) {
+                    var parentItem = COMMAND_CATALOG.find(function (item) { return item.key === parent; });
+                    if (parentItem && parentItem.tab !== $('[data-wpfl-settings-tab]').attr('data-wpfl-settings-tab')) {
+                        executeCommandItem(parentItem);
+                        return true;
+                    }
+                    return false;
+                }
+            }
+            showBoostPanelFor($el);
+            $el.parents('details').prop('open', true);
             var $container = $el.closest('.wpfl-field, .wpfl-db-card, .wpfl-db-schedule-card');
             if (!$container.length) {
                 $container = $el;
@@ -4031,14 +4167,16 @@
             }
             closeCommandPalette();
 
-            var params = new URLSearchParams(window.location.search);
-            var currentPage = params.get('page') || 'wp-fastlayer';
+            var currentTab = $('[data-wpfl-settings-tab]').attr('data-wpfl-settings-tab') || 'overview';
 
-            if (currentPage === item.page && focusSettingOnCurrentPage(item.key)) {
+            if (currentTab === item.tab && focusSettingOnCurrentPage(item.key)) {
                 return;
             }
 
-            var targetUrl = 'admin.php?page=' + encodeURIComponent(item.page);
+            var targetUrl = $('.wpfl-page-navigation a[data-wpfl-tab="' + item.tab + '"]').attr('href');
+            if (!targetUrl) {
+                return;
+            }
             if (item.key && item.key.indexOf('__') !== 0) {
                 targetUrl += '&wpfl_focus=' + encodeURIComponent(item.key);
             }
@@ -4127,6 +4265,95 @@
                 }
             }
         });
+
+        // Speed boosts: one topic panel at a time. Every control stays in the form.
+        function activateBoostPanel(id) {
+            var $panel = $('[data-wpfl-boost-panels] > .wpfl-boost-panel').filter(function () { return this.id === id; });
+            if (!$panel.length || $panel.hasClass('is-active')) {
+                return false;
+            }
+            $panel.addClass('is-active').siblings('.wpfl-boost-panel').removeClass('is-active');
+            $('.wpfl-boost-tab').each(function () {
+                var selected = this.getAttribute('aria-controls') === id;
+                this.setAttribute('aria-selected', String(selected));
+                this.tabIndex = selected ? 0 : -1;
+                if (selected) {
+                    // Scrolls the tab strip only, never the page.
+                    this.parentNode.scrollLeft = this.offsetLeft - (this.parentNode.clientWidth - this.offsetWidth) / 2;
+                }
+            });
+            try {
+                window.sessionStorage.setItem('wpflBoostPanel', id);
+            } catch (err) {
+                // Storage can be blocked; the panel still opens.
+            }
+            return true;
+        }
+
+        function showBoostPanelFor(el) {
+            return activateBoostPanel($(el).closest('.wpfl-boost-panel').attr('id'));
+        }
+
+        (function () {
+            var $boosts = $('[data-wpfl-boost-panels]');
+            if (!$boosts.length) {
+                return;
+            }
+
+            $boosts.on('click', '.wpfl-boost-tab', function () {
+                activateBoostPanel(this.getAttribute('aria-controls'));
+            });
+
+            $boosts.on('keydown', '.wpfl-boost-tab', function (e) {
+                var $tabs = $boosts.find('.wpfl-boost-tab');
+                var index = $tabs.index(this);
+                var step = document.documentElement.dir === 'rtl' ? -1 : 1;
+                if (e.key === 'ArrowRight') {
+                    index += step;
+                } else if (e.key === 'ArrowLeft') {
+                    index -= step;
+                } else if (e.key === 'Home') {
+                    index = 0;
+                } else if (e.key === 'End') {
+                    index = $tabs.length - 1;
+                } else {
+                    return;
+                }
+                e.preventDefault();
+                $tabs.eq((index + $tabs.length) % $tabs.length).trigger('click').trigger('focus');
+            });
+
+            $boosts.on('change', '.wpfl-v4-boost > .wpfl-option-row input[type="checkbox"]', function () {
+                var $panel = $(this).closest('.wpfl-boost-panel');
+                var $toggles = $panel.find('.wpfl-v4-boost > .wpfl-option-row input[type="checkbox"]');
+                var on = $toggles.filter(':checked').length;
+                var $count = $panel.find('[data-wpfl-boost-count]');
+                $count.text(($count.attr('data-wpfl-boost-count') || '').replace('%1$s', on).replace('%2$s', $toggles.length));
+                $('#' + $panel.attr('id') + '-tab .wpfl-boost-tab-count').text(on);
+            });
+
+            // Reopens the panel in use before a save or reload.
+            try {
+                activateBoostPanel(window.sessionStorage.getItem('wpflBoostPanel'));
+            } catch (err) {
+                // Storage can be blocked; the first panel stays open.
+            }
+        })();
+
+        function openLinkedDisclosure() {
+            if (window.location.hash === '#wpfl-script-manager') {
+                $('details#wpfl-script-manager').prop('open', true);
+            }
+            var target = document.getElementById(window.location.hash.slice(1));
+            if (target) {
+                $(target).parents('details').prop('open', true);
+                if (showBoostPanelFor(target)) {
+                    target.scrollIntoView();
+                }
+            }
+        }
+        openLinkedDisclosure();
+        $(window).on('hashchange', openLinkedDisclosure);
 
         // Auto-focus setting when arriving via ?wpfl_focus=<key>
         (function () {
@@ -4314,207 +4541,99 @@
         })();
 
         // -----------------------------------------------------------------
-        // Beginner Safety Badges ("100% Safe" vs. "Test Layout") on Toggles
+        // Settings dependencies and unsaved changes
         // -----------------------------------------------------------------
         (function () {
-            var CAUTION_KEYS = {
-                enable_css_combine: true,
-                enable_css_remove_unused: true,
-                enable_css_delivery: true,
-                enable_critical_css: true,
-                enable_rucss: true,
-                enable_rucss_external: true,
-                enable_js_combine: true,
-                enable_js_defer: true,
-                enable_js_async: true,
-                enable_js_smart_delay: true,
-                enable_js_delay_inline: true,
-                enable_script_manager: true
-            };
+            var form = document.getElementById('wpfl-tab-settings');
+            if (!form) return;
 
-            $('.wpfl-field .wpfl-toggle').each(function () {
-                var $toggle = $(this);
-                var $label = $toggle.find('.wpfl-toggle-label');
-                if (!$label.length || $label.find('.wpfl-safety-badge').length) {
-                    return;
-                }
-                var $input = $toggle.find('input[type="checkbox"]');
-                var nameAttr = $input.attr('name') || '';
-                var match = nameAttr.match(/\[([^\]]+)\]$/);
-                var key = match ? match[1] : '';
-                var isHighRisk = $input.attr('data-high-risk') === '1' || Boolean(CAUTION_KEYS[key]);
+            var $panel = $(form).closest('.wpfl-settings-content');
+            var $essentials = $panel.find('.wpfl-essentials input[type="checkbox"]');
+            var $status = $panel.find('[data-wpfl-essentials-format]');
+            var $unsaved = $(form).find('.wpfl-unsaved-changes');
+            var $savebar = $(form).find('.wpfl-savebar');
+            var $discard = $(form).find('.wpfl-discard-btn');
+            var saved = $(form).serialize();
+            // Lets CSS hide the save bar until something changes; without JS it stays visible.
+            $savebar.addClass('is-managed');
 
-                if (isHighRisk) {
-                    $label.append(
-                        ' <span class="wpfl-safety-badge wpfl-safety-badge-caution" title="Advanced optimization — check your site layout after enabling">Test Layout</span>'
-                    );
-                } else {
-                    $label.append(
-                        ' <span class="wpfl-safety-badge wpfl-safety-badge-safe" title="100% safe for all WordPress themes and plugins">100% Safe</span>'
-                    );
-                }
-            });
-        })();
-
-        // -----------------------------------------------------------------
-        // Beginner View vs. Pro View Mode Switcher
-        // -----------------------------------------------------------------
-        (function () {
-            var VIEW_STORAGE_KEY = 'fastlayer-admin-view-mode';
-            var $modeSwitch = $('#wpfl-view-mode-switch');
-            if (!$modeSwitch.length) {
-                return;
-            }
-
-            // Tag advanced/technical fields (exclusion textareas, custom code, debug flags, fine-tuning numbers)
-            var PRO_FIELD_KEYS = {
-                cache_expiration: true,
-                enable_html_remove_comments: true,
-                enable_html_remove_whitespace: true,
-                exclude_css_files: true,
-                critical_css_custom: true,
-                rucss_exclusions: true,
-                preload_fonts_list: true,
-                exclude_js_files: true,
-                exclude_js_defer: true,
-                smart_js_delay_timeout: true,
-                smart_js_delay_exclusions: true,
-                enable_js_smart_delay_debug: true,
-                enable_lcp_debug_mode: true,
-                lqip_quality: true,
-                lqip_width: true,
-                lqip_blur_intensity: true,
-                lqip_fade_duration: true,
-                imagekit_origin_path_mode: true,
-                imagekit_auto_format_mode: true,
-                imagekit_max_oversize_ratio: true,
-                imagekit_runtime_correction: true,
-                imagekit_debug_overlay: true,
-                heartbeat_frequency: true,
-                disabled_scripts_list: true,
-                disabled_styles_list: true,
-                exclude_cookies: true,
-                exclude_user_agents: true,
-                debug_mode: true
-            };
-
-            var proCount = 0;
-            $('.wpfl-field').each(function () {
-                var $f = $(this);
-                var $ctrl = $f.find('input[name^="fastlayer_options["], select[name^="fastlayer_options["], textarea[name^="fastlayer_options["]').last();
-                if (!$ctrl.length) {
-                    return;
-                }
-                var m = ($ctrl.attr('name') || '').match(/\[([^\]]+)\]$/);
-                var k = m ? m[1] : '';
-                if (PRO_FIELD_KEYS[k]) {
-                    $f.addClass('wpfl-is-pro-field');
-                    proCount++;
-                }
-            });
-
-            // Hide parent .wpfl-section if all its fields are Pro-only
-            $('.wpfl-section').each(function () {
-                var $sec = $(this);
-                var $fields = $sec.find('.wpfl-field');
-                if ($fields.length > 0 && $fields.length === $fields.filter('.wpfl-is-pro-field').length) {
-                    $sec.addClass('wpfl-is-pro-field');
-                }
-            });
-
-            // Tag developer/diagnostic blocks on Dashboard & Cache screens
-            $('.wpfl-debug-panel, .wpfl-features-section, .wpfl-sidebar-card.wpfl-health-card').each(function () {
-                $(this).addClass('wpfl-is-pro-field');
-                proCount++;
-            });
-
-            // Tag non-active Advanced Rules tab in sidebar nav for Beginner View
-            $('.wpfl-page-navigation a[href*="wp-fastlayer-advanced"]:not(.is-active)').each(function () {
-                $(this).addClass('wpfl-is-pro-nav');
-            });
-
-            var $revealBar = $(
-                '<div class="wpfl-pro-reveal-bar" id="wpfl-pro-reveal-bar">' +
-                    '<div class="wpfl-pro-reveal-text">' +
-                        '<span class="dashicons dashicons-shield-alt" aria-hidden="true"></span>' +
-                        '<span><strong>Beginner View Active:</strong> ' +
-                        (proCount > 0
-                            ? (proCount + ' technical / developer controls on this screen are tucked away so you can focus on essential settings.')
-                            : 'Simplified workspace enabled — advanced exclusions, debug tables & developer tabs are tucked away.') +
-                        '</span>' +
-                    '</div>' +
-                    '<button type="button" class="wpfl-btn wpfl-btn-secondary wpfl-pro-reveal-btn" data-wpfl-switch-to-pro>' +
-                        '<span class="dashicons dashicons-editor-code" aria-hidden="true"></span>' +
-                        '<span>Switch to Pro View</span>' +
-                    '</button>' +
-                '</div>'
-            );
-
-            if ($('.wpfl-page-header').length) {
-                $('.wpfl-page-header').first().after($revealBar);
-            } else if ($('.wpfl-savebar').length) {
-                $('.wpfl-savebar').first().before($revealBar);
-            }
-
-            function getStoredViewMode() {
-                try {
-                    var v = window.localStorage.getItem(VIEW_STORAGE_KEY);
-                    return v === ' beginner' || v === 'beginner' ? 'beginner' : 'pro';
-                } catch (err) {
-                    return 'pro';
-                }
-            }
-
-            function applyViewMode(mode, notifyUser) {
-                var cleanMode = mode === 'beginner' ? 'beginner' : 'pro';
-                $('.wpfl-wrap').attr('data-wpfl-mode', cleanMode);
-                $modeSwitch.find('.wpfl-view-mode-btn').removeClass('is-active');
-                $modeSwitch.find('[data-wpfl-view-mode="' + cleanMode + '"]').addClass('is-active');
-                try {
-                    window.localStorage.setItem(VIEW_STORAGE_KEY, cleanMode);
-                } catch (err) {
-                    // ignore
-                }
-                if (notifyUser && typeof window.wpflShowToast === 'function') {
-                    if (cleanMode === 'beginner') {
-                        window.wpflShowToast(
-                            'Beginner View Active',
-                            proCount > 0
-                                ? (proCount + ' advanced developer / exclusion controls on this screen are now tucked away.')
-                                : 'Simplified view enabled — complex exclusions & developer diagnostics are tucked away.'
-                        );
+            // Counts controls whose value differs from the value the page loaded with.
+            var countChanged = function () {
+                var changed = 0;
+                Array.prototype.forEach.call(form.elements, function (el) {
+                    if (!el.name || el.disabled || el.type === 'hidden' || el.type === 'submit' || el.type === 'button') {
+                        return;
+                    }
+                    if (el.type === 'checkbox' || el.type === 'radio') {
+                        changed += el.checked !== el.defaultChecked ? 1 : 0;
+                    } else if (el.tagName === 'SELECT') {
+                        changed += Array.prototype.some.call(el.options, function (opt) {
+                            return opt.selected !== opt.defaultSelected;
+                        }) ? 1 : 0;
                     } else {
-                        window.wpflShowToast(
-                            'Pro View Unlocked',
-                            'All advanced exclusion rules, custom code editors, and developer diagnostics are now visible.'
-                        );
+                        changed += el.value !== el.defaultValue ? 1 : 0;
+                    }
+                });
+                return changed;
+            };
+
+            var refreshSavebar = function () {
+                var dirty = $(form).serialize() !== saved;
+                var count = dirty ? Math.max(1, countChanged()) : 0;
+                $unsaved.prop('hidden', !dirty);
+                if (dirty) {
+                    var format = count === 1 ? $unsaved.attr('data-one') : $unsaved.attr('data-many');
+                    if (format) {
+                        $unsaved.text(format.replace('%d', count));
                     }
                 }
-            }
+                $savebar.toggleClass('is-dirty', dirty);
+                $discard.prop('hidden', !dirty);
+            };
 
-            applyViewMode(getStoredViewMode(), false);
-
-            $modeSwitch.on('click', '.wpfl-view-mode-btn', function (e) {
-                e.preventDefault();
-                var targetMode = $(this).attr('data-wpfl-view-mode') || 'pro';
-                applyViewMode(targetMode, true);
+            $discard.on('click', function (event) {
+                event.preventDefault();
+                var changedEls = Array.prototype.filter.call(form.elements, function (el) {
+                    if (el.type === 'checkbox' || el.type === 'radio') {
+                        return el.checked !== el.defaultChecked;
+                    }
+                    return el.name && el.type !== 'hidden' && el.tagName !== 'BUTTON' && el.type !== 'submit' && el.value !== el.defaultValue;
+                });
+                form.reset();
+                changedEls.forEach(function (el) {
+                    $(el).trigger('change');
+                });
+                refreshSavebar();
             });
 
-            $(document).on('click', '[data-wpfl-switch-to-pro]', function (e) {
-                e.preventDefault();
-                applyViewMode('pro', true);
+            $panel.on('input change', '[form="wpfl-tab-settings"]', function () {
+                var key = this.getAttribute('data-high-risk-field');
+                if (this.hasAttribute('aria-expanded') && key) {
+                    this.setAttribute('aria-expanded', String(this.checked));
+                    $panel.find('[data-wpfl-option-parent="' + key + '"]').prop('hidden', !this.checked);
+                }
+                if ($status.length) {
+                    var text = $status.attr('data-wpfl-essentials-format')
+                        .replace(/%1\$d/g, $essentials.filter(':checked').length)
+                        .replace(/%2\$d/g, $essentials.length);
+                    $status.text(text);
+                }
+                refreshSavebar();
             });
         })();
 
         // -----------------------------------------------------------------
-        // Cache Analytics & Real-Time Warming Dashboard (NitroPack Style)
+        // Cache analytics and warming status
         // -----------------------------------------------------------------
         (function initWarmupDashboard() {
             var $dash = $('#wpfl-warmup-dashboard');
-            if (!$dash.length) {
+            var config = window.fastLayerAdmin;
+            if (!$dash.length || !config || !config.warmup) {
                 return;
             }
 
+            var strings = config.warmup;
+            var $lastCompleted = $('#wpfl-warmup-last-completed');
             var $startBtn = $('#wpfl-warmup-start-btn');
             var $startText = $('#wpfl-warmup-start-text');
             var $purgeBtn = $('#wpfl-warmup-purge-btn');
@@ -4547,154 +4666,67 @@
                 pollTimer = setTimeout(fetchStatus, delay || 2500);
             }
 
+            function format(template) {
+                var values = Array.prototype.slice.call(arguments, 1);
+                var next = 0;
+                return template.replace(/%%|%(?:(\d+)\$)?s/g, function (token, index) {
+                    if (token === '%%') return '%';
+                    return values[index ? Number(index) - 1 : next++];
+                });
+            }
+
             function updateUI(res) {
-                if (!res || !res.state) {
+                if (!res || !res.view) {
                     return;
                 }
-                var state = res.state;
-                var status = state.status || 'idle';
-                var total = parseInt(state.total, 10) || 0;
-                var processed = parseInt(state.processed, 10) || 0;
-                var failed = parseInt(state.failed, 10) || 0;
-                var firstErrorReason = (state.errors && state.errors.length && state.errors[0].reason) ? state.errors[0].reason : '';
-
-                var discoveredTotal = (res.discovered !== undefined) ? parseInt(res.discovered, 10) : total;
-                var actualCached = (res.cached !== undefined) ? parseInt(res.cached, 10) : (parseInt(res.files, 10) || 0);
-                var remaining = (res.pending !== undefined) ? parseInt(res.pending, 10) : Math.max(0, discoveredTotal - actualCached);
-
+                var view = res.view;
                 var pct = res.percentage;
-                if (pct === undefined) {
-                    pct = (discoveredTotal > 0) ? Math.min(100, Math.round((actualCached / discoveredTotal) * 100)) : 0;
-                }
+                $progressBar.css('width', pct + '%');
+                $pctLabel.text(pct + '%');
+                $coverageLabel.text(format(strings.coverage, pct));
+                $badge.attr('class', 'wpfl-warmup-status-badge ' + view.badge_class);
+                $statusText.text(view.badge);
+                $startBtn.prop('disabled', view.active || !view.automatic);
+                $startText.text(view.button);
+                $headline.text(view.headline);
+                $desc.text(view.description).prop('hidden', !view.description);
+                $lastCompleted.text(view.last_completed).prop('hidden', !view.last_completed);
+                $queueMsg.text(view.queue);
+                $kpiPending.text(res.pending);
+                $kpiCached.text(res.files);
+                $kpiSize.text(res.size_formatted);
 
-                // If all discovered pages are cached, force completion
-                if (discoveredTotal > 0 && actualCached >= discoveredTotal) {
-                    pct = 100;
-                    remaining = 0;
-                    status = 'completed';
-                }
-
-                var isActive = (status === 'queued' || status === 'running');
-
-                // Update Progress bar & labels
-                if ($progressBar.length) {
-                    $progressBar.css('width', pct + '%');
-                }
-                if ($pctLabel.length) {
-                    $pctLabel.text(pct + '%');
-                }
-                if ($coverageLabel.length) {
-                    $coverageLabel.text(pct + '% Cache Coverage');
-                }
-
-                // Update Badge & Status
-                if (isActive) {
-                    $badge.attr('class', 'wpfl-warmup-status-badge is-warming');
-                    $statusText.text(status === 'queued' ? 'Queue Starting...' : 'Warming Pages Live...');
-                    $startBtn.prop('disabled', true);
-                    $startText.text('Warming in Progress...');
-                    $headline.text('Background Preload Warming In Progress');
-                    if (failed > 0 && actualCached === 0) {
-                        $desc.text('Processed ' + processed + ' of ' + (total || discoveredTotal) + ' URLs (0 cached on disk, ' + failed + ' blocked/failed' + (firstErrorReason ? ': ' + firstErrorReason : '') + ').');
-                    } else {
-                        $desc.text('Warmed ' + actualCached + ' of ' + discoveredTotal + ' discovered URLs (' + processed + ' of ' + (total || discoveredTotal) + ' processed). Continuing in background.');
-                    }
-                    $queueMsg.text(remaining + ' URLs queued for warming');
-                    if ($kpiPending.length) {
-                        $kpiPending.text(remaining);
-                    }
-                } else {
-                    $startBtn.prop('disabled', false);
-                    $startText.text('Start Cache Warming');
-                    if (status === 'completed' || pct >= 90) {
-                        $badge.attr('class', 'wpfl-warmup-status-badge is-optimal');
-                        $statusText.text('Fully Optimized & Warm');
-                        $headline.text('Static HTML Cache & Speed Delivery');
-                        $desc.text('All ' + discoveredTotal + ' public pages are cached in high-speed static HTML ready for instant delivery.');
-                        $queueMsg.text('0 pages pending warm-up');
-                        if ($kpiPending.length) {
-                            $kpiPending.text('0');
-                        }
-                        if ($progressBar.length) {
-                            $progressBar.css('width', '100%');
-                        }
-                        if ($pctLabel.length) {
-                            $pctLabel.text('100%');
-                        }
-                        if ($coverageLabel.length) {
-                            $coverageLabel.text('100% Cache Coverage');
-                        }
-                    } else if (actualCached > 0) {
-                        $badge.attr('class', 'wpfl-warmup-status-badge is-partial');
-                        $statusText.text('Partially Warmed');
-                        $headline.text('Static HTML Cache & Speed Delivery');
-                        $desc.text(actualCached + ' of ' + discoveredTotal + ' public pages are cached in high-speed static HTML ready for instant delivery.');
-                        $queueMsg.text(remaining + ' pages pending warm-up');
-                        if ($kpiPending.length) {
-                            $kpiPending.text(remaining);
-                        }
-                    } else if (status === 'failed' || status === 'stopped' || status === 'completed_with_errors') {
-                        $badge.attr('class', 'wpfl-warmup-status-badge is-partial');
-                        $statusText.text(status === 'stopped' ? 'Warming Paused / Stopped' : 'Caching Blocked / Errors');
-                        $headline.text('Static HTML Cache & Speed Delivery');
-                        $desc.text((state.message || 'Pages could not be cached.') + (firstErrorReason ? ' (' + firstErrorReason + ')' : ''));
-                        $queueMsg.text(remaining + ' pages pending warm-up');
-                        if ($kpiPending.length) {
-                            $kpiPending.text(remaining);
-                        }
-                    } else {
-                        $badge.attr('class', 'wpfl-warmup-status-badge is-idle');
-                        $statusText.text('Idle / Ready to Warm');
-                        $queueMsg.text(remaining + ' pages pending warm-up');
-                        if ($kpiPending.length) {
-                            $kpiPending.text(remaining);
-                        }
-                    }
-                }
-
-                if (res.files !== undefined && $kpiCached.length) {
-                    $kpiCached.text(res.files);
-                }
-                if (res.size_formatted && $kpiSize.length) {
-                    $kpiSize.text(res.size_formatted);
-                }
-
-                // Dynamically update Table Row Status Badges
                 if (res.urls && res.urls.length) {
-                    var statusMap = {};
-                    for (var u = 0; u < res.urls.length; u++) {
-                        statusMap[res.urls[u].url] = res.urls[u];
-                    }
+                    var statusMap = Object.create(null);
+                    res.urls.forEach(function (item) {
+                        statusMap[item.url] = item;
+                    });
                     $tableRows.each(function () {
                         var $row = $(this);
-                        var rowUrl = $row.attr('data-url');
-                        if (rowUrl && statusMap[rowUrl]) {
-                            var item = statusMap[rowUrl];
-                            var $statusCell = $row.find('[data-col="status"]');
-                            if (item.is_cached) {
-                                $statusCell.html('<span class="wpfl-badge wpfl-badge-cached"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span> Cached (0ms)</span>');
-                            } else if (item.in_queue) {
-                                $statusCell.html('<span class="wpfl-badge wpfl-badge-queue"><span class="dashicons dashicons-clock" aria-hidden="true"></span> In Queue</span>');
-                            } else {
-                                $statusCell.html('<span class="wpfl-badge wpfl-badge-pending"><span class="dashicons dashicons-marker" aria-hidden="true"></span> Pending</span>');
-                            }
-                        }
+                        var item = statusMap[$row.attr('data-url')];
+                        if (!item) return;
+                        var badgeClass = item.is_excluded ? 'excluded' : (item.is_cached ? 'cached' : (item.in_queue ? 'queue' : 'pending'));
+                        var icon = item.is_excluded ? 'minus' : (item.is_cached ? 'yes-alt' : (item.in_queue ? 'clock' : 'marker'));
+                        var text = item.is_excluded ? strings.excluded : (item.is_cached ? strings.cached : (item.in_queue ? strings.in_queue : strings.pending));
+                        var $statusBadge = $('<span>').addClass('wpfl-badge wpfl-badge-' + badgeClass);
+                        $statusBadge.append($('<span>').addClass('dashicons dashicons-' + icon).attr('aria-hidden', 'true'));
+                        $statusBadge.append(document.createTextNode(' ' + text));
+                        $row.find('[data-col="status"]').empty().append($statusBadge);
                     });
                 }
 
-                // Stop polling if completed or failed
-                if (!isActive && isPolling) {
+                if (!view.active && isPolling) {
                     stopPolling();
-                    if (status === 'completed' && typeof window.wpflShowToast === 'function') {
-                        window.wpflShowToast('Cache Warmed!', 'All discovered site URLs have been preloaded successfully.');
+                    if (res.state.status === 'completed' && typeof window.wpflShowToast === 'function') {
+                        window.wpflShowToast(strings.completed, strings.completed_details);
                     }
                 }
             }
 
             function fetchStatus() {
                 if (isFetching) return;
-                var nonce = window.fastLayerAdmin && window.fastLayerAdmin.preload_nonce ? window.fastLayerAdmin.preload_nonce : '';
-                var ajaxUrl = window.fastLayerAdmin && window.fastLayerAdmin.ajax_url ? window.fastLayerAdmin.ajax_url : 'admin-ajax.php';
+                var nonce = config.preload_nonce;
+                var ajaxUrl = config.ajax_url;
 
                 isFetching = true;
                 $.post(ajaxUrl, {
@@ -4721,13 +4753,13 @@
                 isPolling = true;
                 if ($startBtn.length) {
                     $startBtn.prop('disabled', true);
-                    $startText.text('Warming in Progress...');
+                    $startText.text(strings.warming);
                 }
                 if ($badge.length) {
                     $badge.attr('class', 'wpfl-warmup-status-badge is-warming');
                 }
                 if ($statusText.length) {
-                    $statusText.text('Warming Pages Live...');
+                    $statusText.text(strings.warming);
                 }
                 fetchStatus();
             }
@@ -4748,12 +4780,12 @@
                 if ($startBtn.prop('disabled')) return;
 
                 $startBtn.prop('disabled', true);
-                $startText.text('Starting Warmup...');
+                $startText.text(strings.starting);
                 $badge.attr('class', 'wpfl-warmup-status-badge is-warming');
-                $statusText.text('Warming Pages Live...');
+                $statusText.text(strings.warming);
 
-                var nonce = window.fastLayerAdmin && window.fastLayerAdmin.preload_nonce ? window.fastLayerAdmin.preload_nonce : '';
-                var ajaxUrl = window.fastLayerAdmin && window.fastLayerAdmin.ajax_url ? window.fastLayerAdmin.ajax_url : 'admin-ajax.php';
+                var nonce = config.preload_nonce;
+                var ajaxUrl = config.ajax_url;
 
                 $.post(ajaxUrl, {
                     action: 'fastlayer_manual_preload_ajax',
@@ -4761,31 +4793,31 @@
                 }).done(function (res) {
                     if (res && res.success) {
                         if (typeof window.wpflShowToast === 'function') {
-                            window.wpflShowToast('Preload Started', 'Background cache warmer is now processing website pages.');
+                            window.wpflShowToast(strings.started, strings.started_details);
                         }
                         startPolling();
                     } else {
                         $startBtn.prop('disabled', false);
-                        $startText.text('Start Cache Warming');
-                        var msg = (res && res.data && res.data.message) ? res.data.message : 'Could not start preload.';
+                        $startText.text(strings.rewarm);
+                        var msg = (res && res.data && res.data.message) ? res.data.message : strings.start_error;
                         if (typeof window.wpflShowToast === 'function') {
-                            window.wpflShowToast('Notice', msg);
+                            window.wpflShowToast(strings.notice, msg);
                         }
                     }
                 }).fail(function () {
                     $startBtn.prop('disabled', false);
-                    $startText.text('Start Cache Warming');
+                    $startText.text(strings.rewarm);
                 });
             });
 
             // Purge All Cache Click
             $purgeBtn.on('click', function (e) {
                 e.preventDefault();
-                if (!confirm('Are you sure you want to purge all cached pages and warm files?')) {
+                if (!confirm(strings.purge_confirm)) {
                     return;
                 }
-                var nonce = window.fastLayerAdmin && window.fastLayerAdmin.clear_cache_nonce ? window.fastLayerAdmin.clear_cache_nonce : '';
-                var ajaxUrl = window.fastLayerAdmin && window.fastLayerAdmin.ajax_url ? window.fastLayerAdmin.ajax_url : 'admin-ajax.php';
+                var nonce = config.clear_cache_nonce;
+                var ajaxUrl = config.ajax_url;
 
                 $purgeBtn.prop('disabled', true);
                 $.post(ajaxUrl, {
@@ -4795,23 +4827,13 @@
                     $purgeBtn.prop('disabled', false);
                     if (res && res.success) {
                         if (typeof window.wpflShowToast === 'function') {
-                            window.wpflShowToast('Cache Cleared & Auto-Warming Started', 'All cache files cleared and background warming has automatically started.');
+                            window.wpflShowToast(strings.purged, strings.purged_details);
                         }
-                        if ($kpiCached.length) $kpiCached.text('0');
-                        if ($kpiSize.length) $kpiSize.text('0 B');
-                        if ($progressBar.length) $progressBar.css('width', '5%');
-                        if ($pctLabel.length) $pctLabel.text('Starting...');
-                        if ($coverageLabel.length) $coverageLabel.text('Warming Starting...');
-                        $badge.attr('class', 'wpfl-warmup-status-badge is-warming');
-                        $statusText.text('Warming Pages Live...');
                         if ($startBtn.length) {
-                            $startBtn.prop('disabled', true);
-                            $startText.text('Warming in Progress...');
+                            startPolling();
+                        } else {
+                            fetchStatus();
                         }
-                        $headline.text('Background Preload Warming In Progress');
-                        $desc.text('Cache cleared. Warming discovered URLs automatically in the background.');
-                        $('.wpfl-badge-cached').removeClass('wpfl-badge-cached').addClass('wpfl-badge-pending').html('<span class="dashicons dashicons-marker"></span> Pending');
-                        startPolling();
                     }
                 }).fail(function () {
                     $purgeBtn.prop('disabled', false);
@@ -4823,7 +4845,7 @@
                 e.preventDefault();
                 fetchStatus();
                 if (typeof window.wpflShowToast === 'function') {
-                    window.wpflShowToast('Refreshed', 'Cache analytics metrics synchronized.');
+                    window.wpflShowToast(strings.refreshed, strings.refresh_details);
                 }
             });
 
@@ -4864,7 +4886,7 @@
                     $tableRows.hide();
                     if ($noMatchRow.length) $noMatchRow.show();
                     if ($paginationCount.length) {
-                        $paginationCount.text(q ? 'No matching URLs found' : 'No URLs discovered');
+                        $paginationCount.text(q ? strings.no_match : strings.no_urls);
                     }
                     if ($paginationNav.length) $paginationNav.empty();
                     return;
@@ -4890,9 +4912,9 @@
                 }
 
                 if ($paginationCount.length) {
-                    var countText = 'Showing ' + (startIdx + 1) + '–' + endIdx + ' of ' + totalMatched + ' URLs';
+                    var countText = format(strings.pagination, startIdx + 1, endIdx, totalMatched);
                     if (q && totalMatched !== totalRows) {
-                        countText += ' (filtered from ' + totalRows + ' total)';
+                        countText = format(strings.filtered, countText, totalRows);
                     }
                     $paginationCount.text(countText);
                 }
@@ -4907,7 +4929,7 @@
                 }
 
                 // Prev Button
-                var $prevBtn = $('<button type="button" class="wpfl-pagination-btn wpfl-pagination-prev" title="Previous page">&laquo; Prev</button>');
+                var $prevBtn = $('<button type="button" class="wpfl-pagination-btn wpfl-pagination-prev">&laquo;</button>').attr({ title: strings.previous, 'aria-label': strings.previous });
                 if (currentPage === 1) {
                     $prevBtn.prop('disabled', true);
                 } else {
@@ -4968,7 +4990,7 @@
                 }
 
                 // Next Button
-                var $nextBtn = $('<button type="button" class="wpfl-pagination-btn wpfl-pagination-next" title="Next page">Next &raquo;</button>');
+                var $nextBtn = $('<button type="button" class="wpfl-pagination-btn wpfl-pagination-next">&raquo;</button>').attr({ title: strings.next, 'aria-label': strings.next });
                 if (currentPage === totalPages) {
                     $nextBtn.prop('disabled', true);
                 } else {
@@ -5016,8 +5038,57 @@
             var ajaxUrl = window.fastLayerAdmin && window.fastLayerAdmin.ajax_url ? window.fastLayerAdmin.ajax_url : 'admin-ajax.php';
             var presetNonce = window.fastLayerAdmin && window.fastLayerAdmin.preset_nonce ? window.fastLayerAdmin.preset_nonce : '';
 
+            var errorTitle = window.fastLayerAdmin && window.fastLayerAdmin.preset_error_title ? window.fastLayerAdmin.preset_error_title : 'Failed to Apply Preset';
+
+            function showStep(step) {
+                $modal.attr('data-wpfl-step', step);
+                $modal.find('.wpfl-onboarding-step').hide();
+                $modal.find('.wpfl-onboarding-step[data-step="' + step + '"]').show();
+            }
+
             function dismissOnboarding() {
                 $modal.removeClass('is-open').hide();
+                $(document).off('keydown.wpflOnboarding');
+                dismissOnboardingRequest();
+            }
+
+            $modal.on('click', '[data-wpfl-onboarding-dismiss]', function (e) {
+                e.preventDefault();
+                dismissOnboarding();
+            });
+
+            $(document).on('keydown.wpflOnboarding', function (e) {
+                if (e.key === 'Escape' && $modal.attr('data-wpfl-step') !== '2') {
+                    dismissOnboarding();
+                }
+            });
+
+            $modal.find('.wpfl-onboarding-choose').first().trigger('focus');
+
+            $modal.on('click', '.wpfl-onboarding-choose', function (e) {
+                e.preventDefault();
+                var presetKey = $(this).data('preset');
+                $modal.find('.wpfl-onb-error').remove();
+                showStep(2);
+
+                // Only a saved profile counts as done; on failure the visitor can pick again.
+                $.post(ajaxUrl, {
+                    action: 'fastlayer_apply_preset_ajax',
+                    preset: presetKey,
+                    nonce: presetNonce
+                }).done(function (response) {
+                    if (response && response.success) {
+                        dismissOnboardingRequest();
+                        showStep(3);
+                        return;
+                    }
+                    showError(response && response.data && response.data.message);
+                }).fail(function (xhr) {
+                    showError(xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message);
+                });
+            });
+
+            function dismissOnboardingRequest() {
                 if (presetNonce) {
                     $.post(ajaxUrl, {
                         action: 'fastlayer_dismiss_onboarding',
@@ -5026,32 +5097,12 @@
                 }
             }
 
-            $modal.on('click', '[data-wpfl-onboarding-dismiss]', function (e) {
-                e.preventDefault();
-                dismissOnboarding();
-            });
-
-            $modal.on('click', '.wpfl-onboarding-choose', function (e) {
-                e.preventDefault();
-                var presetKey = $(this).data('preset');
-                $modal.find('.wpfl-onboarding-step').hide();
-                $modal.find('.wpfl-onboarding-step[data-step="2"]').show();
-
-                $.post(ajaxUrl, {
-                    action: 'fastlayer_apply_preset_ajax',
-                    preset: presetKey,
-                    nonce: presetNonce
-                }).always(function () {
-                    if (presetNonce) {
-                        $.post(ajaxUrl, {
-                            action: 'fastlayer_dismiss_onboarding',
-                            nonce: presetNonce
-                        });
-                    }
-                    $modal.find('.wpfl-onboarding-step').hide();
-                    $modal.find('.wpfl-onboarding-step[data-step="3"]').show();
-                });
-            });
+            function showError(message) {
+                showStep(1);
+                $('<p class="wpfl-onb-error" role="alert"></p>')
+                    .text(errorTitle + (message ? ': ' + message : '.'))
+                    .insertBefore($modal.find('.wpfl-onb-choices'));
+            }
         })();
     });
 })(jQuery);
@@ -5059,13 +5110,11 @@
 /* -------------------------------------------------------------------------
  * Colour scheme (Dark / Light Theme Switcher)
  *
- * Toggles data-wpfl-theme between dark and light, syncing with localStorage
- * and user system preferences.
+ * Toggles data-wpfl-theme between dark and light, syncing with localStorage.
  * ------------------------------------------------------------------------- */
 (function () {
     var STORAGE_KEY = 'fastlayer-admin-theme';
     var root = document.documentElement;
-    var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
     function storedPreference() {
         try {
@@ -5077,10 +5126,7 @@
     }
 
     function resolvedTheme(preference) {
-        if (preference === 'dark' || preference === 'light') {
-            return preference;
-        }
-        return media && media.matches ? 'dark' : 'light';
+        return preference === 'dark' ? 'dark' : 'light';
     }
 
     function apply() {
@@ -5094,10 +5140,13 @@
             wrap.setAttribute('data-wpfl-theme', theme);
         });
 
+        var strings = window.fastLayerAdmin || {};
+        var label = theme === 'dark' ? strings.switch_to_light_theme : strings.switch_to_dark_theme;
         Array.prototype.forEach.call(document.querySelectorAll('[data-wpfl-theme-toggle]'), function (button) {
-            var label = theme === 'dark' ? 'Switch to light theme (White)' : 'Switch to dark theme';
-            button.setAttribute('title', label);
-            button.setAttribute('aria-label', label);
+            if (label) {
+                button.setAttribute('title', label);
+                button.setAttribute('aria-label', label);
+            }
             button.setAttribute('data-wpfl-pref', preference);
         });
     }
@@ -5117,19 +5166,6 @@
         }
         apply();
     });
-
-    if (media) {
-        var onSystemChange = function () {
-            if (storedPreference() === 'auto') {
-                apply();
-            }
-        };
-        if (media.addEventListener) {
-            media.addEventListener('change', onSystemChange);
-        } else if (media.addListener) {
-            media.addListener(onSystemChange);
-        }
-    }
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', apply);

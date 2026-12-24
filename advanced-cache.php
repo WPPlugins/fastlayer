@@ -781,7 +781,56 @@ function fastlayer_has_excluded_cookie() {
 	return false;
 }
 
-function fastlayer_should_skip_cache() {
+/**
+ * Exact prefix written to private cache files, including staged entries.
+ */
+const FASTLAYER_LOGGED_IN_CACHE_GUARD = '<?php exit; __halt_compiler(); ?>';
+
+function fastlayer_logged_in_cache_secret() {
+	if ( ! defined( 'LOGGED_IN_KEY' ) || ! defined( 'LOGGED_IN_SALT' ) || ! is_string( LOGGED_IN_KEY ) || ! is_string( LOGGED_IN_SALT ) || '' === LOGGED_IN_KEY || '' === LOGGED_IN_SALT ) {
+		return '';
+	}
+	return LOGGED_IN_KEY . LOGGED_IN_SALT;
+}
+
+function fastlayer_parse_logged_in_cache_cookie( $cookies, $http_cookie, $now ) {
+	$cookie = array();
+	foreach ( $cookies as $name => $value ) {
+		if ( 0 !== strpos( (string) $name, 'wordpress_logged_in_' ) ) {
+			continue;
+		}
+		if ( $cookie || ! is_string( $value ) ) {
+			return array();
+		}
+		$cookie = array(
+			'name'  => $name,
+			'value' => $value,
+		);
+	}
+	// PHP collapses repeated names in the Cookie header into one array entry.
+	if ( ! $cookie || ( '' !== $http_cookie && 1 !== preg_match_all( '/(?:^|;)[ \t]*wordpress_logged_in_[^=;]*=/', $http_cookie ) ) ) {
+		return array();
+	}
+	$parts = explode( '|', $cookie['value'] );
+	if ( 4 !== count( $parts ) || '' === $parts[0] || ! preg_match( '/^[0-9]+$/D', $parts[1] ) || (int) $parts[1] <= $now ||
+		! preg_match( '/^[A-Za-z0-9]{43}$/D', $parts[2] ) || ! preg_match( '/^[a-f0-9]{64}$/D', $parts[3] ) ) {
+		return array();
+	}
+	$cookie['username'] = $parts[0];
+	return $cookie;
+}
+
+function fastlayer_logged_in_cache_user_hash( $username, $secret ) {
+	return hash_hmac( 'sha256', 'user|' . $username, $secret );
+}
+
+function fastlayer_logged_in_cache_file_hash( $cookie_value, $cache_key, $secret ) {
+	return hash_hmac( 'sha256', $cookie_value . '|' . $cache_key, $secret );
+}
+
+function fastlayer_should_skip_cache( $allow_logged_in = false ) {
+	global $fastlayer_options;
+
 	// WordPress is not loaded this early, so HTTP_HOST is fully client
 	// controlled. It must be validated before it can be used in a cache key.
 	if ( ! fastlayer_is_request_host_trusted() ) {
@@ -806,7 +855,7 @@ function fastlayer_should_skip_cache() {
 	}
 
 	// Check logged in cookie first, since is_user_logged_in() is not defined early.
-	if ( isset( $_COOKIE ) && is_array( $_COOKIE ) ) {
+	if ( ! $allow_logged_in && isset( $_COOKIE ) && is_array( $_COOKIE ) ) {
 		foreach ( $_COOKIE as $key => $value ) {
 			if ( 0 === strpos( $key, 'wordpress_logged_in_' ) ) {
 				return true;
@@ -814,7 +863,7 @@ function fastlayer_should_skip_cache() {
 		}
 	}
 
-	if ( function_exists( 'is_user_logged_in' ) && is_user_logged_in() ) {
+	if ( ! $allow_logged_in && function_exists( 'is_user_logged_in' ) && is_user_logged_in() ) {
 		return true;
 	}
 
@@ -880,6 +929,26 @@ function fastlayer_should_skip_cache() {
 
 	foreach ( $skip_paths as $path ) {
 		if ( false !== strpos( $request_uri, $path ) ) {
+			return true;
+		}
+	}
+
+	$woocommerce_paths = isset( $fastlayer_options['_woocommerce_excluded_paths'] ) && is_array( $fastlayer_options['_woocommerce_excluded_paths'] )
+		? $fastlayer_options['_woocommerce_excluded_paths']
+		: array();
+	$request_path      = fastlayer_request_path();
+	foreach ( $woocommerce_paths as $path ) {
+		if ( ! is_string( $path ) || '' === trim( $path, '/' ) || '/' !== substr( $path, 0, 1 ) || false !== strpos( $path, '?' ) ) {
+			continue;
+		}
+
+		$path = '/' . trim( $path, '/' );
+		if ( 0 !== stripos( $request_path, $path ) ) {
+			continue;
+		}
+
+		$next_character = substr( $request_path, strlen( $path ), 1 );
+		if ( '' === $next_character || '/' === $next_character ) {
 			return true;
 		}
 	}
@@ -1048,6 +1117,23 @@ function fastlayer_get_cache_control_header_value( $expiration ) {
 	return 'public, max-age=' . $expiration . ', s-maxage=' . $s_maxage;
 }
 
+/**
+ * Applies the configured security headers to either kind of cache hit.
+ */
+function fastlayer_send_cache_security_headers() {
+	global $fastlayer_options;
+	if ( ! isset( $fastlayer_options['enable_security_headers'] ) || '1' !== (string) $fastlayer_options['enable_security_headers'] ) {
+		return;
+	}
+
+	header( 'X-Content-Type-Options: nosniff' );
+	header( 'X-Frame-Options: SAMEORIGIN' );
+	header( 'Referrer-Policy: strict-origin-when-cross-origin' );
+	if ( ! isset( $fastlayer_options['enable_permissions_policy_header'] ) || '1' === (string) $fastlayer_options['enable_permissions_policy_header'] ) {
+		header( 'Permissions-Policy: camera=(), microphone=(), geolocation=()' );
+	}
+}
+
 function fastlayer_client_matches_cache_validators( $etag, $mtime, $if_none_match, $if_modified_since, $method = 'GET' ) {
 	if ( 'GET' !== strtoupper( (string) $method ) && 'HEAD' !== strtoupper( (string) $method ) ) {
 		return false;
@@ -1172,6 +1258,33 @@ if ( fastlayer_is_malicious_request() ) {
 	exit( '403 Forbidden - Request blocked by FastLayer security.' );
 }
 
+if ( fastlayer_cache_enabled() && isset( $fastlayer_options['enable_logged_in_cache'] ) && '1' === (string) $fastlayer_options['enable_logged_in_cache'] ) {
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Raw bytes are required for the session HMAC, before WordPress slashes the superglobals.
+	$fastlayer_cookie_header  = isset( $_SERVER['HTTP_COOKIE'] ) && is_string( $_SERVER['HTTP_COOKIE'] ) ? $_SERVER['HTTP_COOKIE'] : '';
+	$fastlayer_private_cookie = fastlayer_parse_logged_in_cache_cookie( isset( $_COOKIE ) && is_array( $_COOKIE ) ? $_COOKIE : array(), $fastlayer_cookie_header, time() );
+	$fastlayer_private_secret = fastlayer_logged_in_cache_secret();
+	if ( $fastlayer_private_cookie && '' !== $fastlayer_private_secret && isset( $_SERVER['REQUEST_METHOD'] ) && 'GET' === $_SERVER['REQUEST_METHOD'] && ! headers_sent() && ! fastlayer_should_skip_cache( true ) ) {
+		$fastlayer_private_root = $fastlayer_cache_dir . 'logged-in';
+		$fastlayer_private_dir  = $fastlayer_private_root . '/' . fastlayer_logged_in_cache_user_hash( $fastlayer_private_cookie['username'], $fastlayer_private_secret );
+		$fastlayer_private_file = $fastlayer_private_dir . '/' . fastlayer_logged_in_cache_file_hash( $fastlayer_private_cookie['value'], basename( fastlayer_get_cache_file(), '.html' ), $fastlayer_private_secret ) . '.php';
+		if ( is_file( $fastlayer_private_file ) && ! is_link( $fastlayer_private_root ) && ! is_link( $fastlayer_private_dir ) && ! is_link( $fastlayer_private_file ) && fastlayer_is_safe_path( $fastlayer_private_file ) ) {
+			$fastlayer_private_mtime = filemtime( $fastlayer_private_file );
+			if ( false !== $fastlayer_private_mtime && time() - $fastlayer_private_mtime < min( $fastlayer_cache_expiration, 36000 ) ) {
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- File is a verified cache path and can disappear during a concurrent purge.
+				$fastlayer_private_page = @file_get_contents( $fastlayer_private_file );
+				if ( is_string( $fastlayer_private_page ) && 0 === strpos( $fastlayer_private_page, FASTLAYER_LOGGED_IN_CACHE_GUARD ) ) {
+					header( 'Cache-Control: private, no-store, max-age=0' );
+					header( 'X-Cache-Status: HIT-USER' );
+					fastlayer_send_cache_security_headers();
+					// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Serve the exact HTML rendered for this validated session.
+					echo substr( $fastlayer_private_page, strlen( FASTLAYER_LOGGED_IN_CACHE_GUARD ) );
+					exit;
+				}
+			}
+		}
+	}
+}
+
 if ( fastlayer_cache_enabled() && ! fastlayer_should_skip_cache() ) {
 	$fastlayer_cache_file = fastlayer_get_cache_file();
 
@@ -1227,14 +1340,7 @@ if ( fastlayer_cache_enabled() && ! fastlayer_should_skip_cache() ) {
 						header( 'Content-Length: ' . $fastlayer_gz_size );
 					}
 				}
-				if ( isset( $fastlayer_options['enable_security_headers'] ) && '1' === (string) $fastlayer_options['enable_security_headers'] ) {
-					header( 'X-Content-Type-Options: nosniff' );
-					header( 'X-Frame-Options: SAMEORIGIN' );
-					header( 'Referrer-Policy: strict-origin-when-cross-origin' );
-					if ( ! isset( $fastlayer_options['enable_permissions_policy_header'] ) || '1' === (string) $fastlayer_options['enable_permissions_policy_header'] ) {
-						header( 'Permissions-Policy: camera=(), microphone=(), geolocation=()' );
-					}
-				}
+				fastlayer_send_cache_security_headers();
 			}
 			if ( $fastlayer_is_304 || 'HEAD' === strtoupper( $fastlayer_req_method ) ) {
 				exit;

@@ -6,7 +6,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Page_Cache {
-	private static $instance = null;
+	const LOGGED_IN_CACHE_GUARD = '<?php exit; __halt_compiler(); ?>';
+
+	/** @var array Cookie associated with the response being buffered. */
+	private $logged_in_cache_cookie = array();
+	private static $instance        = null;
 	private $cache_dir;
 	private $buffer_started          = false;
 	private $buffer_level            = 0;
@@ -199,6 +203,12 @@ class Page_Cache {
 		\add_action( 'shutdown', array( $this, 'flush_output_buffer' ), 5 );
 		\add_action( 'shutdown', array( $this, 'flush_pending_purges' ), 998 );
 		\add_action( 'shutdown', array( $this, 'save_cache' ), 999 );
+		\add_action( 'wp_logout', array( $this, 'purge_logged_in_user_cache' ) );
+		\add_action( 'after_password_reset', array( $this, 'purge_logged_in_user_cache' ) );
+		\add_action( 'profile_update', array( $this, 'purge_logged_in_user_cache' ) );
+		\add_action( 'clear_auth_cookie', array( $this, 'purge_current_logged_in_cache' ) );
+		\add_action( 'updated_user_meta', array( $this, 'purge_logged_in_session_cache' ), 10, 3 );
+		\add_action( 'deleted_user_meta', array( $this, 'purge_logged_in_session_cache' ), 10, 3 );
 
 		\add_action( 'transition_post_status', array( $this, 'on_transition_post_status' ), 10, 3 );
 		\add_action( 'save_post', array( $this, 'clear_cache_on_post_update' ), 10, 2 );
@@ -240,6 +250,7 @@ class Page_Cache {
 
 		\add_action( 'fastlayer_preload_cache', array( $this, 'preload_cache' ) );
 		\add_action( $this->preload_batch_hook, array( $this, 'process_preload_batch' ) );
+		\add_action( 'admin_init', array( Preload_Queue::class, 'upgrade' ) );
 
 		\add_filter( 'fastlayer_post_purge_urls', array( $this, 'add_always_purge_urls' ), 10, 2 );
 
@@ -261,7 +272,8 @@ class Page_Cache {
 			$skip_reasons[] = 'cache_disabled';
 			\fastlayer_debug_log( 'WP FastLayer: maybe_serve_cache skip condition cache_disabled.' );
 		}
-		if ( \is_user_logged_in() ) {
+		$logged_in_cookie = $this->get_logged_in_cache_cookie();
+		if ( \is_user_logged_in() && ! $logged_in_cookie ) {
 			$skip_reasons[] = 'user_logged_in';
 			\fastlayer_debug_log( 'WP FastLayer: maybe_serve_cache skip condition user_logged_in.' );
 		}
@@ -306,6 +318,17 @@ class Page_Cache {
 			return;
 		}
 
+		if ( $logged_in_cookie ) {
+			$directory = dirname( $this->get_logged_in_cache_file( $logged_in_cookie ) );
+			if ( 'GET' === $request_method && ! $this->buffer_started && $this->prepare_logged_in_cache_directory( $directory ) ) {
+				$this->logged_in_cache_cookie = $logged_in_cookie;
+				\ob_start( array( $this, 'capture_output_buffer' ) );
+				$this->buffer_level   = \ob_get_level();
+				$this->buffer_started = true;
+			}
+			return;
+		}
+
 		$this->send_accept_vary_header();
 
 		$cache_file                      = $this->get_cache_file();
@@ -342,6 +365,213 @@ class Page_Cache {
 		} else {
 			\fastlayer_debug_log( 'WP FastLayer: maybe_serve_cache output buffer already active.' );
 		}
+	}
+
+	/**
+	 * Returns the cookie after WordPress verifies this exact session and user.
+	 *
+	 * @return array Cookie identity, or an empty array when ineligible.
+	 */
+	private function get_logged_in_cache_cookie() {
+		$options = \get_option( 'fastlayer_options', array() );
+		// A nonce_life filter can shorten individual actions below the drop-in's TTL.
+		if ( empty( $options['enable_logged_in_cache'] ) || '1' !== (string) $options['enable_logged_in_cache'] ||
+			! defined( 'LOGGED_IN_COOKIE' ) || '' === self::logged_in_cache_secret() || ! \is_user_logged_in() ||
+			\has_filter( 'nonce_life' ) ) {
+			return array();
+		}
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validate exact unslashed bytes against the WordPress session.
+		$cookies = isset( $_COOKIE ) && is_array( $_COOKIE ) ? \wp_unslash( $_COOKIE ) : array();
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Raw header is only used to reject repeated cookie names.
+		$header = isset( $_SERVER['HTTP_COOKIE'] ) && is_string( $_SERVER['HTTP_COOKIE'] ) ? \wp_unslash( $_SERVER['HTTP_COOKIE'] ) : '';
+		$cookie = self::parse_logged_in_cache_cookie( $cookies, $header, time() );
+		if ( ! $cookie || LOGGED_IN_COOKIE !== $cookie['name'] ||
+			\get_current_user_id() !== \wp_validate_auth_cookie( $cookie['value'], 'logged_in' ) ) {
+			return array();
+		}
+
+		/**
+		 * Filters capabilities that exclude a user from the logged-in cache.
+		 *
+		 * @since 2.2.0
+		 * @param string[] $capabilities Capabilities that bypass the cache.
+		 */
+		$capabilities = \apply_filters( 'fastlayer_logged_in_cache_excluded_caps', array( 'edit_posts' ) );
+		if ( ! is_array( $capabilities ) ) {
+			$capabilities = array( 'edit_posts' );
+		}
+		foreach ( $capabilities as $capability ) {
+			if ( is_string( $capability ) && '' !== $capability && \current_user_can( $capability ) ) {
+				return array();
+			}
+		}
+		return $cookie;
+	}
+
+	/**
+	 * Builds the guarded file path for a validated cookie and request.
+	 *
+	 * @param array $cookie Validated cookie identity.
+	 * @return string
+	 */
+	private function get_logged_in_cache_file( $cookie ) {
+		$secret = self::logged_in_cache_secret();
+		$dir    = self::logged_in_cache_user_hash( $cookie['username'], $secret );
+		$file   = self::logged_in_cache_file_hash( $cookie['value'], $this->generate_cache_key( $this->get_current_url() ), $secret );
+		return $this->get_logged_in_cache_root() . '/' . $dir . '/' . $file . '.php';
+	}
+
+	private function get_logged_in_cache_root() {
+		return \untrailingslashit( $this->cache_dir ) . '/logged-in';
+	}
+
+	private function is_safe_logged_in_cache_path( $file ) {
+		return ! is_link( $this->get_logged_in_cache_root() ) && ! is_link( dirname( $file ) ) && ! is_link( $file ) && $this->is_safe_path( $file );
+	}
+
+	/**
+	 * Creates the guarded store and its direct-access protection files.
+	 *
+	 * @param string $directory User cache directory.
+	 * @return bool
+	 */
+	private function prepare_logged_in_cache_directory( $directory ) {
+		$root = $this->get_logged_in_cache_root();
+		if ( is_link( $root ) || is_link( $directory ) || ! \wp_mkdir_p( $directory ) || ! $this->is_safe_path( $directory ) ) {
+			Bootstrap::record_write_failure( 'logged-in cache', 'could not create a safe cache directory' );
+			return false;
+		}
+
+		$protection = array(
+			'index.php' => '<?php exit;',
+			'.htaccess' => "Require all denied\n",
+		);
+		foreach ( $protection as $name => $content ) {
+			$path = $root . '/' . $name;
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- Check only the plugin's own protection file, which a concurrent purge can remove.
+			if ( ! is_link( $path ) && is_file( $path ) && @file_get_contents( $path ) === $content ) {
+				continue;
+			}
+			if ( is_link( $path ) || false === $this->write_cache_file( $path, $content, true ) ) {
+				Bootstrap::record_write_failure( 'logged-in cache', 'could not write directory protection' );
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Compares the sent Cache-Control value to the current core directives.
+	 *
+	 * @param string $value Sent header value.
+	 * @return bool
+	 */
+	private function is_core_logged_in_cache_control( $value ) {
+		$core_headers = \wp_get_nocache_headers();
+		$core_value   = $core_headers['Cache-Control'] ?? '';
+		if ( ! is_string( $core_value ) || '' === $core_value ) {
+			return false;
+		}
+
+		$actual   = array_map( 'trim', explode( ',', strtolower( $value ) ) );
+		$expected = array_map( 'trim', explode( ',', strtolower( $core_value ) ) );
+		sort( $actual );
+		sort( $expected );
+		return $actual === $expected;
+	}
+
+	/**
+	 * Purges the private cache when a session is cleared or a user changes.
+	 *
+	 * @param int|\WP_User $user User ID or user object.
+	 */
+	public function purge_logged_in_user_cache( $user ) {
+		$root   = $this->get_logged_in_cache_root();
+		$secret = self::logged_in_cache_secret();
+		if ( ! is_dir( $root ) || '' === $secret ) {
+			return;
+		}
+		$user = $user instanceof \WP_User ? $user : \get_userdata( $user );
+		if ( $user instanceof \WP_User ) {
+			$this->purge_logged_in_cache_directory( $root . '/' . self::logged_in_cache_user_hash( $user->user_login, $secret ) );
+		}
+	}
+
+	/** Purges the current user's cache when WordPress clears auth cookies. */
+	public function purge_current_logged_in_cache() {
+		$user_id = \get_current_user_id();
+		if ( $user_id ) {
+			$this->purge_logged_in_user_cache( $user_id );
+		}
+	}
+
+	/**
+	 * Handles session revocation, including clearing other sessions.
+	 *
+	 * @param int|int[] $meta_ids Metadata IDs.
+	 * @param int       $user_id  User ID.
+	 * @param string    $meta_key Metadata key.
+	 */
+	public function purge_logged_in_session_cache( $meta_ids, $user_id, $meta_key ) {
+		if ( 'session_tokens' !== $meta_key ) {
+			return;
+		}
+		if ( $user_id ) {
+			$this->purge_logged_in_user_cache( $user_id );
+		} else {
+			// Bulk session revocation uses a zero object ID.
+			$this->purge_logged_in_cache_directory( $this->get_logged_in_cache_root() );
+		}
+	}
+
+	private function purge_logged_in_cache_directory( $directory ) {
+		if ( is_dir( $directory ) && ! is_link( $directory ) && ! is_link( $this->get_logged_in_cache_root() ) && $this->is_safe_path( $directory ) ) {
+			self::delete_directory_tree( $directory );
+			Bootstrap::delete_empty_directory( $directory );
+		}
+	}
+
+	private static function logged_in_cache_secret() {
+		if ( ! defined( 'LOGGED_IN_KEY' ) || ! defined( 'LOGGED_IN_SALT' ) || ! is_string( LOGGED_IN_KEY ) || ! is_string( LOGGED_IN_SALT ) || '' === LOGGED_IN_KEY || '' === LOGGED_IN_SALT ) {
+			return '';
+		}
+		return LOGGED_IN_KEY . LOGGED_IN_SALT;
+	}
+
+	private static function parse_logged_in_cache_cookie( $cookies, $http_cookie, $now ) {
+		$cookie = array();
+		foreach ( $cookies as $name => $value ) {
+			if ( 0 !== strpos( (string) $name, 'wordpress_logged_in_' ) ) {
+				continue;
+			}
+			if ( $cookie || ! is_string( $value ) ) {
+				return array();
+			}
+			$cookie = array(
+				'name'  => $name,
+				'value' => $value,
+			);
+		}
+		// PHP collapses repeated names in the Cookie header into one array entry.
+		if ( ! $cookie || ( '' !== $http_cookie && 1 !== preg_match_all( '/(?:^|;)[ \t]*wordpress_logged_in_[^=;]*=/', $http_cookie ) ) ) {
+			return array();
+		}
+		$parts = explode( '|', $cookie['value'] );
+		if ( 4 !== count( $parts ) || '' === $parts[0] || ! preg_match( '/^[0-9]+$/D', $parts[1] ) || (int) $parts[1] <= $now ||
+			! preg_match( '/^[A-Za-z0-9]{43}$/D', $parts[2] ) || ! preg_match( '/^[a-f0-9]{64}$/D', $parts[3] ) ) {
+			return array();
+		}
+		$cookie['username'] = $parts[0];
+		return $cookie;
+	}
+
+	private static function logged_in_cache_user_hash( $username, $secret ) {
+		return hash_hmac( 'sha256', 'user|' . $username, $secret );
+	}
+
+	private static function logged_in_cache_file_hash( $cookie_value, $cache_key, $secret ) {
+		return hash_hmac( 'sha256', $cookie_value . '|' . $cache_key, $secret );
 	}
 
 	private function is_cache_enabled() {
@@ -392,6 +622,15 @@ class Page_Cache {
 		foreach ( $skip_paths as $path ) {
 			if ( false !== strpos( $request_uri, $path ) ) {
 				return true;
+			}
+		}
+
+		$request_path = \wp_parse_url( $request_uri, PHP_URL_PATH );
+		if ( is_string( $request_path ) ) {
+			foreach ( self::get_woocommerce_page_paths() as $path ) {
+				if ( self::is_excluded_route_path( $request_path, $path ) ) {
+					return true;
+				}
 			}
 		}
 
@@ -1051,7 +1290,9 @@ class Page_Cache {
 			$skip_reasons[] = 'buffer_not_started';
 			\fastlayer_debug_log( 'WP FastLayer: save_cache skip condition buffer_not_started.' );
 		}
-		if ( \is_user_logged_in() ) {
+		$private_response = ! empty( $this->logged_in_cache_cookie );
+		if ( ( $private_response && $this->logged_in_cache_cookie !== $this->get_logged_in_cache_cookie() ) ||
+			( ! $private_response && \is_user_logged_in() ) ) {
 			$skip_reasons[] = 'user_logged_in';
 			\fastlayer_debug_log( 'WP FastLayer: save_cache skip condition user_logged_in.' );
 		}
@@ -1108,12 +1349,24 @@ class Page_Cache {
 		// issues a per-visitor cookie, or a response another plugin marked
 		// private/no-store was stored and then replayed to every later visitor
 		// by the drop-in, which always answers 200.
-		$block_reason = $this->get_unstoreable_response_reason();
+		$block_reason = $this->get_unstoreable_response_reason( $private_response );
 		if ( '' !== $block_reason ) {
 			$this->debug_trace['skip_reason'] = $block_reason;
 			$this->maybe_persist_debug_trace();
 			$this->record_cache_block_notice( $block_reason, $url );
 			\fastlayer_debug_log( 'WP FastLayer: save_cache skipping save, response not storable: ' . $block_reason );
+			return;
+		}
+
+		if ( $private_response ) {
+			$content = $this->get_cache_buffer_content();
+			if ( $content && 'GET' === $request_method ) {
+				$file = $this->get_logged_in_cache_file( $this->logged_in_cache_cookie );
+				// A purge during rendering removes the directory. Do not recreate it here.
+				if ( $this->is_safe_logged_in_cache_path( $file ) && false === $this->write_cache_file( $file, self::LOGGED_IN_CACHE_GUARD . $content, true ) ) {
+					Bootstrap::record_write_failure( 'logged-in cache', 'could not write a verified cache entry' );
+				}
+			}
 			return;
 		}
 
@@ -1151,15 +1404,7 @@ class Page_Cache {
 		// pre-transformation at best and another plugin's partial output at
 		// worst. It is used only when our own buffer is still the innermost
 		// one, i.e. provably ours and already fully transformed.
-		$content = '';
-		if ( ! empty( $this->captured_buffer_content ) ) {
-			$filtered = \apply_filters( 'fastlayer_buffer', $this->captured_buffer_content );
-			$content  = \is_string( $filtered ) && '' !== $filtered ? $filtered : $this->captured_buffer_content;
-		} elseif ( $this->buffer_started && \ob_get_level() === $this->buffer_level ) {
-			$buffer   = \ob_get_contents();
-			$filtered = \apply_filters( 'fastlayer_buffer', $buffer );
-			$content  = \is_string( $filtered ) && '' !== $filtered ? $filtered : $buffer;
-		}
+		$content = $this->get_cache_buffer_content();
 		if ( ! $content ) {
 			$this->debug_trace['save_result'] = 'empty_buffer';
 			$this->maybe_persist_debug_trace();
@@ -1185,6 +1430,23 @@ class Page_Cache {
 		$this->debug_trace['cache_file']  = \wp_normalize_path( $cache_file );
 		$this->maybe_persist_debug_trace();
 		\fastlayer_debug_log( 'WP FastLayer: save_cache wrote cache file: ' . \wp_normalize_path( $cache_file ) . ' (' . \size_format( $written ) . ') ; exists: ' . $exists );
+	}
+
+	/**
+	 * Gets the response content from FastLayer's own output buffer.
+	 *
+	 * @return string|false
+	 */
+	private function get_cache_buffer_content() {
+		if ( ! empty( $this->captured_buffer_content ) ) {
+			$content = $this->captured_buffer_content;
+		} elseif ( $this->buffer_started && \ob_get_level() === $this->buffer_level ) {
+			$content = \ob_get_contents();
+		} else {
+			return '';
+		}
+		$filtered = \apply_filters( 'fastlayer_buffer', $content );
+		return \is_string( $filtered ) && '' !== $filtered ? $filtered : $content;
 	}
 
 	/**
@@ -1233,12 +1495,13 @@ class Page_Cache {
 	 * which does file_exists() and then readfile() without taking any lock --
 	 * could serve a half-written page.
 	 *
-	 * @param string $cache_file Final cache file path.
-	 * @param string $content    HTML to store.
+	 * @param string $cache_file   Final cache file path.
+	 * @param string $content      Content to store.
+	 * @param bool   $stage_as_php Verify sensitive bytes and give the staged file a PHP extension.
 	 * @return int|false Bytes written, or false on failure.
 	 */
-	private function write_cache_file( $cache_file, $content ) {
-		$temp_file = $cache_file . '.' . \wp_generate_password( 8, false ) . '.tmp';
+	private function write_cache_file( $cache_file, $content, $stage_as_php = false ) {
+		$temp_file = $cache_file . '.' . \wp_generate_password( 8, false ) . ( $stage_as_php ? '.tmp.php' : '.tmp' );
 
 		if ( ! $this->is_safe_path( $temp_file ) ) {
 			$this->debug_trace['save_result'] = 'unsafe_path';
@@ -1248,6 +1511,12 @@ class Page_Cache {
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- the staged file is in the plugin-owned cache directory and is verified byte-for-byte before it is renamed into place.
 		$written = @file_put_contents( $temp_file, $content, LOCK_EX );
 		if ( false === $written || strlen( $content ) !== $written ) {
+			\wp_delete_file( $temp_file );
+			return false;
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- Verify the staged file in the plugin-owned directory.
+		if ( $stage_as_php && @file_get_contents( $temp_file ) !== $content ) {
 			\wp_delete_file( $temp_file );
 			return false;
 		}
@@ -1340,7 +1609,7 @@ class Page_Cache {
 		return true;
 	}
 
-	private function get_unstoreable_response_reason() {
+	private function get_unstoreable_response_reason( $private_response = false ) {
 		if ( defined( 'DONOTCACHEPAGE' ) && \DONOTCACHEPAGE ) {
 			$override = \function_exists( 'apply_filters' ) ? \apply_filters( 'fastlayer_override_donotcachepage', false ) : false;
 			if ( ! $override ) {
@@ -1382,6 +1651,13 @@ class Page_Cache {
 			$lower = \strtolower( $header );
 
 			if ( 0 === \strpos( $lower, 'cache-control:' ) ) {
+				if ( $private_response ) {
+					if ( ( false !== strpos( $lower, 'private' ) || false !== strpos( $lower, 'no-store' ) ) &&
+						! $this->is_core_logged_in_cache_control( substr( $lower, strlen( 'cache-control:' ) ) ) ) {
+						return 'cache_control';
+					}
+					continue;
+				}
 				if ( false !== \strpos( $lower, 'private' ) ) {
 					return 'cache_control';
 				}
@@ -2211,6 +2487,7 @@ class Page_Cache {
 	}
 
 	private function clear_cache_by_post( $post_id ) {
+		$this->purge_logged_in_cache_directory( $this->get_logged_in_cache_root() );
 		$urls = $this->get_urls_for_post_purge( $post_id, true );
 		foreach ( $urls as $url ) {
 			$this->clear_cache_by_url( $url );
@@ -2258,6 +2535,7 @@ class Page_Cache {
 	}
 
 	public function clear_all_cache( $schedule_preload = true ) {
+		$this->purge_logged_in_cache_directory( $this->get_logged_in_cache_root() );
 		if ( class_exists( 'FastLayer\\Bootstrap' ) ) {
 			Bootstrap::flush_all_minified_assets();
 		}
@@ -2269,7 +2547,7 @@ class Page_Cache {
 		if ( ! is_dir( $this->cache_dir ) ) {
 			$this->purge_third_party_host_caches();
 			delete_transient( 'fastlayer_auto_critical_css' );
-			if ( $schedule_preload && $this->is_preload_enabled() ) {
+			if ( $schedule_preload && $this->is_cache_enabled() && $this->is_preload_enabled() ) {
 				$this->release_preload_lock();
 				$this->release_preload_batch_lock();
 				$this->preload_cache( 'clear_all_cache' );
@@ -2296,7 +2574,7 @@ class Page_Cache {
 		// Fire D2 action: after clean domain.
 		\do_action( 'fastlayer_after_clean_domain', trailingslashit( home_url( '/' ) ) );
 
-		if ( $schedule_preload && $this->is_preload_enabled() ) {
+		if ( $schedule_preload && $this->is_cache_enabled() && $this->is_preload_enabled() ) {
 			$this->release_preload_lock();
 			$this->release_preload_batch_lock();
 			$this->preload_cache( 'clear_all_cache' );
@@ -2344,6 +2622,7 @@ class Page_Cache {
 	}
 
 	public function clear_cache_by_url( $url ) {
+		$this->purge_logged_in_cache_directory( $this->get_logged_in_cache_root() );
 		// Fire D2 action: before clean URL.
 		\do_action( 'fastlayer_before_clean_url', $url );
 
@@ -2459,8 +2738,11 @@ class Page_Cache {
 	 * @return string One of: started, disabled, busy, error.
 	 */
 	public function preload_cache( $source = 'manual' ) {
-		if ( ! $this->is_preload_enabled() ) {
+		if ( ! $this->is_cache_enabled() || ! $this->is_preload_enabled() ) {
 			return 'disabled';
+		}
+		if ( ! Preload_Queue::upgrade() ) {
+			return 'error';
 		}
 
 		$state = $this->get_preload_state();
@@ -2468,8 +2750,17 @@ class Page_Cache {
 			return 'busy';
 		}
 
-		if ( ! $this->acquire_preload_lock( $source ) ) {
+		if ( ! $this->acquire_preload_batch_lock() ) {
 			return 'busy';
+		}
+		if ( ! $this->acquire_preload_lock( $source ) ) {
+			$this->release_preload_batch_lock();
+			return 'busy';
+		}
+		if ( ! Preload_Queue::replace_pending( array(), true ) ) {
+			$this->release_preload_lock();
+			$this->release_preload_batch_lock();
+			return 'error';
 		}
 
 		// The queue is deliberately not built here. Discovering it means
@@ -2485,7 +2776,6 @@ class Page_Cache {
 				'processed'   => 0,
 				'succeeded'   => 0,
 				'failed'      => 0,
-				'queue'       => array(),
 				'errors'      => array(),
 				'source'      => $source,
 				'message'     => __( 'The preload job is queued and will run in the background.', 'fastlayer' ),
@@ -2496,6 +2786,7 @@ class Page_Cache {
 		);
 
 		$this->schedule_preload_batch();
+		$this->release_preload_batch_lock();
 
 		// A job started from WP-Cron is already inside a background worker, so
 		// the first batch runs here instead of waiting for the next spawn. A
@@ -2522,7 +2813,7 @@ class Page_Cache {
 	 * @return string One of: started, merged, disabled, noop, busy.
 	 */
 	public function preload_urls( $urls, $source = 'partial_purge' ) {
-		if ( ! $this->is_preload_enabled() ) {
+		if ( ! $this->is_cache_enabled() || ! $this->is_preload_enabled() ) {
 			return 'disabled';
 		}
 
@@ -2553,16 +2844,39 @@ class Page_Cache {
 		if ( empty( $warmable ) ) {
 			return 'noop';
 		}
+		if ( ! Preload_Queue::upgrade() || ! $this->acquire_preload_batch_lock() ) {
+			return 'busy';
+		}
 
-		$state = $this->get_preload_state();
+		try {
+			return $this->enqueue_targeted_preload( $warmable, $source );
+		} finally {
+			$this->release_preload_batch_lock();
+		}
+	}
+
+	/**
+	 * Adds targeted URLs while holding the batch lock.
+	 *
+	 * @param string[] $warmable URLs to enqueue.
+	 * @param string   $source   Job source.
+	 * @return string Job status.
+	 */
+	private function enqueue_targeted_preload( $warmable, $source ) {
+		$state = \get_option( $this->preload_state_option, array() );
 		if ( $this->is_preload_job_active( $state ) ) {
-			$existing_queue = isset( $state['queue'] ) && is_array( $state['queue'] ) ? $state['queue'] : array();
-			$merged         = array_values( array_unique( array_merge( $warmable, $existing_queue ) ) );
+			$existing_queue = Preload_Queue::pending();
+			if ( null === $existing_queue ) {
+				return 'busy';
+			}
+			$merged = array_values( array_unique( array_merge( $warmable, $existing_queue ) ) );
 			if ( count( $merged ) > self::PRELOAD_MAX_URLS ) {
 				$merged = array_slice( $merged, 0, self::PRELOAD_MAX_URLS );
 			}
+			if ( ! Preload_Queue::replace_pending( $merged ) ) {
+				return 'busy';
+			}
 			$added_count         = max( 0, count( $merged ) - count( $existing_queue ) );
-			$state['queue']      = $merged;
 			$state['total']      = ( isset( $state['total'] ) ? (int) $state['total'] : 0 ) + $added_count;
 			$state['updated_at'] = time();
 			$this->save_preload_state( $state );
@@ -2571,6 +2885,10 @@ class Page_Cache {
 		}
 
 		if ( ! $this->acquire_preload_lock( $source ) ) {
+			return 'busy';
+		}
+		if ( ! Preload_Queue::replace_pending( $warmable, true ) ) {
+			$this->release_preload_lock();
 			return 'busy';
 		}
 
@@ -2582,7 +2900,6 @@ class Page_Cache {
 				'processed'   => 0,
 				'succeeded'   => 0,
 				'failed'      => 0,
-				'queue'       => $warmable,
 				'errors'      => array(),
 				'source'      => $source,
 				'message'     => __( 'Targeted cache warming queued for recently updated pages.', 'fastlayer' ),
@@ -2605,18 +2922,31 @@ class Page_Cache {
 	 * single page can monopolise a worker.
 	 */
 	public function process_preload_batch() {
-		$state = $this->get_preload_state();
+		if ( ! Preload_Queue::upgrade() ) {
+			$state = \get_option( $this->preload_state_option, array() );
+			if ( is_array( $state ) && $this->is_preload_job_active( $state ) ) {
+				$this->schedule_preload_batch();
+			}
+			return;
+		}
+		$state = \get_option( $this->preload_state_option, array() );
 
-		if ( empty( $state['status'] ) || ! $this->is_preload_job_active( $state ) ) {
+		if ( ! is_array( $state ) || ! $this->is_preload_job_active( $state ) ) {
+			return;
+		}
+
+		if ( ! $this->acquire_preload_batch_lock() ) {
+			$this->schedule_preload_batch();
+			return;
+		}
+
+		if ( ! $this->is_cache_enabled() || ! $this->is_preload_enabled() ) {
+			$this->stop_preload_job( $state, __( 'Warming stopped because page caching or automatic warming was turned off.', 'fastlayer' ) );
 			return;
 		}
 
 		// Fire D2 hook: preload started.
 		\do_action( 'fastlayer_preload_started', $state['source'] ?? 'manual' );
-
-		if ( ! $this->acquire_preload_batch_lock() ) {
-			return;
-		}
 
 		// Claimed by an earlier batch, so the timeout is counted from there.
 		$this->refresh_preload_lock();
@@ -2635,7 +2965,6 @@ class Page_Cache {
 			return;
 		}
 
-		$queue  = isset( $state['queue'] ) && is_array( $state['queue'] ) ? $state['queue'] : array();
 		$errors = isset( $state['errors'] ) && is_array( $state['errors'] ) ? $state['errors'] : array();
 
 		// The queue is built on the first batch, in the background, because
@@ -2644,7 +2973,14 @@ class Page_Cache {
 		// part of a batch, and charging it to the same deadline would let it
 		// consume the whole budget and leave the batch with nothing warmed.
 		if ( empty( $state['queue_built'] ) ) {
-			$queue = $this->build_preload_queue();
+			$pending = Preload_Queue::pending();
+			if ( null === $pending ) {
+				$this->release_preload_batch_lock();
+				$this->schedule_preload_batch();
+				return;
+			}
+			$queue = array_values( array_unique( array_merge( $pending, $this->build_preload_queue() ) ) );
+			$queue = array_slice( $queue, 0, self::PRELOAD_MAX_URLS );
 
 			if ( empty( $queue ) ) {
 				$this->release_preload_batch_lock();
@@ -2658,7 +2994,6 @@ class Page_Cache {
 							'processed'   => 0,
 							'succeeded'   => 0,
 							'failed'      => 0,
-							'queue'       => array(),
 							'message'     => __( 'No warmable pages were found, so the preload job stopped without doing anything.', 'fastlayer' ),
 							'updated_at'  => time(),
 							'finished_at' => time(),
@@ -2669,10 +3004,23 @@ class Page_Cache {
 				return;
 			}
 
+			if ( ! Preload_Queue::replace_pending( $queue ) ) {
+				$this->release_preload_batch_lock();
+				$this->schedule_preload_batch();
+				return;
+			}
 			$state['total']       = count( $queue );
 			$state['queue_built'] = true;
+			$this->save_preload_state( $state );
 		}
 
+		$batch_size = $this->get_preload_batch_size();
+		$queue      = Preload_Queue::pending( $batch_size + 1 );
+		if ( null === $queue ) {
+			$this->release_preload_batch_lock();
+			$this->schedule_preload_batch();
+			return;
+		}
 		$deadline = microtime( true ) + self::PRELOAD_BATCH_TIME_BUDGET;
 
 		// The counters carried in from earlier batches are the authoritative
@@ -2688,7 +3036,7 @@ class Page_Cache {
 		$attempted_this_batch = 0;
 		$yield_reason         = '';
 
-		while ( ! empty( $queue ) && $attempted_this_batch < self::PRELOAD_BATCH_SIZE ) {
+		while ( ! empty( $queue ) && $attempted_this_batch < $batch_size ) {
 			$remaining = $deadline - microtime( true );
 
 			if ( $this->is_memory_budget_exceeded() ) {
@@ -2714,12 +3062,16 @@ class Page_Cache {
 				break;
 			}
 
-			$url     = array_shift( $queue );
+			$url     = reset( $queue );
 			$started = microtime( true );
 			$result  = $this->preload_url( $url );
 			$elapsed = microtime( true ) - $started;
 
 			++$attempted_this_batch;
+			if ( ! Preload_Queue::finish( $url, true === $result ) ) {
+				break;
+			}
+			array_shift( $queue );
 
 			// The URL has finished, so only now is it counted.
 			if ( true === $result ) {
@@ -2746,7 +3098,7 @@ class Page_Cache {
 
 			// Hand a worker back between warms so a request already queued
 			// behind the previous one gets to run.
-			if ( ! empty( $queue ) && $attempted_this_batch < self::PRELOAD_BATCH_SIZE ) {
+			if ( ! empty( $queue ) && $attempted_this_batch < $batch_size ) {
 				\usleep( self::PRELOAD_URL_PAUSE_MICROSECONDS );
 			}
 		}
@@ -2765,7 +3117,6 @@ class Page_Cache {
 			$state,
 			array(
 				'status'     => 'running',
-				'queue'      => array_values( $queue ),
 				'errors'     => $errors,
 				'processed'  => $total_done,
 				'succeeded'  => $succeeded_total,
@@ -2774,14 +3125,13 @@ class Page_Cache {
 			)
 		);
 
-		$this->release_preload_batch_lock();
-
 		if ( empty( $queue ) ) {
 			// Fire D2 hook: preload completed.
 			\do_action( 'fastlayer_preload_completed', $state['source'] ?? 'manual', $succeeded_total );
 			$state = $this->finalize_preload_state( $state );
 			$this->save_preload_state( $state );
 			$this->release_preload_lock();
+			$this->release_preload_batch_lock();
 			return;
 		}
 
@@ -2800,6 +3150,7 @@ class Page_Cache {
 			);
 
 		$this->save_preload_state( $state );
+		$this->release_preload_batch_lock();
 
 		// A long job is made of several short batches, each scheduled on its own.
 		// After a contended batch the next one waits, so preload does not walk
@@ -2826,7 +3177,23 @@ class Page_Cache {
 	 */
 	public function get_preload_state() {
 		$state = \get_option( $this->preload_state_option, array() );
-		return is_array( $state ) ? $state : array();
+		if ( ! is_array( $state ) || empty( $state ) ) {
+			return array();
+		}
+		if ( ! isset( $state['queue'] ) && (int) \get_option( Preload_Queue::VERSION_OPTION ) === Preload_Queue::DB_VERSION ) {
+			$state['queue'] = Preload_Queue::pending() ?? array();
+		}
+		return $state;
+	}
+
+	/**
+	 * Returns the filtered number of URLs a batch may attempt.
+	 *
+	 * @return int
+	 */
+	private function get_preload_batch_size() {
+		$size = \apply_filters( 'fastlayer_preload_batch_size', self::PRELOAD_BATCH_SIZE );
+		return is_int( $size ) && $size >= 1 && $size <= 20 ? $size : self::PRELOAD_BATCH_SIZE;
 	}
 
 	private function is_preload_enabled() {
@@ -2835,6 +3202,7 @@ class Page_Cache {
 	}
 
 	private function save_preload_state( $state ) {
+		unset( $state['queue'] );
 		\update_option( $this->preload_state_option, $state, false );
 	}
 
@@ -2887,12 +3255,16 @@ class Page_Cache {
 			$state['status']      = 'stopped';
 			$state['finished_at'] = time();
 			$state['updated_at']  = time();
-			$state['message']     = sprintf(
-				/* translators: 1: processed URLs, 2: total URLs */
-				__( 'Background preload paused after warming %1$d of %2$d URLs because the cron worker stopped. Click Start Cache Warming to resume.', 'fastlayer' ),
-				$processed,
-				$total
-			);
+			if ( $total <= 0 ) {
+				$state['message'] = __( 'Cache warming stopped before it started because WP-Cron did not run. Click Warm cache to try again.', 'fastlayer' );
+			} else {
+				$state['message'] = sprintf(
+					/* translators: 1: processed URLs, 2: total URLs */
+					__( 'Cache warming paused after %1$d of %2$d URLs because WP-Cron stopped. Click Warm cache to resume.', 'fastlayer' ),
+					$processed,
+					$total
+				);
+			}
 			$this->save_preload_state( $state );
 			$this->release_preload_batch_lock();
 			$this->release_preload_lock();
@@ -3303,10 +3675,8 @@ class Page_Cache {
 			return false;
 		}
 
-		foreach ( $this->get_excluded_preload_paths() as $excluded ) {
-			if ( false !== stripos( $path, $excluded ) ) {
-				return false;
-			}
+		if ( $this->is_preload_path_excluded( $url ) ) {
+			return false;
 		}
 
 		$extension = strtolower( (string) \pathinfo( $path, PATHINFO_EXTENSION ) );
@@ -3356,6 +3726,31 @@ class Page_Cache {
 		return in_array( \strtolower( $host ), array_values( array_unique( $trusted ) ), true );
 	}
 
+	/**
+	 * Checks a URL against the shared list of paths that are never preloaded.
+	 *
+	 * @param string $url URL to inspect.
+	 * @return bool
+	 */
+	public function is_preload_path_excluded( $url ) {
+		if ( ! is_string( $url ) || '' === $url ) {
+			return false;
+		}
+
+		$path = \wp_parse_url( $url, PHP_URL_PATH );
+		if ( ! is_string( $path ) ) {
+			return false;
+		}
+
+		foreach ( $this->get_excluded_preload_paths() as $excluded ) {
+			if ( self::is_excluded_route_path( $path, $excluded ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	private function get_excluded_preload_paths() {
 		$paths = array(
 			'/wp-admin/',
@@ -3369,6 +3764,7 @@ class Page_Cache {
 			'/my-account/',
 			'/feed/',
 		);
+		$paths = array_merge( $paths, self::get_woocommerce_page_paths() );
 
 		$options = \get_option( 'fastlayer_options', array() );
 		if ( ! isset( $options['enable_block_user_enumeration'] ) || '1' === (string) $options['enable_block_user_enumeration'] ) {
@@ -3381,6 +3777,55 @@ class Page_Cache {
 		}
 
 		return $paths;
+	}
+
+	/**
+	 * Resolves the current WooCommerce cart, checkout and account URL paths.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function get_woocommerce_page_paths() {
+		if ( ! function_exists( '\wc_get_page_permalink' ) ) {
+			return array();
+		}
+
+		$paths = array();
+		foreach ( array( 'cart', 'checkout', 'myaccount' ) as $page ) {
+			$permalink = \wc_get_page_permalink( $page );
+			if ( ! is_string( $permalink ) || '' === $permalink ) {
+				continue;
+			}
+
+			$path = \wp_parse_url( $permalink, PHP_URL_PATH );
+			if ( ! is_string( $path ) || '' === $path || '/' === $path ) {
+				continue;
+			}
+
+			$paths[] = '/' . trim( $path, '/' ) . '/';
+		}
+
+		return array_values( array_unique( $paths ) );
+	}
+
+	/**
+	 * Matches an excluded route and its nested endpoints without matching siblings.
+	 *
+	 * @param string $request_path   Request path without a query string.
+	 * @param string $excluded_path  Excluded route.
+	 * @return bool
+	 */
+	private static function is_excluded_route_path( $request_path, $excluded_path ) {
+		$excluded_path = '/' . trim( $excluded_path, '/' );
+		if ( '/' === $excluded_path ) {
+			return false;
+		}
+
+		if ( 0 !== stripos( $request_path, $excluded_path ) ) {
+			return false;
+		}
+
+		$next_character = substr( $request_path, strlen( $excluded_path ), 1 );
+		return '' === $next_character || '/' === $next_character;
 	}
 
 	private function get_non_preloadable_extensions() {
@@ -3586,16 +4031,17 @@ class Page_Cache {
 	 * locks are released, so a stopped job never blocks a new one and never
 	 * leaves a batch event behind to fire into a queue nobody is waiting for.
 	 *
-	 * @param array $state Current job state.
+	 * @param array  $state Current job state.
+	 * @param string $message Reason when the job stopped before its time limit.
 	 */
-	private function stop_preload_job( $state ) {
+	private function stop_preload_job( $state, $message = '' ) {
 		$processed = isset( $state['processed'] ) ? (int) $state['processed'] : 0;
 		$total     = isset( $state['total'] ) ? (int) $state['total'] : 0;
 
 		$state['status']      = 'stopped';
 		$state['finished_at'] = time();
 		$state['updated_at']  = time();
-		$state['message']     = sprintf(
+		$state['message']     = '' !== $message ? $message : sprintf(
 			/* translators: 1: processed pages, 2: total pages, 3: minutes the job ran. */
 			__( 'Preload stopped after running for %3$d minutes, having warmed %1$d of %2$d pages. The pages that are left stay queued for the next preload run.', 'fastlayer' ),
 			$processed,

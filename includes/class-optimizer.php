@@ -17,7 +17,7 @@ class Optimizer {
 	private $combined_css_groups            = array();
 	private $combined_css_urls              = array();
 	private $combined_js_handles            = array();
-	private $combined_js_url                = '';
+	private $combined_js_runs               = 0;
 	private $dequeued_gutenberg_styles      = array();
 	private $tracked_block_css_handles      = array( 'wp-block-library', 'wp-block-library-theme', 'classic-theme-styles' );
 	private $block_css_console_report       = array(
@@ -28,6 +28,8 @@ class Optimizer {
 	);
 	private $google_fonts_icon_family_cache = array();
 	private $smart_delay_plan               = null;
+	private $smart_delay_plan_queue         = null;
+	private $smart_delay_printed            = array();
 
 	/**
 	 * Classes, ids and element names found in the document, used by the RUCSS
@@ -475,16 +477,24 @@ class Optimizer {
 	 * @return array{delayed:array<string,bool>,priority:array<string,int>}
 	 */
 	private function get_smart_delay_plan() {
-		if ( null !== $this->smart_delay_plan ) {
+		global $wp_scripts;
+
+		// Footer code (Elementor's admin-bar tools, for one) enqueues scripts after
+		// the header was printed, so a plan built earlier would miss new dependents.
+		$queue_signature = ( isset( $wp_scripts ) && is_object( $wp_scripts ) && isset( $wp_scripts->queue ) && is_array( $wp_scripts->queue ) )
+			? implode( ',', $wp_scripts->queue )
+			: '';
+
+		if ( null !== $this->smart_delay_plan && $queue_signature === $this->smart_delay_plan_queue ) {
 			return $this->smart_delay_plan;
 		}
+
+		$this->smart_delay_plan_queue = $queue_signature;
 
 		$empty = array(
 			'delayed'  => array(),
 			'priority' => array(),
 		);
-
-		global $wp_scripts;
 
 		if ( ! isset( $wp_scripts ) || ! is_object( $wp_scripts ) || ! isset( $wp_scripts->registered ) || ! is_array( $wp_scripts->registered ) ) {
 			$this->smart_delay_plan = $empty;
@@ -538,6 +548,16 @@ class Optimizer {
 			}
 		}
 
+		// A handle already printed as delayed cannot be taken back, so it stays
+		// delayed and drags every dependent with it, eligible or not.
+		$locked = array();
+		foreach ( array_keys( $this->smart_delay_printed ) as $handle ) {
+			if ( isset( $deps[ $handle ] ) ) {
+				$delayed[ $handle ] = true;
+				$locked[ $handle ]  = true;
+			}
+		}
+
 		// Close upwards over dependents. Bounded so a malformed graph
 		// (dependency cycle reported by third-party code) cannot spin.
 		$max_passes = count( $delayed ) + 5;
@@ -552,6 +572,15 @@ class Optimizer {
 				}
 
 				foreach ( $dependents[ $handle ] as $dependent ) {
+					if ( isset( $locked[ $handle ] ) ) {
+						if ( ! isset( $locked[ $dependent ] ) ) {
+							$delayed[ $dependent ] = true;
+							$locked[ $dependent ]  = true;
+							$changed               = true;
+						}
+						continue;
+					}
+
 					if ( isset( $delayed[ $dependent ] ) ) {
 						continue;
 					}
@@ -570,9 +599,12 @@ class Optimizer {
 
 			if ( ! empty( $retract ) ) {
 				foreach ( array_keys( $retract ) as $handle ) {
-					if ( isset( $delayed[ $handle ] ) ) {
+					if ( isset( $delayed[ $handle ] ) && ! isset( $locked[ $handle ] ) ) {
 						unset( $delayed[ $handle ] );
-						$changed = true;
+						// Without this its own dependency re-adds it next pass, so the
+						// set flip-flops and the dependency is never retracted.
+						$candidate[ $handle ] = false;
+						$changed              = true;
 					}
 				}
 			}
@@ -685,6 +717,8 @@ class Optimizer {
 			return false;
 		}
 
+		$this->smart_delay_printed[ (string) $handle ] = true;
+
 		return true;
 	}
 
@@ -701,7 +735,27 @@ class Optimizer {
 			return $tag;
 		}
 
+		if ( $this->must_remain_synchronous_for_defer( $handle ) || $this->has_registered_dependents( $handle ) ) {
+			return $tag;
+		}
+
 		return str_replace( '<script ', '<script async ', $tag );
+	}
+
+	/**
+	 * Async scripts run in any order, so one that others depend on must not be async.
+	 *
+	 * @param string $handle Script handle.
+	 * @return bool
+	 */
+	private function has_registered_dependents( $handle ) {
+		foreach ( wp_scripts()->registered as $script ) {
+			if ( in_array( (string) $handle, (array) $script->deps, true ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	public function maybe_add_defer_attribute( $tag, $handle, $src ) {
@@ -1473,27 +1527,32 @@ class Optimizer {
 			return $tag;
 		}
 
-		if ( empty( $this->combined_js_handles ) ) {
-			$this->combined_js_handles = $this->get_combined_js_handles();
-		}
-
-		if ( count( $this->combined_js_handles ) < 2 || ! in_array( $handle, $this->combined_js_handles, true ) ) {
-			return $tag;
-		}
-
-		if ( '' === $this->combined_js_url ) {
-			$this->combined_js_url = $this->generate_combined_js_url();
-		}
-
-		if ( '' === $this->combined_js_url ) {
-			return $tag;
-		}
-
-		if ( $handle !== $this->combined_js_handles[0] ) {
+		// A later member of a bundle already printed with the run's first script.
+		if ( isset( $this->combined_js_handles[ $handle ] ) ) {
 			return '';
 		}
 
-		return $this->render_registered_script_tag( $this->combined_js_url, $tag );
+		$run = $this->get_combined_js_run( $handle );
+		if ( count( $run ) < 2 ) {
+			return $tag;
+		}
+
+		$url = $this->generate_combined_js_url( $run );
+		if ( '' === $url ) {
+			return $tag;
+		}
+
+		$printed = $this->render_registered_script_tag( $url, $tag, 'fastlayer-combined-js' . ( $this->combined_js_runs > 0 ? '-' . ( $this->combined_js_runs + 1 ) : '' ) );
+		if ( $printed === $tag ) {
+			return $tag;
+		}
+
+		++$this->combined_js_runs;
+		foreach ( array_slice( $run, 1 ) as $member ) {
+			$this->combined_js_handles[ $member ] = true;
+		}
+
+		return $printed;
 	}
 
 	/**
@@ -1505,9 +1564,7 @@ class Optimizer {
 	 * and async handling keep flowing through the same script_loader_tag filters
 	 * as every other script.
 	 */
-	private function render_registered_script_tag( $combined_url, $fallback_tag ) {
-		$combined_handle = 'fastlayer-combined-js';
-
+	private function render_registered_script_tag( $combined_url, $fallback_tag, $combined_handle = 'fastlayer-combined-js' ) {
 		if ( ! wp_script_is( $combined_handle, 'registered' ) ) {
 			wp_register_script( $combined_handle, $combined_url, array(), FASTLAYER_VERSION, array( 'in_footer' => true ) );
 		}
@@ -1976,9 +2033,9 @@ class Optimizer {
 			return $urls;
 		}
 
-		$enable_gfonts_local      = isset( $options['enable_google_fonts_local'] ) && '1' === (string) $options['enable_google_fonts_local'];
-		$enable_gfonts_preconnect = isset( $options['enable_google_fonts_preconnect'] ) ? '1' === (string) $options['enable_google_fonts_preconnect'] : $this->is_google_fonts_display_enabled();
-		if ( $enable_gfonts_preconnect && ! $enable_gfonts_local ) {
+		// A preconnect shows the visitor's IP address to Google, so it is only worth it on pages that load a Google font.
+		// Fonts enqueued after wp_head (Elementor) get theirs from add_late_google_fonts_preconnect().
+		if ( $this->is_google_fonts_preconnect_enabled( $options ) && in_array( 'fonts.googleapis.com', wp_dependencies_unique_hosts(), true ) ) {
 			$urls[] = 'https://fonts.googleapis.com';
 			$urls[] = array(
 				'href'        => 'https://fonts.gstatic.com',
@@ -2008,13 +2065,57 @@ class Optimizer {
 	}
 
 	/**
-	 * Combines multiple non-icon Google Fonts CSS2 <link> stylesheets into a single request.
+	 * Whether the Google Fonts preconnect hint is wanted (not when fonts are self-hosted).
+	 *
+	 * @param array $options FastLayer options.
+	 * @return bool
+	 */
+	private function is_google_fonts_preconnect_enabled( $options ) {
+		$local = isset( $options['enable_google_fonts_local'] ) && '1' === (string) $options['enable_google_fonts_local'];
+		$on    = isset( $options['enable_google_fonts_preconnect'] ) ? '1' === (string) $options['enable_google_fonts_preconnect'] : $this->is_google_fonts_display_enabled();
+
+		return $on && ! $local;
+	}
+
+	/**
+	 * Adds the Google Fonts preconnect to <head> when a font was enqueued after
+	 * wp_head (Elementor prints its fonts in the footer), so wp_resource_hints
+	 * could not see it.
+	 *
+	 * shortcut: runs only when the HTML buffer is already on for another feature
+	 * (the default media options start it); add it to should_start_buffer() if
+	 * preconnect-only sites need it.
+	 *
+	 * @param string $html Full HTML document.
+	 * @return string
+	 */
+	private function add_late_google_fonts_preconnect( $html ) {
+		if ( ! is_string( $html ) || false === stripos( $html, 'fonts.googleapis.com/css' ) || ! $this->is_google_fonts_preconnect_enabled( get_option( 'fastlayer_options', array() ) ) ) {
+			return $html;
+		}
+
+		// Already hinted, by wp_resource_hints or by the theme.
+		if ( preg_match( '/<link\b[^>]*\brel\s*=\s*(["\']?)[^"\'>]*preconnect[^>]*fonts\.gstatic\.com/i', $html ) || preg_match( '/<link\b[^>]*fonts\.gstatic\.com[^>]*\brel\s*=\s*(["\']?)[^"\'>]*preconnect/i', $html ) ) {
+			return $html;
+		}
+
+		$hints = "<link rel='preconnect' href='https://fonts.googleapis.com' />\n<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin='anonymous' />\n";
+		$added = preg_replace( '/<head\b[^>]*>/i', '$0' . "\n" . $hints, $html, 1, $count );
+
+		return ( is_string( $added ) && 1 === $count ) ? $added : $html;
+	}
+
+	/**
+	 * Combines multiple non-icon Google Fonts <link> stylesheets into a single request.
+	 *
+	 * CSS2 links and legacy /css?family= links (used by Elementor) are merged
+	 * separately: the two APIs write font weights differently.
 	 *
 	 * @param string $html Full HTML document.
 	 * @return string
 	 */
 	private function combine_google_fonts_in_html( $html ) {
-		if ( ! is_string( $html ) || '' === $html || false === stripos( $html, 'fonts.googleapis.com/css2' ) ) {
+		if ( ! is_string( $html ) || '' === $html || false === stripos( $html, 'fonts.googleapis.com/css' ) ) {
 			return $html;
 		}
 
@@ -2023,12 +2124,25 @@ class Optimizer {
 			return $html;
 		}
 
-		if ( ! preg_match_all( '/<link\b[^>]*href\s*=\s*(["\'])(https?:\/\/fonts\.googleapis\.com\/css2\?[^"\']+)\1[^>]*>/i', $html, $matches, PREG_SET_ORDER ) ) {
+		return $this->combine_google_fonts_api( $this->combine_google_fonts_api( $html, 'css2' ), 'css' );
+	}
+
+	/**
+	 * Merges the Google Fonts links of one API into the first of them.
+	 *
+	 * @param string $html Full HTML document.
+	 * @param string $api  'css2' or the legacy 'css'.
+	 * @return string
+	 */
+	private function combine_google_fonts_api( $html, $api ) {
+		$link_regex = '/<link\b[^>]*href\s*=\s*(["\'])(https?:\/\/fonts\.googleapis\.com\/' . $api . '\?[^"\']+)\1[^>]*>/i';
+		if ( ! preg_match_all( $link_regex, $html, $matches, PREG_SET_ORDER ) ) {
 			return $html;
 		}
 
 		$eligible = array();
 		$families = array();
+		$subsets  = array();
 		foreach ( $matches as $match ) {
 			$tag = $match[0];
 			$url = html_entity_decode( $match[2], ENT_QUOTES, 'UTF-8' );
@@ -2044,9 +2158,24 @@ class Optimizer {
 				continue;
 			}
 			$tag_families = array();
-			foreach ( explode( '&', $query ) as $part ) {
-				if ( 0 === stripos( $part, 'family=' ) ) {
-					$tag_families[] = $part;
+			if ( 'css2' === $api ) {
+				foreach ( explode( '&', $query ) as $part ) {
+					if ( 0 === stripos( $part, 'family=' ) ) {
+						$tag_families[] = $part;
+					}
+				}
+			} else {
+				// Legacy: family=Roboto:400,700|Open+Sans&subset=latin,cyrillic.
+				parse_str( $query, $args );
+				foreach ( explode( '|', isset( $args['family'] ) && is_string( $args['family'] ) ? $args['family'] : '' ) as $family ) {
+					if ( '' !== trim( $family ) ) {
+						$tag_families[] = str_replace( ' ', '+', trim( $family ) );
+					}
+				}
+				foreach ( explode( ',', isset( $args['subset'] ) && is_string( $args['subset'] ) ? $args['subset'] : '' ) as $subset ) {
+					if ( '' !== trim( $subset ) && ! in_array( trim( $subset ), $subsets, true ) ) {
+						$subsets[] = trim( $subset );
+					}
 				}
 			}
 			if ( empty( $tag_families ) ) {
@@ -2064,9 +2193,13 @@ class Optimizer {
 			return $html;
 		}
 
-		$merged_url = 'https://fonts.googleapis.com/css2?' . implode( '&', $families ) . '&display=swap';
-		$first_tag  = $eligible[0];
-		$new_first  = preg_replace( '/href\s*=\s*(["\'])(https?:\/\/fonts\.googleapis\.com\/css2\?[^"\']+)\1/i', 'href="' . esc_url( $merged_url ) . '"', $first_tag, 1 );
+		if ( 'css2' === $api ) {
+			$merged_url = 'https://fonts.googleapis.com/css2?' . implode( '&', $families ) . '&display=swap';
+		} else {
+			$merged_url = 'https://fonts.googleapis.com/css?family=' . implode( '|', $families ) . ( $subsets ? '&subset=' . implode( ',', $subsets ) : '' ) . '&display=swap';
+		}
+		$first_tag = $eligible[0];
+		$new_first = preg_replace( '/href\s*=\s*(["\'])(https?:\/\/fonts\.googleapis\.com\/' . $api . '\?[^"\']+)\1/i', 'href="' . esc_url( $merged_url ) . '"', $first_tag, 1 );
 		if ( ! is_string( $new_first ) ) {
 			return $html;
 		}
@@ -2158,9 +2291,40 @@ class Optimizer {
 			if ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_schedule_single_event' ) && ! wp_next_scheduled( 'fastlayer_download_local_fonts' ) ) {
 				wp_schedule_single_event( time() + 5, 'fastlayer_download_local_fonts' );
 			}
+
+			// An event still waiting a minute after its time means WP-Cron is not
+			// running here (DISABLE_WP_CRON, blocked loopback): download after this
+			// response has been sent instead.
+			// shortcut: needs PHP-FPM or LiteSpeed; mod_php sites still use the Sync Pending Fonts Now button.
+			$next = function_exists( 'wp_next_scheduled' ) ? wp_next_scheduled( 'fastlayer_download_local_fonts' ) : false;
+			if ( $next && $next < time() - MINUTE_IN_SECONDS && ( function_exists( 'fastcgi_finish_request' ) || function_exists( 'litespeed_finish_request' ) ) && ! get_transient( 'fastlayer_local_fonts_lock' ) ) {
+				set_transient( 'fastlayer_local_fonts_lock', 1, 5 * MINUTE_IN_SECONDS );
+				register_shutdown_function( array( $this, 'process_pending_local_fonts_after_response' ) );
+			}
 		}
 
 		return is_string( $result ) ? $result : $html;
+	}
+
+	/**
+	 * Shutdown worker for hosts without a working WP-Cron.
+	 *
+	 * Registered from inside the HTML buffer callback, so it runs after every
+	 * other shutdown function. Finishing the request first sends the page (all
+	 * output buffers are flushed, the page cache included); nothing is printed
+	 * afterwards.
+	 */
+	public function process_pending_local_fonts_after_response() {
+		if ( function_exists( 'fastcgi_finish_request' ) ) {
+			fastcgi_finish_request();
+		} elseif ( function_exists( 'litespeed_finish_request' ) ) {
+			litespeed_finish_request();
+		} else {
+			return;
+		}
+
+		// The lock is left to expire, so a font Google keeps refusing is retried every 5 minutes, not every view.
+		$this->process_pending_local_fonts();
 	}
 
 	/**
@@ -2308,6 +2472,10 @@ class Optimizer {
 		}
 
 		update_option( 'fastlayer_pending_local_fonts', $remaining, false );
+		// Cached pages still link the remote stylesheet; the next render uses the local copy.
+		if ( $downloaded > 0 && class_exists( __NAMESPACE__ . '\\Page_Cache' ) ) {
+			Page_Cache::get_instance()->clear_all_cache( false );
+		}
 		if ( ! empty( $remaining ) && function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_schedule_single_event' ) && ! wp_next_scheduled( 'fastlayer_download_local_fonts' ) ) {
 			wp_schedule_single_event( time() + 15, 'fastlayer_download_local_fonts' );
 		}
@@ -3428,10 +3596,10 @@ class Optimizer {
 		return Bootstrap::set_url_scheme( $upload_dir['baseurl'] . '/wp-fastlayer-min/' . $filename );
 	}
 
-	private function generate_combined_js_url() {
+	private function generate_combined_js_url( $handles ) {
 		global $wp_scripts;
 
-		if ( empty( $this->combined_js_handles ) ) {
+		if ( empty( $handles ) ) {
 			return '';
 		}
 
@@ -3441,7 +3609,7 @@ class Optimizer {
 		self::ensure_min_directory_protection( $min_dir );
 
 		$mtime = array();
-		foreach ( $this->combined_js_handles as $handle ) {
+		foreach ( $handles as $handle ) {
 			if ( isset( $wp_scripts->registered[ $handle ] ) ) {
 				$path = $this->url_to_path( $wp_scripts->registered[ $handle ]->src );
 				if ( $this->is_readable_asset_file( $path, 'js' ) ) {
@@ -3449,14 +3617,14 @@ class Optimizer {
 				}
 			}
 		}
-		$hash     = md5( implode( ',', $this->combined_js_handles ) . ':' . implode( ',', $mtime ) . ':' . (int) $this->is_js_enabled() );
+		$hash     = md5( implode( ',', $handles ) . ':' . implode( ',', $mtime ) . ':' . (int) $this->is_js_enabled() );
 		$filename = 'combined-' . $hash . '.js';
 		$filepath = $min_dir . $filename;
 
-		self::record_asset_manifest( $filename, $this->combined_js_handles );
+		self::record_asset_manifest( $filename, $handles );
 
 		$content = '';
-		foreach ( $this->combined_js_handles as $handle ) {
+		foreach ( $handles as $handle ) {
 			if ( ! isset( $wp_scripts->registered[ $handle ] ) ) {
 				continue;
 			}
@@ -3498,48 +3666,83 @@ class Optimizer {
 		return Bootstrap::set_url_scheme( $upload_dir['baseurl'] . '/wp-fastlayer-min/' . $filename );
 	}
 
-	private function get_combined_js_handles() {
+	/**
+	 * Returns the run of scripts that WordPress is about to print back to back,
+	 * starting at $handle, that can share one file. Empty when $handle cannot.
+	 *
+	 * The run follows WP_Scripts::$to_do, which is the real print order, and
+	 * stops at the first script that prints and cannot be merged, so the bundle
+	 * replaces exactly the tags it stands for and no script runs early.
+	 *
+	 * @param string $handle The script whose tag is being printed.
+	 * @return string[]
+	 */
+	private function get_combined_js_run( $handle ) {
 		global $wp_scripts;
-		$handles = array();
 
-		if ( $this->is_safe_mode_enabled() || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) ) {
-			return $handles;
+		if ( ! ( $wp_scripts instanceof \WP_Scripts ) || ! is_array( $wp_scripts->to_do ) || ! $this->is_combinable_js_handle( $handle ) ) {
+			return array();
 		}
 
-		if ( ! isset( $wp_scripts->queue ) || ! is_array( $wp_scripts->queue ) ) {
-			return $handles;
+		// do_items() unsets printed entries, so the keys are not offsets.
+		$to_do    = array_values( $wp_scripts->to_do );
+		$position = array_search( $handle, $to_do, true );
+		if ( false === $position ) {
+			return array();
 		}
 
-		foreach ( $wp_scripts->queue as $handle ) {
-			if ( ! isset( $wp_scripts->registered[ $handle ] ) ) {
+		$group = isset( $wp_scripts->groups[ $handle ] ) ? (int) $wp_scripts->groups[ $handle ] : 0;
+		$run   = array( $handle );
+		foreach ( array_slice( $to_do, $position + 1 ) as $next ) {
+			if ( in_array( $next, $wp_scripts->done, true ) || ! isset( $wp_scripts->registered[ $next ] ) ) {
 				continue;
 			}
 
-			if ( in_array( $handle, array( 'jquery', 'jquery-core', 'jquery-migrate', 'elementor-frontend', 'elementor-pro-frontend' ), true ) ) {
+			$script = $wp_scripts->registered[ $next ];
+			// An alias with no source and no inline code prints nothing.
+			if ( empty( $script->src ) && empty( $script->extra['before'] ) && empty( $script->extra['after'] ) ) {
 				continue;
 			}
 
-			$script = $wp_scripts->registered[ $handle ];
-			if ( empty( $script->src ) || $this->is_excluded_js( $script->src, $handle ) || ! $this->is_internal_url( $script->src ) ) {
-				continue;
+			// A script from another group prints in another pass, or in this one
+			// out of our sight: end the run there rather than guess.
+			$next_group = isset( $wp_scripts->groups[ $next ] ) ? (int) $wp_scripts->groups[ $next ] : 0;
+			if ( $next_group !== $group || ! $this->is_combinable_js_handle( $next ) ) {
+				break;
 			}
 
-			// Conditional scripts and scripts with a loading strategy
-			// (defer/async/module) cannot be merged without losing that
-			// strategy, so they keep their own tag.
-			if ( ! empty( $script->extra ) ) {
-				continue;
-			}
-
-			$path = $this->url_to_path( $script->src );
-			if ( ! $this->is_readable_asset_file( $path, 'js' ) ) {
-				continue;
-			}
-
-			$handles[] = $handle;
+			$run[] = $next;
 		}
 
-		return $handles;
+		return $run;
+	}
+
+	/**
+	 * Whether a script's tag can be replaced by a combined file.
+	 *
+	 * @param string $handle Registered script handle.
+	 * @return bool
+	 */
+	private function is_combinable_js_handle( $handle ) {
+		global $wp_scripts;
+
+		if ( ! isset( $wp_scripts->registered[ $handle ] ) || in_array( $handle, array( 'jquery', 'jquery-core', 'jquery-migrate', 'elementor-frontend', 'elementor-pro-frontend' ), true ) ) {
+			return false;
+		}
+
+		$script = $wp_scripts->registered[ $handle ];
+		if ( empty( $script->src ) || $this->is_excluded_js( $script->src, $handle ) || ! $this->is_internal_url( $script->src ) ) {
+			return false;
+		}
+
+		// Every footer script carries extra['group']. Any other extra (inline
+		// code, localized data, a loading strategy, a condition) or translations
+		// are printed with the tag, so that script keeps its own tag.
+		if ( array() !== array_diff( array_keys( (array) $script->extra ), array( 'group' ) ) || ! empty( $script->textdomain ) ) {
+			return false;
+		}
+
+		return $this->is_readable_asset_file( $this->url_to_path( $script->src ), 'js' );
 	}
 
 	/**
@@ -3884,6 +4087,7 @@ class Optimizer {
 		$options      = get_option( 'fastlayer_options', array() );
 		$webp_active  = class_exists( __NAMESPACE__ . '\\Webp' ) && Webp::get_instance()->is_background_rewriting_active();
 		$media_active = class_exists( __NAMESPACE__ . '\\Media_Optimizer' ) && Media_Optimizer::get_instance()->is_any_feature_active( $options );
+		$cdn_active   = ! empty( $options['enable_cdn'] ) && ! empty( $options['cdn_cname'] );
 		$fonts_html   = ( isset( $options['enable_google_fonts_local'] ) && '1' === (string) $options['enable_google_fonts_local'] )
 			|| ( isset( $options['enable_google_fonts_combine'] ) && '1' === (string) $options['enable_google_fonts_combine'] );
 
@@ -3893,6 +4097,7 @@ class Optimizer {
 			|| $this->is_smart_delay_inline_enabled()
 			|| $webp_active
 			|| $media_active
+			|| $cdn_active
 			|| $fonts_html;
 	}
 
@@ -3930,7 +4135,10 @@ class Optimizer {
 
 		if ( $this->is_html_minify_enabled() ) {
 			$html = $this->remove_comments( $html, isset( $options['enable_html_preserve_gutenberg_comments'] ) && '1' === (string) $options['enable_html_preserve_gutenberg_comments'] );
-			$html = $this->remove_whitespace( $html );
+			// A missing key keeps the old always-on behaviour; an explicit '0' is the user's choice.
+			if ( ! isset( $options['enable_html_remove_whitespace'] ) || '1' === (string) $options['enable_html_remove_whitespace'] ) {
+				$html = $this->remove_whitespace( $html );
+			}
 		}
 
 		$restored = $this->restore_blocks( $html, $placeholders );
@@ -3944,6 +4152,7 @@ class Optimizer {
 
 		$restored = $this->combine_google_fonts_in_html( $restored );
 		$restored = $this->rewrite_local_google_fonts_in_html( $restored );
+		$restored = $this->add_late_google_fonts_preconnect( $restored );
 
 		if ( class_exists( __NAMESPACE__ . '\\Webp' ) ) {
 			$restored = Webp::get_instance()->replace_content_images_with_webp( $restored );
@@ -3956,6 +4165,10 @@ class Optimizer {
 
 		if ( class_exists( __NAMESPACE__ . '\\Media_Optimizer' ) ) {
 			$restored = Media_Optimizer::get_instance()->optimize_html( $restored );
+		}
+
+		if ( class_exists( __NAMESPACE__ . '\\CDN' ) ) {
+			$restored = CDN::get_instance()->rewrite_full_page_image_urls( $restored );
 		}
 
 		if ( $this->is_smart_delay_inline_enabled() ) {
@@ -5076,11 +5289,12 @@ class Optimizer {
 			return;
 		}
 
+		// Handles stay exact: names such as Swiper or jquery.fancybox are valid.
 		// Dequeue configured scripts
 		if ( ! empty( $options['disabled_scripts_list'] ) ) {
 			$scripts = explode( "\n", (string) $options['disabled_scripts_list'] );
 			foreach ( $scripts as $handle ) {
-				$handle = sanitize_key( trim( $handle ) );
+				$handle = trim( $handle );
 				if ( '' !== $handle ) {
 					wp_dequeue_script( $handle );
 					wp_deregister_script( $handle );
@@ -5092,7 +5306,7 @@ class Optimizer {
 		if ( ! empty( $options['disabled_styles_list'] ) ) {
 			$styles = explode( "\n", (string) $options['disabled_styles_list'] );
 			foreach ( $styles as $handle ) {
-				$handle = sanitize_key( trim( $handle ) );
+				$handle = trim( $handle );
 				if ( '' !== $handle ) {
 					wp_dequeue_style( $handle );
 					wp_deregister_style( $handle );

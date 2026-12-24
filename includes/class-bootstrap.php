@@ -14,6 +14,8 @@ class Bootstrap {
 	const WP_CACHE_OWNER_MARKER         = 'wp-fastlayer:owned-wp-cache';
 	const WRITE_FAILURE_TRANSIENT       = 'fastlayer_write_failures';
 	const HTACCESS_BROWSER_CACHE_MARKER = 'FastLayer Browser Cache';
+	const ACTIVATION_NOTICE_OPTION      = 'fastlayer_activation_notice';
+	const CACHE_SELF_CHECK_OPTION       = 'fastlayer_cache_self_check';
 
 	/** Option holding the plugin version whose drop-in is installed. */
 	const DROPIN_VERSION_OPTION = 'fastlayer_dropin_version';
@@ -37,6 +39,7 @@ class Bootstrap {
 		add_action( 'update_option_fastlayer_options', array( $this, 'sync_browser_cache_htaccess_on_option_change' ), 15, 3 );
 		add_action( 'add_option_fastlayer_options', array( $this, 'sync_browser_cache_htaccess_on_option_change' ), 15, 2 );
 		add_action( 'update_option_fastlayer_options', array( $this, 'maybe_auto_preload_on_cache_enable' ), 20, 3 );
+		add_action( 'update_option_fastlayer_options', array( $this, 'maybe_mark_cache_self_check_pending' ), 30, 2 );
 		add_action( 'update_option_fastlayer_options', array( __CLASS__, 'flush_all_minified_assets' ), 25 );
 
 		// On multisite each site keeps its own config file. A site created after
@@ -61,6 +64,8 @@ class Bootstrap {
 
 		if ( is_admin() ) {
 			add_action( 'admin_notices', array( $this, 'admin_notices' ) );
+			add_action( 'admin_init', array( __CLASS__, 'maybe_run_cache_self_check' ) );
+			add_action( 'admin_post_fastlayer_dismiss_activation_notice', array( __CLASS__, 'dismiss_activation_notice' ) );
 		}
 
 		// WP-CLI is optional: the constant only exists when the site is driven
@@ -108,6 +113,20 @@ class Bootstrap {
 	public function admin_notices() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
+		}
+
+		$activation_notice = get_option( self::ACTIVATION_NOTICE_OPTION, array() );
+		if ( is_array( $activation_notice ) && ! empty( $activation_notice['message'] ) ) {
+			?>
+			<div class="notice notice-warning wpfastlayer-notice">
+				<p><strong><?php esc_html_e( 'FastLayer:', 'fastlayer' ); ?></strong> <?php echo esc_html( $activation_notice['message'] ); ?></p>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="fastlayer_dismiss_activation_notice">
+					<?php wp_nonce_field( 'fastlayer_dismiss_activation_notice' ); ?>
+					<?php submit_button( __( 'Dismiss', 'fastlayer' ), 'secondary', 'submit', false ); ?>
+				</form>
+			</div>
+			<?php
 		}
 
 		$failures = get_transient( self::WRITE_FAILURE_TRANSIENT );
@@ -172,6 +191,27 @@ class Bootstrap {
 				echo '</ul><p><a class="button button-secondary" href="' . esc_url( admin_url( 'admin.php?page=wp-fastlayer' ) ) . '">' . esc_html__( 'Open FastLayer Dashboard', 'fastlayer' ) . '</a></p></div>';
 			}
 		}
+	}
+
+	/**
+	 * Dismisses the activation safety notice for an administrator.
+	 *
+	 * @return void
+	 */
+	public static function dismiss_activation_notice() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to dismiss this notice.', 'fastlayer' ), '', array( 'response' => 403 ) );
+		}
+
+		check_admin_referer( 'fastlayer_dismiss_activation_notice' );
+		delete_option( self::ACTIVATION_NOTICE_OPTION );
+
+		$redirect = wp_get_referer();
+		if ( ! $redirect ) {
+			$redirect = admin_url( 'admin.php?page=wp-fastlayer' );
+		}
+		wp_safe_redirect( $redirect );
+		exit;
 	}
 
 	private function is_cache_directory_writable() {
@@ -837,7 +877,9 @@ class Bootstrap {
 		$options = get_option( 'fastlayer_options', array() );
 
 		if ( ! is_array( $options ) || empty( $options ) ) {
-			$this->set_default_options();
+			$default_options                 = self::get_default_options();
+			$default_options['enable_cache'] = '0';
+			$this->set_default_options( $default_options );
 			return;
 		}
 
@@ -851,19 +893,31 @@ class Bootstrap {
 	}
 
 	public function activate( $network_wide = false ) {
+		$fresh_install = ! self::has_saved_options();
+
+		Admin::initialize_review_notice();
+		Preload_Queue::upgrade();
 		$this->create_cache_directory();
 		$this->create_logs_directory();
 		$this->migrate_legacy_state();
-		$this->set_default_options( get_option( 'fastlayer_options', array() ) );
+		$options = get_option( 'fastlayer_options', array() );
+		if ( $fresh_install ) {
+			$options                 = self::get_default_options();
+			$options['enable_cache'] = '0';
+		}
+		$this->set_default_options( $options );
 		wp_clear_scheduled_hook( 'wp_fastlayer_preload_cache' );
 		if ( ! wp_next_scheduled( 'fastlayer_preload_cache' ) ) {
 			wp_schedule_event( time(), 'hourly', 'fastlayer_preload_cache' );
 		}
-		self::install_advanced_cache_dropin();
-		// The installed version is recorded by refresh_advanced_cache_dropin()
-		// on the next request, which is the single code path that knows whether
-		// the drop-in on disk is really ours.
-		self::add_wp_cache_constant();
+
+		if ( $fresh_install ) {
+			self::turn_on_page_cache();
+		} else {
+			// Existing installations retain their saved settings; activation
+			// still refreshes FastLayer's drop-in and uses the safe config writer.
+			self::prepare_page_cache();
+		}
 
 		// Network activation must seed the site index for every existing site,
 		// so the drop-in can resolve each one before it has been visited. A
@@ -875,26 +929,226 @@ class Bootstrap {
 		}
 	}
 
+	/**
+	 * Installs the drop-in and WP_CACHE, unless another cache plugin owns them.
+	 *
+	 * @return string Why page caching cannot be turned on, or an empty string.
+	 */
+	private static function prepare_page_cache() {
+		$conflict = self::detect_foreign_advanced_cache_dropin();
+		if ( '' === $conflict ) {
+			$conflict = self::get_active_cache_plugin();
+		}
+		if ( '' !== $conflict ) {
+			return sprintf(
+				/* translators: %s: name of the other cache plugin. */
+				__( 'Turn off %s first, then turn on page caching on the Overview tab.', 'fastlayer' ),
+				$conflict
+			);
+		}
+		if ( ! self::install_advanced_cache_dropin() ) {
+			return __( 'FastLayer could not safely install its page-cache drop-in. Check the write failures before enabling page caching.', 'fastlayer' );
+		}
+		if ( ! self::add_wp_cache_constant() ) {
+			return __( 'FastLayer could not safely enable WP_CACHE. Check the wp-config.php write notice before enabling page caching.', 'fastlayer' );
+		}
+
+		return '';
+	}
+
+	/**
+	 * Turns page caching on when it is safe, or stores a notice saying why not.
+	 *
+	 * Shared by activation and the Overview button, so both run the same checks.
+	 *
+	 * @return bool Whether page caching was turned on.
+	 */
+	public static function turn_on_page_cache() {
+		$block_reason = self::prepare_page_cache();
+		if ( '' !== $block_reason ) {
+			self::update_nonautoload_option(
+				self::ACTIVATION_NOTICE_OPTION,
+				array( 'message' => $block_reason )
+			);
+			return false;
+		}
+
+		$options                 = get_option( 'fastlayer_options', array() );
+		$options                 = is_array( $options ) ? $options : array();
+		$options['enable_cache'] = '1';
+		update_option( 'fastlayer_options', $options );
+		self::mark_cache_self_check_pending();
+		delete_option( self::ACTIVATION_NOTICE_OPTION );
+
+		return true;
+	}
+
+	/**
+	 * Whether either current or legacy settings have been stored for this site.
+	 *
+	 * @return bool
+	 */
+	private static function has_saved_options() {
+		$missing_option = new \stdClass();
+		return get_option( 'fastlayer_options', $missing_option ) !== $missing_option
+			|| get_option( 'wp_fastlayer_options', $missing_option ) !== $missing_option;
+	}
+
+	/**
+	 * Returns the first active, known page-cache plugin.
+	 *
+	 * @return string Plugin label, or an empty string.
+	 */
+	private static function get_active_cache_plugin() {
+		$known_plugins  = array(
+			'wp-rocket/wp-rocket.php'                    => 'WP Rocket',
+			'w3-total-cache/w3-total-cache.php'          => 'W3 Total Cache',
+			'litespeed-cache/litespeed-cache.php'        => 'LiteSpeed Cache',
+			'wp-super-cache/wp-cache.php'                => 'WP Super Cache',
+			'wp-fastest-cache/wpFastestCache.php'        => 'WP Fastest Cache',
+			'sg-cachepress/sg-cachepress.php'            => 'SiteGround Optimizer',
+			'breeze/breeze.php'                          => 'Breeze',
+			'cache-enabler/cache-enabler.php'            => 'Cache Enabler',
+			'hummingbird-performance/wp-hummingbird.php' => 'Hummingbird',
+			'autoptimize/autoptimize.php'                => 'Autoptimize',
+		);
+		$active_plugins = (array) get_option( 'active_plugins', array() );
+		if ( is_multisite() ) {
+			$active_plugins = array_merge( $active_plugins, array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) );
+		}
+
+		foreach ( $known_plugins as $plugin_file => $label ) {
+			if ( in_array( $plugin_file, $active_plugins, true ) ) {
+				return $label;
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Stores an option without autoloading it.
+	 *
+	 * @param string $name  Option name.
+	 * @param mixed  $value Option value.
+	 * @return void
+	 */
+	private static function update_nonautoload_option( $name, $value ) {
+		if ( add_option( $name, $value, '', false ) ) {
+			return;
+		}
+
+		update_option( $name, $value, false );
+	}
+
+	/**
+	 * Marks a newly enabled cache for its one-time loopback check.
+	 *
+	 * @return void
+	 */
+	public static function mark_cache_self_check_pending() {
+		self::update_nonautoload_option( self::CACHE_SELF_CHECK_OPTION, 'pending' );
+	}
+
+	/**
+	 * Queues the one-time self-check whenever page caching changes from off to on.
+	 *
+	 * @param mixed  $old_value Previous settings.
+	 * @param mixed  $value     New settings.
+	 * @return void
+	 */
+	public function maybe_mark_cache_self_check_pending( $old_value, $value ) {
+		if (
+			is_array( $value )
+			&& '1' === (string) ( $value['enable_cache'] ?? '0' )
+			&& ( ! is_array( $old_value ) || '1' !== (string) ( $old_value['enable_cache'] ?? '0' ) )
+		) {
+			self::mark_cache_self_check_pending();
+		}
+	}
+
+	/**
+	 * Performs the one-time cache warm/hit check on an admin request.
+	 *
+	 * @return void
+	 */
+	public static function maybe_run_cache_self_check() {
+		if (
+			! current_user_can( 'manage_options' )
+			|| 'pending' !== get_option( self::CACHE_SELF_CHECK_OPTION, '' )
+		) {
+			return;
+		}
+
+		$options = get_option( 'fastlayer_options', array() );
+		if ( ! is_array( $options ) || '1' !== (string) ( $options['enable_cache'] ?? '0' ) ) {
+			self::update_nonautoload_option( self::CACHE_SELF_CHECK_OPTION, 'skipped' );
+			return;
+		}
+
+		self::update_nonautoload_option( self::CACHE_SELF_CHECK_OPTION, 'running' );
+		$request_args = array(
+			'timeout'     => 5,
+			'redirection' => 0,
+			'cookies'     => array(),
+			'user-agent'  => 'FastLayer-Cache-Self-Check/' . FASTLAYER_VERSION,
+		);
+		$home_url     = home_url( '/' );
+		$first        = wp_remote_get( $home_url, $request_args );
+		if ( is_wp_error( $first ) ) {
+			self::update_nonautoload_option( self::CACHE_SELF_CHECK_OPTION, 'unknown' );
+			return;
+		}
+
+		$second = wp_remote_get( $home_url, $request_args );
+		if ( is_wp_error( $second ) ) {
+			self::update_nonautoload_option( self::CACHE_SELF_CHECK_OPTION, 'unknown' );
+			return;
+		}
+
+		$first_is_valid  = 200 === (int) wp_remote_retrieve_response_code( $first )
+			&& false !== stripos( wp_remote_retrieve_body( $first ), '</html>' );
+		$second_is_valid = 200 === (int) wp_remote_retrieve_response_code( $second )
+			&& false !== stripos( wp_remote_retrieve_body( $second ), '</html>' );
+
+		if ( $first_is_valid && ! $second_is_valid ) {
+			$options['enable_cache'] = '0';
+			update_option( 'fastlayer_options', $options );
+			if ( class_exists( __NAMESPACE__ . '\\Page_Cache' ) ) {
+				Page_Cache::get_instance()->clear_all_cache( false );
+			}
+			self::update_nonautoload_option(
+				self::ACTIVATION_NOTICE_OPTION,
+				array( 'message' => __( 'The cache self-check found that cached pages may be incomplete. Page caching was turned off; review the site before enabling it again.', 'fastlayer' ) )
+			);
+			self::update_nonautoload_option( self::CACHE_SELF_CHECK_OPTION, 'failed' );
+			return;
+		}
+
+		self::update_nonautoload_option( self::CACHE_SELF_CHECK_OPTION, 'complete' );
+	}
+
 	public static function get_default_options() {
 		return array(
-			'enable_cache'                            => '0',
-			'enable_cache_gzip'                       => '0',
+			'enable_cache'                            => '1',
+			'enable_cache_gzip'                       => '1',
+			'enable_logged_in_cache'                  => '0',
 			'enable_mobile_cache'                     => '0',
 			'ignore_php_session_cache_block'          => '0',
-			'enable_browser_cache'                    => '0',
-			'enable_htaccess_gzip'                    => '0',
+			'enable_browser_cache'                    => self::server_honours_htaccess() ? '1' : '0',
+			'enable_htaccess_gzip'                    => self::server_honours_htaccess() ? '1' : '0',
 			'enable_cloudflare_addon'                 => '0',
 			'cloudflare_zone_id'                      => '',
 			'enable_varnish_addon'                    => '0',
 			'varnish_host'                            => '127.0.0.1',
 			'enable_speculation_rules'                => '0',
 			'speculation_mode'                        => 'prefetch',
-			'enable_preload'                          => '0',
+			'enable_preload'                          => '1',
 			'enable_minify'                           => '0',
 			'enable_minify_css'                       => '0',
 			'enable_minify_js'                        => '0',
 			'enable_instant_click'                    => '1',
-			'enable_lazyload'                         => '0',
+			'enable_lazyload'                         => '1',
 			'lazyload_mode'                           => 'native',
 			'lazyload_skip_first'                     => 2,
 			'lazyload_exclusions'                     => '',
@@ -904,7 +1158,7 @@ class Bootstrap {
 			'enable_youtube_facade'                   => '0',
 			'enable_vimeo_facade'                     => '0',
 			'enable_image_dimensions'                 => '0',
-			'enable_smart_lcp_optimization'           => '0',
+			'enable_smart_lcp_optimization'           => '1',
 			'enable_lcp_preload'                      => '1',
 			'enable_lcp_hero_background'              => '1',
 			'enable_lcp_debug_mode'                   => '0',
@@ -930,7 +1184,7 @@ class Bootstrap {
 			'lqip_blur_intensity'                     => 20,
 			'lqip_fade_duration'                      => 250,
 			'enable_html_remove_comments'             => '1',
-			'enable_html_remove_whitespace'           => '1',
+			'enable_html_remove_whitespace'           => '0',
 			'enable_html_preserve_gutenberg_comments' => '1',
 			'enable_css_combine'                      => '0',
 			'enable_css_remove_comments'              => '0',
@@ -969,25 +1223,25 @@ class Bootstrap {
 			'exclude_js_defer'                        => '',
 			'smart_js_delay_timeout'                  => '6000',
 			'smart_js_delay_exclusions'               => '',
-			'heartbeat_control'                       => 'modify',
-			'heartbeat_frontend_behavior'             => 'disable',
+			'heartbeat_control'                       => 'default',
+			'heartbeat_frontend_behavior'             => 'default',
 			'heartbeat_frequency'                     => '60',
 			'enable_script_manager'                   => '0',
 			'disabled_scripts_list'                   => '',
 			'disabled_styles_list'                    => '',
-			'enable_woocommerce_turbo'                => '1',
-			'wc_disable_cart_fragments'               => '1',
-			'wc_dequeue_styles_non_shop'              => '1',
-			'wc_defer_scripts'                        => '1',
-			'enable_disable_xmlrpc'                   => '1',
+			'enable_woocommerce_turbo'                => '0',
+			'wc_disable_cart_fragments'               => '0',
+			'wc_dequeue_styles_non_shop'              => '0',
+			'wc_defer_scripts'                        => '0',
+			'enable_disable_xmlrpc'                   => '0',
 			'enable_hide_wp_version'                  => '1',
 			'enable_disable_self_pingbacks'           => '1',
-			'enable_security_headers'                 => '1',
-			'enable_permissions_policy_header'        => '1',
-			'enable_block_bad_queries'                => '1',
-			'enable_block_user_enumeration'           => '1',
-			'enable_disable_application_passwords'    => '1',
-			'enable_disable_emojis'                   => '0',
+			'enable_security_headers'                 => '0',
+			'enable_permissions_policy_header'        => '0',
+			'enable_block_bad_queries'                => '0',
+			'enable_block_user_enumeration'           => '0',
+			'enable_disable_application_passwords'    => '0',
+			'enable_disable_emojis'                   => '1',
 			'enable_disable_oembeds'                  => '0',
 			'enable_disable_jquery_migrate'           => '0',
 			'enable_clean_wp_head'                    => '0',
@@ -1055,6 +1309,10 @@ class Bootstrap {
 		self::ensure_directory_protection( $cache_dir );
 
 		$options = is_array( $options ) ? $options : array();
+
+		// WooCommerce is not loaded by advanced-cache.php, so persist its
+		// resolved page paths for the early cache decision.
+		$options['_woocommerce_excluded_paths'] = Page_Cache::get_woocommerce_page_paths();
 
 		// The advanced-cache.php drop-in runs before WordPress is loaded, so it
 		// cannot call home_url() itself. Store the canonical hosts here so the

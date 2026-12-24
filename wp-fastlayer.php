@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name: FastLayer
+ * Plugin Name: FastLayer – Page Cache, Speed Optimization & WebP
  * Plugin URI: https://github.com/kanhajatthap/WP-FastLayer
  * Description: High-performance WordPress caching and optimization plugin.
- * Version: 2.1.0
+ * Version: 2.2.1
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Kanha Jatthap
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FASTLAYER_VERSION', '2.1.0' );
+define( 'FASTLAYER_VERSION', '2.2.1' );
 define( 'FASTLAYER_FILE', __FILE__ );
 define( 'FASTLAYER_PATH', plugin_dir_path( __FILE__ ) );
 define( 'FASTLAYER_URL', plugin_dir_url( __FILE__ ) );
@@ -89,4 +89,8 @@ if ( class_exists( 'FastLayer\\Bootstrap' ) ) {
 
 if ( class_exists( 'FastLayer\\Admin' ) ) {
 	FastLayer\Admin::get_instance();
+}
+
+if ( class_exists( 'FastLayer\\Rest_Api' ) ) {
+	FastLayer\Rest_Api::get_instance();
 }

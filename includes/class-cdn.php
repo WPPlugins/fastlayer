@@ -847,6 +847,10 @@ class CDN {
 		return false !== stripos( $host, 'imagekit.io' );
 	}
 
+	private function is_cdn_url( $url ) {
+		return $this->is_enabled() && 0 === stripos( (string) $url, $this->get_cdn_base_url() . '/' );
+	}
+
 	private function is_local_image_url( $url ) {
 		if ( empty( $url ) || ! is_string( $url ) ) {
 			return false;
@@ -1551,6 +1555,72 @@ class CDN {
 
 		if ( $this->is_smart_lcp_enabled() ) {
 			$html = $this->apply_smart_lcp_optimization_to_html( $html );
+			$html = $this->match_lcp_preload_to_webp( $html );
+		}
+
+		return $html;
+	}
+
+	/**
+	 * Points the LCP preload at the WebP file the page really shows.
+	 *
+	 * The hint is built from the <img>, but a WebP browser loads the <source> of
+	 * the surrounding <picture> (or the rewritten background), so a JPG hint made
+	 * it download the hero image twice.
+	 *
+	 * @param string $html Full HTML document.
+	 * @return string
+	 */
+	private function match_lcp_preload_to_webp( $html ) {
+		$link_pattern = '/<link\b[^>]*\bdata-wpfl-lcp\s*=\s*["\']1["\'][^>]*>/i';
+		if ( 1 !== preg_match( $link_pattern, $html, $link ) ) {
+			return $html;
+		}
+
+		$new_link = '';
+		if ( preg_match( '#<source type="image/webp" srcset="([^"]+)"(?: sizes="([^"]*)")?[^>]*>\s*<img\b[^>]*\bdata-wpfl-lcp="1"#i', $html, $source ) ) {
+			// Both values are copied from attributes that are already escaped.
+			$new_link = '<link rel="preload" as="image" type="image/webp" imagesrcset="' . $source[1] . '"'
+				. ( ! empty( $source[2] ) ? ' imagesizes="' . $source[2] . '"' : '' )
+				. ' fetchpriority="high" data-wpfl-lcp="1" />';
+		} elseif ( ! empty( $this->lcp_candidate['is_background'] ) && class_exists( __NAMESPACE__ . '\\Webp' ) ) {
+			$webp_url = Webp::get_instance()->get_webp_url_for_image_url( (string) $this->lcp_candidate['url'] );
+			if ( $webp_url && preg_match( '#url\((?:["\']|&quot;|&\#0?39;)?' . preg_quote( esc_url( $webp_url ), '#' ) . '#i', $html ) ) {
+				$new_link = '<link rel="preload" as="image" type="image/webp" href="' . esc_url( $webp_url ) . '" fetchpriority="high" data-wpfl-lcp="1" />';
+			}
+		}
+
+		return '' === $new_link ? $html : $this->replace_first( $link[0], $new_link, $html );
+	}
+
+	/**
+	 * Moves the page's image URLs to the CDN host.
+	 *
+	 * Runs last on the full page: WebP matching and image dimensions need the
+	 * local URLs. Links, hidden fields and <use> sprites are left alone.
+	 *
+	 * @param string $html Full HTML document.
+	 * @return string
+	 */
+	public function rewrite_full_page_image_urls( $html ) {
+		if ( ! is_string( $html ) || '' === $html || ! $this->is_enabled() || $this->is_imagekit_enabled() ) {
+			return $html;
+		}
+
+		$rewrite = function ( $matches ) {
+			return preg_replace_callback(
+				'#(?:https?:)?//[^\s"\'<>(),?&]+\.(?:png|jpe?g|gif|webp|avif|svg)(?:\?(?:(?!&quot;|&\#0?39;)[^\s"\'<>(),])*)?(?=[\s"\'),&]|$)#i',
+				function ( $url ) {
+					$cdn_url = $this->rewrite_url( $url[0] );
+					return $cdn_url === $url[0] ? $url[0] : esc_url( $cdn_url );
+				},
+				$matches[0]
+			) ?? $matches[0];
+		};
+
+		// Whole media tags, then backgrounds on any other tag.
+		foreach ( array( '#<(?:img|source|video|link)\b[^>]*>#i', '#\bdata-wpfl-bg="[^"]*"|(?<=\s)style\s*=\s*(?:"[^"]*url\([^"]*"|\'[^\']*url\([^\']*\')#i' ) as $pattern ) {
+			$html = preg_replace_callback( $pattern, $rewrite, $html ) ?? $html;
 		}
 
 		return $html;
@@ -1698,7 +1768,7 @@ class CDN {
 	}
 
 	private function is_valid_lcp_probe( $probe ) {
-		return is_array( $probe ) && ! empty( $probe['url'] ) && is_string( $probe['url'] ) && ( $this->is_local_image_url( $probe['url'] ) || $this->is_imagekit_url( $probe['url'] ) );
+		return is_array( $probe ) && ! empty( $probe['url'] ) && is_string( $probe['url'] ) && ( $this->is_local_image_url( $probe['url'] ) || $this->is_imagekit_url( $probe['url'] ) || $this->is_cdn_url( $probe['url'] ) );
 	}
 
 	private function is_better_lcp_probe( $current, $candidate ) {

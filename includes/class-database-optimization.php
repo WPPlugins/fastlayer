@@ -185,7 +185,8 @@ class Database_Optimization {
 			wp_safe_redirect(
 				add_query_arg(
 					array(
-						'page'          => 'wp-fastlayer-database',
+						'page'          => 'wp-fastlayer',
+						'tab'           => 'tools',
 						'db_cleanup_ts' => time(),
 					),
 					admin_url( 'admin.php' )
@@ -201,15 +202,18 @@ class Database_Optimization {
 
 		$this->release_cleanup_lock();
 
-		$redirect_page = isset( $_POST['redirect_page'] ) ? sanitize_key( wp_unslash( $_POST['redirect_page'] ) ) : 'wp-fastlayer-database';
-		if ( empty( $redirect_page ) ) {
-			$redirect_page = 'wp-fastlayer-database';
+		$redirect_page = isset( $_POST['redirect_page'] ) ? sanitize_key( wp_unslash( $_POST['redirect_page'] ) ) : 'wp-fastlayer';
+		if ( empty( $redirect_page ) || 'wp-fastlayer-database' === $redirect_page ) {
+			$redirect_page = 'wp-fastlayer';
 		}
 
 		$redirect_args = array(
 			'page'          => $redirect_page,
 			'db_cleanup_ts' => time(),
 		);
+		if ( 'wp-fastlayer' === $redirect_page ) {
+			$redirect_args['tab'] = 'database';
+		}
 
 		$redirect_section = isset( $_POST['redirect_section'] ) ? sanitize_key( wp_unslash( $_POST['redirect_section'] ) ) : '';
 		if ( '' !== $redirect_section ) {
