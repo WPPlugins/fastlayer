@@ -67,7 +67,7 @@ class CDN {
 		if ( '' !== $imagesizes ) {
 			echo ' imagesizes="' . esc_attr( $imagesizes ) . '"';
 		}
-		echo ' data-wpfl-lcp="1" />' . "\n";
+		echo ' fetchpriority="high" data-wpfl-lcp="1" />' . "\n";
 
 		$this->lcp_candidate['preload_applied'] = true;
 		$this->persist_lcp_report();

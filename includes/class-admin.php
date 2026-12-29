@@ -2870,6 +2870,7 @@ class Admin {
 				array(
 					'message'    => $this->get_pagespeed_error_message( wp_remote_retrieve_response_code( $response ), $data ),
 					'report_url' => 'https://pagespeed.web.dev/analysis?url=' . rawurlencode( $site_url ),
+					'needs_key'  => $this->pagespeed_needs_own_key( wp_remote_retrieve_response_code( $response ), $data ),
 				),
 				500
 			);
@@ -2930,14 +2931,36 @@ class Admin {
 	 * @return string
 	 */
 	public function get_pagespeed_error_message( $code, $data ) {
-		$api_message = is_array( $data ) && isset( $data['error']['message'] ) ? (string) $data['error']['message'] : '';
-		if ( 429 === (int) $code || false !== stripos( $api_message, 'quota' ) ) {
-			if ( defined( 'FASTLAYER_PAGESPEED_API_KEY' ) && '' !== trim( (string) FASTLAYER_PAGESPEED_API_KEY ) ) {
-				return __( 'Google\'s daily PageSpeed limit for your API key is used up. Try again tomorrow, or open the full report on PageSpeed Insights.', 'fastlayer' );
-			}
+		if ( $this->pagespeed_needs_own_key( $code, $data ) ) {
 			return __( 'Google\'s shared daily PageSpeed limit is used up. Open the full report on PageSpeed Insights, or add a free Google API key to wp-config.php as FASTLAYER_PAGESPEED_API_KEY so audits always run.', 'fastlayer' );
 		}
-		return '' !== $api_message ? $api_message : __( 'Unable to retrieve audit score from Google.', 'fastlayer' );
+		if ( $this->is_pagespeed_quota_error( $code, $data ) ) {
+			return __( 'Google\'s daily PageSpeed limit for your API key is used up. Try again tomorrow, or open the full report on PageSpeed Insights.', 'fastlayer' );
+		}
+		return ! empty( $data['error']['message'] ) ? (string) $data['error']['message'] : __( 'Unable to retrieve audit score from Google.', 'fastlayer' );
+	}
+
+	/**
+	 * Tells whether Google refused the audit because a daily limit is used up.
+	 *
+	 * @param int|string $code HTTP status code.
+	 * @param mixed      $data Decoded response body.
+	 * @return bool
+	 */
+	private function is_pagespeed_quota_error( $code, $data ) {
+		return 429 === (int) $code || ( ! empty( $data['error']['message'] ) && false !== stripos( (string) $data['error']['message'], 'quota' ) );
+	}
+
+	/**
+	 * Tells whether the shared limit is used up and an own API key would help.
+	 *
+	 * @param int|string $code HTTP status code.
+	 * @param mixed      $data Decoded response body.
+	 * @return bool
+	 */
+	public function pagespeed_needs_own_key( $code, $data ) {
+		$has_key = defined( 'FASTLAYER_PAGESPEED_API_KEY' ) && '' !== trim( (string) FASTLAYER_PAGESPEED_API_KEY );
+		return ! $has_key && $this->is_pagespeed_quota_error( $code, $data );
 	}
 
 	public function clear_cache( $redirect_url = '' ) {
@@ -4342,6 +4365,9 @@ class Admin {
 				'pagespeed_button_running'             => __( 'Auditing...', 'fastlayer' ),
 				'pagespeed_failed'                     => __( 'The audit could not finish. Google needs a public site address.', 'fastlayer' ),
 				'pagespeed_report_link'                => __( 'Open PageSpeed Insights (opens in a new tab)', 'fastlayer' ),
+				'pagespeed_key_get'                    => __( 'Get a free API key from Google (opens in a new tab)', 'fastlayer' ),
+				'pagespeed_key_add'                    => __( 'Add this line to wp-config.php with your key:', 'fastlayer' ),
+				'pagespeed_key_run'                    => __( 'Run the audit again.', 'fastlayer' ),
 			)
 		);
 	}

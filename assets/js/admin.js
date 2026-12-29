@@ -1501,7 +1501,8 @@
                         deferred.resolve({
                             ok: false,
                             message: data && data.message,
-                            reportUrl: data && data.report_url
+                            reportUrl: data && data.report_url,
+                            needsKey: !!(data && data.needs_key)
                         });
                     });
                     return deferred.promise();
@@ -1518,10 +1519,17 @@
                     $strategyLabel.text(originalLabel);
                     $statusLabel.text(err);
                     $card.find('.wpfl-v4-audit-error').remove();
-                    var $error = $('<p class="wpfl-v4-audit-error" role="alert"></p>').text(err);
+                    var $error = $('<div class="wpfl-v4-audit-error" role="alert"></div>').append($('<p></p>').text(err));
                     var reportUrl = mobile.reportUrl || desktop.reportUrl;
                     if (reportUrl && /^https:\/\/pagespeed\.web\.dev\//.test(reportUrl)) {
-                        $error.append(' ', $('<a target="_blank" rel="noopener noreferrer"></a>').attr('href', reportUrl).text(settings.pagespeed_report_link || 'Open PageSpeed Insights'));
+                        $error.append($('<a class="wpfl-v4-btn is-sm" target="_blank" rel="noopener noreferrer"></a>').attr('href', reportUrl).text(settings.pagespeed_report_link || 'Open PageSpeed Insights'));
+                    }
+                    if (mobile.needsKey || desktop.needsKey) {
+                        $('<ol></ol>').append(
+                            $('<li></li>').append($('<a href="https://developers.google.com/speed/docs/insights/v5/get-started" target="_blank" rel="noopener noreferrer"></a>').text(settings.pagespeed_key_get || 'Get a free API key from Google')),
+                            $('<li></li>').text((settings.pagespeed_key_add || 'Add this line to wp-config.php with your key:') + ' ').append($('<code></code>').text("define( 'FASTLAYER_PAGESPEED_API_KEY', 'your-key' );")),
+                            $('<li></li>').text(settings.pagespeed_key_run || 'Run the audit again.')
+                        ).appendTo($error);
                     }
                     $error.appendTo($card);
                 });

@@ -2,7 +2,7 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: FastLayer – Page Cache, Speed Optimization & WebP 2.2.2\n"
+"Project-Id-Version: FastLayer – Page Cache, Speed Optimization & WebP 2.2.3\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/fastlayer\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -21,7 +21,7 @@ msgstr ""
 
 #. Plugin URI of the plugin
 #: wp-fastlayer.php
-msgid "https://github.com/kanhajatthap/WP-FastLayer"
+msgid "https://wordpress.org/plugins/fastlayer/"
 msgstr ""
 
 #. Description of the plugin
@@ -1201,6 +1201,18 @@ msgstr ""
 
 #: includes/class-admin.php
 msgid "Open PageSpeed Insights (opens in a new tab)"
+msgstr ""
+
+#: includes/class-admin.php
+msgid "Get a free API key from Google (opens in a new tab)"
+msgstr ""
+
+#: includes/class-admin.php
+msgid "Add this line to wp-config.php with your key:"
+msgstr ""
+
+#: includes/class-admin.php
+msgid "Run the audit again."
 msgstr ""
 
 #: includes/class-admin.php:2921

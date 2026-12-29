@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, page speed, core web vitals, lazy load
 Requires at least: 6.0
 Tested up to: 7.2
-Stable tag: 2.2.2
+Stable tag: 2.2.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -99,7 +99,7 @@ Keeps FastLayer away from anything that must stay untouched and explains cache d
 
 = For developers and agencies =
 
-Small, stable API; full reference in `docs/HOOKS.md` on GitHub.
+A small, stable API:
 
 * **Helpers:** `fastlayer_clean_domain()`, `fastlayer_clean_post()`, `fastlayer_clean_url()`, `fastlayer_get_option()`, `fastlayer_is_cacheable()` and `fastlayer_is_optimization_disabled()`.
 * **Actions:** before/after purge hooks, `fastlayer_after_purge_cache`, `fastlayer_preload_started` and `fastlayer_preload_completed`.
@@ -244,7 +244,7 @@ No. A cache hit is served by the `advanced-cache.php` drop-in before WordPress l
 
 = Where can I report a bug or ask for help? =
 
-Please open an issue on the plugin's GitHub repository: https://github.com/kanhajatthap/WP-FastLayer
+Please open a topic in the support forum: https://wordpress.org/support/plugin/fastlayer/
 
 = How can I support FastLayer? =
 
@@ -338,6 +338,14 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 5. Database & tools: clean revisions, drafts, spam and transients in one place.
 
 == Changelog ==
+
+= 2.2.3 =
+* Fix: the plugin website and support links opened a page that does not exist. They now go to WordPress.org.
+* Fix: with Smart Delay and Defer both on, scripts that are not delayed are now deferred, so they no longer hold up the page.
+* Fix: with Async and Combine JavaScript both on, a combined file could run after a script that needs it.
+* Fix: with Combine CSS or Combine JavaScript on, the homepage scan left out the combined files. It now lists each one.
+* Fix: the preload hint for the main image now always asks the browser for high priority.
+* Improved: when Google's shared PageSpeed limit is used up, the audit shows the steps to add your own free key and a button to the full report.
 
 = 2.2.2 =
 * Fix: with Smart LCP on, a logo or an image far down the page could be preloaded as the main image. Only the real main image is preloaded now.
@@ -555,6 +563,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 2.2.3 =
+Fixes the plugin's website and support links, script loading with Smart Delay and Defer, and the homepage scan when files are combined. No settings change.
 
 = 2.2.2 =
 Fixes the wrong image being preloaded, cache warming progress and counts, the homepage scan, and critical CSS generation. No settings change.

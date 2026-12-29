@@ -735,7 +735,8 @@ class Optimizer {
 			return $tag;
 		}
 
-		if ( $this->must_remain_synchronous_for_defer( $handle ) || $this->has_registered_dependents( $handle ) ) {
+		// Scripts outside a combined file can depend on its members, so it keeps its place.
+		if ( 0 === strpos( (string) $handle, 'fastlayer-combined-js' ) || $this->must_remain_synchronous_for_defer( $handle ) || $this->has_registered_dependents( $handle ) ) {
 			return $tag;
 		}
 
@@ -759,7 +760,7 @@ class Optimizer {
 	}
 
 	public function maybe_add_defer_attribute( $tag, $handle, $src ) {
-		if ( is_admin() || false !== strpos( $tag, ' defer' ) || false !== strpos( $tag, ' async' ) || false !== stripos( $tag, 'wpfastlayerlazyloadscript' ) || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) ) {
+		if ( is_admin() || false !== strpos( $tag, ' defer' ) || false !== strpos( $tag, ' async' ) || false !== stripos( $tag, 'wpfastlayerlazyloadscript' ) || false !== strpos( $tag, 'data-wpfl-delayed=' ) || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) ) {
 			return $tag;
 		}
 
@@ -770,33 +771,33 @@ class Optimizer {
 		}
 
 		if ( $this->is_smart_delay_enabled() ) {
-			if ( ! $this->should_apply_smart_delay( $tag, $handle, $src ) ) {
+			if ( $this->should_apply_smart_delay( $tag, $handle, $src ) ) {
 				if ( $this->is_smart_delay_debug_enabled() ) {
 					$this->debug_log_smart_delay(
-						'script_excluded',
+						'script_delayed',
 						array(
 							'handle' => $handle,
 							'src'    => $src,
 						)
 					);
-					if ( false === stripos( $tag, 'data-wpfl-delay-excluded=' ) ) {
-						$tag = str_replace( '<script ', '<script data-wpfl-delay-excluded="1" data-wpfl-handle="' . esc_attr( (string) $handle ) . '" ', $tag );
-					}
 				}
-				return $tag;
+
+				return $this->wrap_smart_delay_script( $tag, $handle );
 			}
 
 			if ( $this->is_smart_delay_debug_enabled() ) {
 				$this->debug_log_smart_delay(
-					'script_delayed',
+					'script_excluded',
 					array(
 						'handle' => $handle,
 						'src'    => $src,
 					)
 				);
+				if ( false === stripos( $tag, 'data-wpfl-delay-excluded=' ) ) {
+					$tag = str_replace( '<script ', '<script data-wpfl-delay-excluded="1" data-wpfl-handle="' . esc_attr( (string) $handle ) . '" ', $tag );
+				}
 			}
-
-			return $this->wrap_smart_delay_script( $tag, $handle );
+			// A script that is not delayed can still be deferred below.
 		}
 
 		if ( ! $this->is_defer_enabled() ) {
@@ -1478,7 +1479,7 @@ class Optimizer {
 			return '';
 		}
 
-		return $this->render_registered_stylesheet_tag( $this->combined_css_urls[ $media_key ], $media_key, $media, $tag );
+		return $this->add_combined_handles_attribute( $this->render_registered_stylesheet_tag( $this->combined_css_urls[ $media_key ], $media_key, $media, $tag ), $group_handles );
 	}
 
 	/**
@@ -1552,7 +1553,25 @@ class Optimizer {
 			$this->combined_js_handles[ $member ] = true;
 		}
 
-		return $printed;
+		return $this->add_combined_handles_attribute( $printed, $run );
+	}
+
+	/**
+	 * Names the files inside a combined tag, so the homepage scan can list them.
+	 *
+	 * @param string   $tag     Combined <link> or <script> tag.
+	 * @param string[] $handles Handles merged into it.
+	 * @return string
+	 */
+	private function add_combined_handles_attribute( $tag, array $handles ) {
+		return (string) preg_replace_callback(
+			'/<(?:link|script)\b(?=[^>]*\s(?:href|src)=)/i',
+			static function ( $matches ) use ( $handles ) {
+				return $matches[0] . ' data-wpfl-handles="' . esc_attr( implode( ',', $handles ) ) . '"';
+			},
+			$tag,
+			1
+		);
 	}
 
 	/**
@@ -5678,9 +5697,11 @@ class Optimizer {
 			foreach ( $script_tags[1] as $attrs ) {
 				if ( preg_match( '/\bid\s*=\s*["\']([a-z0-9_\-]+)-js["\']/i', $attrs, $id_m ) && preg_match( '/\bsrc\s*=\s*(["\'])(.*?)\1/i', $attrs, $src_m ) ) {
 					$handle = sanitize_key( $id_m[1] );
+					$src    = html_entity_decode( trim( $src_m[2] ), ENT_QUOTES, 'UTF-8' );
 					if ( '' !== $handle && 0 !== strpos( $handle, 'fastlayer' ) ) {
-						$assets['scripts'][ $handle ] = html_entity_decode( trim( $src_m[2] ), ENT_QUOTES, 'UTF-8' );
+						$assets['scripts'][ $handle ] = $src;
 					}
+					$assets['scripts'] += self::get_combined_tag_handles( $attrs, $src );
 				}
 			}
 		}
@@ -5692,14 +5713,37 @@ class Optimizer {
 				}
 				if ( preg_match( '/\bid\s*=\s*["\']([a-z0-9_\-]+)-css["\']/i', $attrs, $id_m ) && preg_match( '/\bhref\s*=\s*(["\'])(.*?)\1/i', $attrs, $href_m ) ) {
 					$handle = sanitize_key( $id_m[1] );
+					$href   = html_entity_decode( trim( $href_m[2] ), ENT_QUOTES, 'UTF-8' );
 					if ( '' !== $handle && 0 !== strpos( $handle, 'fastlayer' ) ) {
-						$assets['styles'][ $handle ] = html_entity_decode( trim( $href_m[2] ), ENT_QUOTES, 'UTF-8' );
+						$assets['styles'][ $handle ] = $href;
 					}
+					$assets['styles'] += self::get_combined_tag_handles( $attrs, $href );
 				}
 			}
 		}
 
 		return $assets;
+	}
+
+	/**
+	 * Lists the handles inside a combined tag, FastLayer's own files left out.
+	 *
+	 * @param string $attrs Attributes of the scanned tag.
+	 * @param string $url   URL of the combined file.
+	 * @return array<string,string>
+	 */
+	private static function get_combined_tag_handles( $attrs, $url ) {
+		$handles = array();
+		if ( preg_match( '/\bdata-wpfl-handles\s*=\s*(["\'])(.*?)\1/i', $attrs, $match ) ) {
+			foreach ( explode( ',', html_entity_decode( $match[2], ENT_QUOTES, 'UTF-8' ) ) as $handle ) {
+				$handle = sanitize_text_field( $handle );
+				if ( '' !== $handle && 0 !== strpos( $handle, 'fastlayer' ) ) {
+					$handles[ $handle ] = $url;
+				}
+			}
+		}
+
+		return $handles;
 	}
 
 	/**

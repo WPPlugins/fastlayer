@@ -8150,6 +8150,18 @@ body:has(.wpfl-admin) {
   font-size: 13px;
 }
 
+.wpfl-admin .wpfl-v4-audit-error p {
+  margin: 0 0 10px;
+}
+
+.wpfl-admin .wpfl-v4-audit-error ol {
+  margin: 12px 0 0 18px;
+}
+
+.wpfl-admin .wpfl-v4-audit-error code {
+  overflow-wrap: anywhere;
+}
+
 .wpfl-admin .wpfl-v4-pill {
   display: inline-flex;
   align-items: center;
