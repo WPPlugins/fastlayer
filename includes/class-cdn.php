@@ -1160,16 +1160,19 @@ class CDN {
 				}
 
 				$payload_rewritten = preg_replace_callback(
-					'#https?://[^"\'\s\\]+?\.(?:png|jpe?g|gif|webp|avif|svg)(?:\?[^"\'\s\\]*)?#i',
+					'#https?:(?:\\\\?/){2}(?:\\\\/|(?!&quot;)[^"\'\s\\\\])+?\.(?:png|jpe?g|gif|webp|avif|svg)(?:\?(?:\\\\/|(?!&quot;)[^"\'\s\\\\])*)?#i',
 					function ( $url_matches ) {
-						$original_url = isset( $url_matches[0] ) ? (string) $url_matches[0] : '';
-						if ( '' === $original_url ) {
-							return $original_url;
-						}
+						// Elementor stores JSON, so slashes arrive as \/ and & as &amp;.
+						$is_escaped   = false !== strpos( $url_matches[0], '\\/' );
+						$original_url = html_entity_decode( str_replace( '\\/', '/', $url_matches[0] ), ENT_QUOTES, 'UTF-8' );
 
 						$rewritten_url = $this->rewrite_to_imagekit( $original_url, $this->get_background_transform_min_width(), true );
 						if ( $rewritten_url === $original_url ) {
-							return $original_url;
+							return $url_matches[0];
+						}
+
+						if ( $is_escaped ) {
+							$rewritten_url = str_replace( '/', '\\/', $rewritten_url );
 						}
 
 						// The payload is written back into a raw data-settings
@@ -1853,10 +1856,20 @@ class CDN {
 		unset( $attr['data-src'], $attr['data-lazy-src'], $attr['data-srcset'], $attr['data-lazy-srcset'] );
 
 		if ( ! empty( $attr['class'] ) ) {
-			$attr['class'] = trim( preg_replace( '/\s+/', ' ', str_ireplace( array( 'lazyload', 'lazy', 'wp-lazyload', 'skip-lazy' ), '', (string) $attr['class'] ) ) );
+			$attr['class'] = $this->remove_lazy_classes( $attr['class'] );
 		}
 
 		return $attr;
+	}
+
+	/**
+	 * Drops the classes that lazy load scripts look for, matching whole names only.
+	 *
+	 * @param string $classes Class attribute value.
+	 * @return string
+	 */
+	private function remove_lazy_classes( $classes ) {
+		return trim( (string) preg_replace( array( '/(?<!\S)(?:wp-lazyload|lazyload|lazy)(?!\S)/i', '/\s+/' ), array( '', ' ' ), (string) $classes ) );
 	}
 
 	private function apply_lcp_attributes_to_img_tag( $img_tag ) {
@@ -1931,7 +1944,7 @@ class CDN {
 		$updated = preg_replace_callback(
 			'/\sclass\s*=\s*["\']([^"\']*)["\']/i',
 			function ( $m ) {
-				$class = trim( preg_replace( '/\s+/', ' ', str_ireplace( array( 'lazyload', 'lazy', 'wp-lazyload', 'skip-lazy' ), '', (string) $m[1] ) ) );
+				$class = $this->remove_lazy_classes( $m[1] );
 				return '' === $class ? '' : ' class="' . esc_attr( $class ) . '"';
 			},
 			$updated,

@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, page speed, core web vitals, lazy load
 Requires at least: 6.0
 Tested up to: 7.2
-Stable tag: 2.2.3
+Stable tag: 2.2.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -339,6 +339,14 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 2.2.4 =
+* Fix: Combine CSS could move a stylesheet ahead of styles that should load before it, which changed how a page looked. Files are now combined only when they load one after another.
+* Fix: Combine CSS could apply print styles on screen.
+* Fix: Combine JavaScript could break a script whose file did not end with a semicolon, or that had comment marks inside its text.
+* Fix: when a minified or combined file cannot be saved, the original file is used. Before, it could go missing from the page.
+* Fix: with ImageKit on, Elementor background slideshow images were not served from ImageKit, and a PHP warning was logged.
+* Fix: Smart LCP could change unrelated class names on the main image, such as "lazyblock-hero", and break its styling.
+
 = 2.2.3 =
 * Fix: the plugin website and support links opened a page that does not exist. They now go to WordPress.org.
 * Fix: with Smart Delay and Defer both on, scripts that are not delayed are now deferred, so they no longer hold up the page.
@@ -563,6 +571,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 2.2.4 =
+Fixes pages that looked wrong or lost a script with Combine CSS or Combine JavaScript on, and ImageKit with Elementor backgrounds. No settings change.
 
 = 2.2.3 =
 Fixes the plugin's website and support links, script loading with Smart Delay and Defer, and the homepage scan when files are combined. No settings change.

@@ -14,8 +14,8 @@ class Optimizer {
 	const SMART_DELAY_PRIORITY_STRIDE = 8;
 
 	private static $instance                = null;
-	private $combined_css_groups            = array();
-	private $combined_css_urls              = array();
+	private $combined_css_handles           = array();
+	private $combined_css_runs              = 0;
 	private $combined_js_handles            = array();
 	private $combined_js_runs               = 0;
 	private $dequeued_gutenberg_styles      = array();
@@ -1429,6 +1429,11 @@ class Optimizer {
 			return $tag;
 		}
 
+		// A later member of a bundle already printed with the run's first stylesheet.
+		if ( isset( $this->combined_css_handles[ $handle ] ) ) {
+			return '';
+		}
+
 		if ( $this->is_icon_stylesheet( $href ) ) {
 			$this->debug_log(
 				'icon_stylesheet_detected',
@@ -1453,33 +1458,27 @@ class Optimizer {
 			return $tag;
 		}
 
-		if ( empty( $this->combined_css_groups ) ) {
-			$this->combined_css_groups = $this->get_combined_css_groups();
-		}
-
-		$media_key = $this->get_css_group_key( $media );
-		if ( ! isset( $this->combined_css_groups[ $media_key ] ) ) {
+		$run = $this->get_combined_css_run( $handle );
+		if ( count( $run ) < 2 ) {
 			return $tag;
 		}
 
-		$group_handles = $this->combined_css_groups[ $media_key ];
-		if ( count( $group_handles ) < 2 || ! in_array( $handle, $group_handles, true ) ) {
+		$url = $this->generate_combined_css_url( $run );
+		if ( '' === $url ) {
 			return $tag;
 		}
 
-		if ( ! isset( $this->combined_css_urls[ $media_key ] ) ) {
-			$this->combined_css_urls[ $media_key ] = $this->generate_combined_css_url( $group_handles );
-		}
-
-		if ( '' === $this->combined_css_urls[ $media_key ] ) {
+		$printed = $this->render_registered_stylesheet_tag( $url, $this->get_css_group_key( $media ) . ( $this->combined_css_runs > 0 ? '-' . ( $this->combined_css_runs + 1 ) : '' ), $media, $tag );
+		if ( $printed === $tag ) {
 			return $tag;
 		}
 
-		if ( $handle !== $group_handles[0] ) {
-			return '';
+		++$this->combined_css_runs;
+		foreach ( array_slice( $run, 1 ) as $member ) {
+			$this->combined_css_handles[ $member ] = true;
 		}
 
-		return $this->add_combined_handles_attribute( $this->render_registered_stylesheet_tag( $this->combined_css_urls[ $media_key ], $media_key, $media, $tag ), $group_handles );
+		return $this->add_combined_handles_attribute( $printed, $run );
 	}
 
 	/**
@@ -1493,8 +1492,8 @@ class Optimizer {
 	 * single combined request can replace its group of originals without
 	 * duplicating or reordering anything.
 	 */
-	private function render_registered_stylesheet_tag( $combined_url, $media_key, $media, $fallback_tag ) {
-		$combined_handle = 'fastlayer-combined-css-' . $media_key;
+	private function render_registered_stylesheet_tag( $combined_url, $handle_suffix, $media, $fallback_tag ) {
+		$combined_handle = 'fastlayer-combined-css-' . $handle_suffix;
 
 		if ( ! wp_style_is( $combined_handle, 'registered' ) ) {
 			wp_register_style( $combined_handle, $combined_url, array(), FASTLAYER_VERSION, $media );
@@ -1524,13 +1523,13 @@ class Optimizer {
 			return $tag;
 		}
 
-		if ( $this->is_safe_mode_enabled() || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) || $this->is_excluded_js( $src, $handle ) || ! $this->is_internal_url( $src ) ) {
-			return $tag;
-		}
-
 		// A later member of a bundle already printed with the run's first script.
 		if ( isset( $this->combined_js_handles[ $handle ] ) ) {
 			return '';
+		}
+
+		if ( $this->is_safe_mode_enabled() || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) || $this->is_excluded_js( $src, $handle ) || ! $this->is_internal_url( $src ) ) {
+			return $tag;
 		}
 
 		$run = $this->get_combined_js_run( $handle );
@@ -1607,92 +1606,128 @@ class Optimizer {
 		return $tag;
 	}
 
-	private function get_combined_css_groups() {
+	/**
+	 * Returns the run of stylesheets that WordPress is about to print back to
+	 * back, starting at $handle, that can share one file.
+	 *
+	 * The run follows WP_Styles::$to_do, the real print order, and stops at the
+	 * first stylesheet that cannot be merged. Later rules win in CSS, so moving
+	 * a stylesheet past another one would change how the page looks.
+	 *
+	 * @param string $handle The stylesheet whose tag is being printed.
+	 * @return string[]
+	 */
+	private function get_combined_css_run( $handle ) {
 		global $wp_styles;
-		$groups = array();
 
-		if ( $this->is_safe_mode_enabled() || ( class_exists( 'FastLayer\\Bootstrap' ) && Bootstrap::is_builder_or_preview_request() ) ) {
-			return $groups;
+		if ( ! ( $wp_styles instanceof \WP_Styles ) || ! is_array( $wp_styles->to_do ) || ! $this->is_combinable_css_handle( $handle ) ) {
+			return array();
 		}
 
-		if ( ! isset( $wp_styles->queue ) || ! is_array( $wp_styles->queue ) ) {
-			return $groups;
+		// do_items() unsets printed entries, so the keys are not offsets.
+		$to_do    = array_values( $wp_styles->to_do );
+		$position = array_search( $handle, $to_do, true );
+		if ( false === $position ) {
+			return array();
 		}
 
-		foreach ( $wp_styles->queue as $handle ) {
-			if ( ! isset( $wp_styles->registered[ $handle ] ) ) {
+		$media_key = $this->get_css_group_key( $this->get_style_media( $wp_styles->registered[ $handle ] ) );
+		$run       = array( $handle );
+		$last      = $wp_styles->registered[ $handle ];
+		foreach ( array_slice( $to_do, $position + 1 ) as $next ) {
+			// Inline CSS prints right after its own stylesheet, so nothing that
+			// follows it may move into the bundle.
+			if ( ! empty( $last->extra['after'] ) ) {
+				break;
+			}
+
+			if ( in_array( $next, $wp_styles->done, true ) || ! isset( $wp_styles->registered[ $next ] ) ) {
 				continue;
 			}
 
-			$style = $wp_styles->registered[ $handle ];
-			$href  = $style->src;
-			if ( empty( $href ) || $this->is_excluded_css( $href, $handle ) || ! $this->is_internal_url( $href ) ) {
+			$style = $wp_styles->registered[ $next ];
+			// An alias with no source and no inline CSS prints nothing.
+			if ( empty( $style->src ) && empty( $style->extra['after'] ) ) {
 				continue;
 			}
 
-			// A stylesheet that must keep its own tag cannot be merged:
-			// conditional stylesheets (extra['conditional']) would lose their
-			// condition and RTL variants (extra['rtl']) would be served to the
-			// wrong direction.
-			if ( ! empty( $style->extra['conditional'] ) || ! empty( $style->extra['rtl'] ) || ! empty( $style->extra['alt'] ) ) {
-				continue;
+			if ( $media_key !== $this->get_css_group_key( $this->get_style_media( $style ) ) || ! $this->is_combinable_css_handle( $next ) ) {
+				break;
 			}
 
-			$path = $this->url_to_path( $href );
-			if ( ! $this->is_readable_asset_file( $path, 'css' ) ) {
-				continue;
-			}
-
-			$content = file_get_contents( $path );
-			if ( ! is_string( $content ) || '' === $content ) {
-				continue;
-			}
-
-			if ( $this->should_skip_css_minification( $content ) ) {
-				continue;
-			}
-
-			// @import is only valid at the very top of a stylesheet. Once the
-			// file is concatenated into a bundle it would be ignored, so a file
-			// that uses it keeps its own tag.
-			if ( false !== stripos( $content, '@import' ) ) {
-				continue;
-			}
-
-			if ( $this->is_icon_stylesheet( $href, is_string( $content ) ? $content : '' ) ) {
-				$this->debug_log(
-					'icon_stylesheet_detected',
-					array(
-						'handle' => $handle,
-						'url'    => $href,
-						'source' => 'combined_css_groups',
-					)
-				);
-				$this->debug_log(
-					'stylesheet_excluded_from_unused_css',
-					array(
-						'handle' => $handle,
-						'url'    => $href,
-						'source' => 'combined_css_groups',
-					)
-				);
-				continue;
-			}
-
-			$media                  = $this->get_style_media( $style );
-			$media_key              = $this->get_css_group_key( $media );
-			$groups[ $media_key ][] = $handle;
+			$run[] = $next;
+			$last  = $style;
 		}
 
-		return $groups;
+		return $run;
 	}
 
-	private function get_style_media( $style ) {
-		if ( ! empty( $style->args['media'] ) ) {
-			return trim( $style->args['media'] );
+	/**
+	 * Whether a stylesheet's tag can be replaced by a combined file.
+	 *
+	 * @param string $handle Registered stylesheet handle.
+	 * @return bool
+	 */
+	private function is_combinable_css_handle( $handle ) {
+		global $wp_styles;
+
+		if ( ! isset( $wp_styles->registered[ $handle ] ) ) {
+			return false;
 		}
 
-		return ! empty( $style->media ) ? trim( $style->media ) : 'all';
+		$style = $wp_styles->registered[ $handle ];
+		$href  = $style->src;
+		if ( empty( $href ) || $this->is_excluded_css( $href, $handle ) || ! $this->is_internal_url( $href ) ) {
+			return false;
+		}
+
+		// These are printed on the stylesheet's own tag: a condition, a
+		// right-to-left variant, an alternate sheet or its title.
+		if ( ! empty( $style->extra['conditional'] ) || ! empty( $style->extra['rtl'] ) || ! empty( $style->extra['alt'] ) || ! empty( $style->extra['title'] ) ) {
+			return false;
+		}
+
+		$path = $this->url_to_path( $href );
+		if ( ! $this->is_readable_asset_file( $path, 'css' ) ) {
+			return false;
+		}
+
+		$content = file_get_contents( $path );
+		if ( ! is_string( $content ) || '' === $content || $this->should_skip_css_minification( $content ) ) {
+			return false;
+		}
+
+		// @import is only valid at the very top of a stylesheet. Once the file
+		// is concatenated into a bundle it would be ignored.
+		if ( false !== stripos( $content, '@import' ) ) {
+			return false;
+		}
+
+		if ( $this->is_icon_stylesheet( $href, $content ) ) {
+			foreach ( array( 'icon_stylesheet_detected', 'stylesheet_excluded_from_unused_css' ) as $event ) {
+				$this->debug_log(
+					$event,
+					array(
+						'handle' => $handle,
+						'url'    => $href,
+						'source' => 'combined_css_run',
+					)
+				);
+			}
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * The media a stylesheet prints with. WordPress keeps it in $args.
+	 *
+	 * @param \_WP_Dependency $style Registered stylesheet.
+	 * @return string
+	 */
+	private function get_style_media( $style ) {
+		return is_string( $style->args ) && '' !== trim( $style->args ) ? trim( $style->args ) : 'all';
 	}
 
 	private function get_css_group_key( $media ) {
@@ -3654,8 +3689,7 @@ class Optimizer {
 			return '';
 		}
 
-		$written = @file_put_contents( $filepath, $css, LOCK_EX );
-		if ( false === $written || strlen( $css ) !== $written ) {
+		if ( ! $this->write_asset_file( $filepath, $css ) ) {
 			return '';
 		}
 
@@ -3674,16 +3708,18 @@ class Optimizer {
 		wp_mkdir_p( $min_dir );
 		self::ensure_min_directory_protection( $min_dir );
 
-		$mtime = array();
+		$versions = array();
 		foreach ( $handles as $handle ) {
 			if ( isset( $wp_scripts->registered[ $handle ] ) ) {
-				$path = $this->url_to_path( $wp_scripts->registered[ $handle ]->src );
+				$src  = $wp_scripts->registered[ $handle ]->src;
+				$path = $this->url_to_path( $src );
 				if ( $this->is_readable_asset_file( $path, 'js' ) ) {
-					$mtime[] = filemtime( $path );
+					$versions[] = $src . '@' . filemtime( $path );
 				}
 			}
 		}
-		$hash     = md5( implode( ',', $handles ) . ':' . implode( ',', $mtime ) . ':' . (int) $this->is_js_enabled() );
+		// "v2": bundles written before 2.2.4 could be broken and must not be reused.
+		$hash     = md5( 'v2:' . implode( ',', $handles ) . ':' . implode( ',', $versions ) );
 		$filename = 'combined-' . $hash . '.js';
 		$filepath = $min_dir . $filename;
 
@@ -3702,17 +3738,14 @@ class Optimizer {
 			}
 
 			$file_content = file_get_contents( $file );
-			if ( ! $file_content ) {
-				continue;
+			if ( false === $file_content ) {
+				return '';
 			}
 
-			if ( $this->is_js_enabled() ) {
-				$file_content = preg_replace( '!/\*[^*]*\*+([^/][^*]*\*+)*/!', '', $file_content );
-				$file_content = str_replace( array( "\r\n", "\r", "\n", "\t" ), ' ', $file_content );
-				$file_content = preg_replace( '/\s+/', ' ', $file_content );
-			}
-
-			$content .= "\n/* {$handle} */\n" . $file_content;
+			// With Minify JS on, $src already points at the minified copy. The
+			// leading ";" ends a file that has no final semicolon; without it the
+			// next file's opening "(" would be read as a function call.
+			$content .= "\n;/* {$handle} */\n" . $file_content;
 		}
 
 		if ( '' === $content ) {
@@ -3724,8 +3757,7 @@ class Optimizer {
 			return '';
 		}
 
-		$written = @file_put_contents( $filepath, $js, LOCK_EX );
-		if ( false === $written || strlen( $js ) !== $written ) {
+		if ( ! $this->write_asset_file( $filepath, $js ) ) {
 			return '';
 		}
 
@@ -4053,15 +4085,38 @@ class Optimizer {
 			return Bootstrap::set_url_scheme( $upload_dir['baseurl'] . '/wp-fastlayer-min/' . $filename, $original_url );
 		}
 
-		if ( $this->is_safe_path( $filepath ) ) {
-			$written = @file_put_contents( $filepath, $content, LOCK_EX );
-			if ( false === $written || strlen( $content ) !== $written ) {
-				return '';
-			}
+		if ( $this->is_safe_path( $filepath ) && $this->write_asset_file( $filepath, $content ) ) {
 			return Bootstrap::set_url_scheme( $upload_dir['baseurl'] . '/wp-fastlayer-min/' . $filename, $original_url );
 		}
 
 		return $original_url;
+	}
+
+	/**
+	 * Writes a generated CSS or JS file through a temporary file, so a visitor
+	 * never downloads a half-written one and a full disk leaves none behind.
+	 *
+	 * @param string $filepath Destination, already checked with is_safe_path().
+	 * @param string $content  File content.
+	 * @return bool
+	 */
+	private function write_asset_file( $filepath, $content ) {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- compares a generated file in uploads/wp-fastlayer-min/.
+		if ( is_file( $filepath ) && file_get_contents( $filepath ) === $content ) {
+			return true;
+		}
+
+		$temp_file = $filepath . '.' . wp_generate_password( 8, false ) . '.tmp';
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- staged in uploads/wp-fastlayer-min/ and length-checked before it is renamed into place.
+		$written = @file_put_contents( $temp_file, $content, LOCK_EX );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename, WordPress.PHP.NoSilencedErrors.Discouraged -- must stay atomic; WP_Filesystem::move() may copy and delete instead.
+		if ( strlen( $content ) === $written && @rename( $temp_file, $filepath ) ) {
+			return true;
+		}
+
+		wp_delete_file( $temp_file );
+		return false;
 	}
 
 	private function is_safe_path( $path ) {
