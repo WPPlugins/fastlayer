@@ -2990,6 +2990,11 @@ class Page_Cache {
 			$queue = array_values( array_unique( array_merge( $pending, $this->build_preload_queue() ) ) );
 			$queue = array_slice( $queue, 0, self::PRELOAD_MAX_URLS );
 
+			// Discovery is slow enough for a cache clear to start a new job meanwhile.
+			if ( ! $this->owns_preload_batch_lock() ) {
+				return;
+			}
+
 			if ( empty( $queue ) ) {
 				$this->release_preload_batch_lock();
 				$this->save_preload_state(
@@ -3109,6 +3114,12 @@ class Page_Cache {
 			if ( ! empty( $queue ) && $attempted_this_batch < $batch_size ) {
 				\usleep( self::PRELOAD_URL_PAUSE_MICROSECONDS );
 			}
+		}
+
+		// Clearing the cache drops this lock and starts a new job. Saving the old
+		// job's state now would end the new one before it warmed anything.
+		if ( ! $this->owns_preload_batch_lock() ) {
+			return;
 		}
 
 		// The queue rows are the record: a batch the host killed part way has
@@ -3373,6 +3384,17 @@ class Page_Cache {
 		$this->preload_batch_lock_owned_at = (int) \get_option( $this->preload_batch_lock_option, 0 );
 
 		return true;
+	}
+
+	/**
+	 * Whether this process still holds the batch lock, read past the request's option cache.
+	 *
+	 * @return bool
+	 */
+	private function owns_preload_batch_lock() {
+		\wp_cache_delete( $this->preload_batch_lock_option, 'options' );
+		$locked_at = (int) \get_option( $this->preload_batch_lock_option, 0 );
+		return $locked_at > 0 && $locked_at === $this->preload_batch_lock_owned_at;
 	}
 
 	private function release_preload_batch_lock() {

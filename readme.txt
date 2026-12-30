@@ -3,7 +3,7 @@ Contributors: kanhajatthap
 Tags: cache, performance, page speed, core web vitals, lazy load
 Requires at least: 6.0
 Tested up to: 7.2
-Stable tag: 2.2.4
+Stable tag: 2.2.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
@@ -339,6 +339,10 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 
 == Changelog ==
 
+= 2.2.5 =
+* Fix: with Minify JavaScript on, excluding a script from Delay, Defer or Async by its file path had no effect. Path, full URL and regex exclusions now work.
+* Fix: cache warming could stop early, such as "7 of 25", when the cache was cleared while pages were being warmed. The new warm-up now runs to the end.
+
 = 2.2.4 =
 * Fix: Combine CSS could move a stylesheet ahead of styles that should load before it, which changed how a page looked. Files are now combined only when they load one after another.
 * Fix: Combine CSS could apply print styles on screen.
@@ -571,6 +575,9 @@ ImageKit is a third-party image optimization and delivery service operated by Im
 * Added page cache, cache preload, minify options, lazy load, WebP conversion, and database optimization.
 
 == Upgrade Notice ==
+
+= 2.2.5 =
+Fixes script exclusions by file path when Minify JavaScript is on, and cache warming that stopped early after a cache clear. No settings change.
 
 = 2.2.4 =
 Fixes pages that looked wrong or lost a script with Combine CSS or Combine JavaScript on, and ImageKit with Elementor backgrounds. No settings change.

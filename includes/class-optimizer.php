@@ -32,6 +32,15 @@ class Optimizer {
 	private $smart_delay_printed            = array();
 
 	/**
+	 * Original URL of every script minify_js() replaced, by handle.
+	 *
+	 * The minified name is a hash, so path exclusions must match this URL too.
+	 *
+	 * @var array<string,string>
+	 */
+	private $original_js_src = array();
+
+	/**
 	 * Classes, ids and element names found in the document, used by the RUCSS
 	 * engine. Collected before the <style> blocks are placeholdered out.
 	 *
@@ -298,38 +307,43 @@ class Optimizer {
 		}
 
 		$custom_patterns = $this->get_smart_delay_exclusion_patterns();
-		foreach ( $custom_patterns as $raw_pattern ) {
-			$pattern = trim( (string) $raw_pattern );
-			if ( '' === $pattern ) {
-				continue;
-			}
+		$sources         = array_unique( array( (string) $src, $this->original_js_src[ (string) $handle ] ?? (string) $src ) );
+		foreach ( $sources as $src ) {
+			$src_lc = strtolower( $src );
 
-			if ( 0 === stripos( $pattern, 'handle:' ) ) {
-				$needle = trim( substr( $pattern, 7 ) );
-				if ( '' !== $needle && false !== strpos( $handle_lc, strtolower( $needle ) ) ) {
+			foreach ( $custom_patterns as $raw_pattern ) {
+				$pattern = trim( (string) $raw_pattern );
+				if ( '' === $pattern ) {
+					continue;
+				}
+
+				if ( 0 === stripos( $pattern, 'handle:' ) ) {
+					$needle = trim( substr( $pattern, 7 ) );
+					if ( '' !== $needle && false !== strpos( $handle_lc, strtolower( $needle ) ) ) {
+						return true;
+					}
+					continue;
+				}
+
+				if ( 0 === stripos( $pattern, 'regex:' ) ) {
+					$regex = trim( substr( $pattern, 6 ) );
+					if ( $this->is_valid_regex_pattern( $regex ) && ( preg_match( $regex, (string) $src ) === 1 || preg_match( $regex, (string) $handle ) === 1 || preg_match( $regex, (string) $tag ) === 1 ) ) {
+						return true;
+					}
+					continue;
+				}
+
+				if ( $this->is_valid_regex_pattern( $pattern ) && ( preg_match( $pattern, (string) $src ) === 1 || preg_match( $pattern, (string) $handle ) === 1 || preg_match( $pattern, (string) $tag ) === 1 ) ) {
 					return true;
 				}
-				continue;
-			}
 
-			if ( 0 === stripos( $pattern, 'regex:' ) ) {
-				$regex = trim( substr( $pattern, 6 ) );
-				if ( $this->is_valid_regex_pattern( $regex ) && ( preg_match( $regex, (string) $src ) === 1 || preg_match( $regex, (string) $handle ) === 1 || preg_match( $regex, (string) $tag ) === 1 ) ) {
+				if ( '' !== $src && $this->pattern_matches_url( $pattern, (string) $src ) ) {
 					return true;
 				}
-				continue;
-			}
 
-			if ( $this->is_valid_regex_pattern( $pattern ) && ( preg_match( $pattern, (string) $src ) === 1 || preg_match( $pattern, (string) $handle ) === 1 || preg_match( $pattern, (string) $tag ) === 1 ) ) {
-				return true;
-			}
-
-			if ( '' !== $src && $this->pattern_matches_url( $pattern, (string) $src ) ) {
-				return true;
-			}
-
-			if ( false !== strpos( $handle_lc, strtolower( $pattern ) ) || false !== strpos( $src_lc, strtolower( $pattern ) ) ) {
-				return true;
+				if ( false !== strpos( $handle_lc, strtolower( $pattern ) ) || false !== strpos( $src_lc, strtolower( $pattern ) ) ) {
+					return true;
+				}
 			}
 		}
 
@@ -431,7 +445,7 @@ class Optimizer {
 			return false;
 		}
 
-		if ( $this->is_excluded_js( $src ) || $this->is_excluded_js_defer( $src ) ) {
+		if ( $this->is_excluded_js( $src ) || $this->is_excluded_js_defer( $src, $handle ) ) {
 			return false;
 		}
 
@@ -1411,7 +1425,10 @@ class Optimizer {
 				}
 			}
 		}
-		return $this->is_excluded_by_patterns( $url, $this->get_exclude_js_defer_patterns() );
+		$patterns = $this->get_exclude_js_defer_patterns();
+
+		return $this->is_excluded_by_patterns( $url, $patterns )
+			|| $this->is_excluded_by_patterns( $this->original_js_src[ (string) $handle ] ?? '', $patterns );
 	}
 
 	private function is_css_combine_enabled() {
@@ -1947,7 +1964,11 @@ class Optimizer {
 
 		foreach ( $wp_scripts->registered as $handle => $script ) {
 			if ( ! empty( $script->src ) && false !== strpos( $script->src, '.js' ) && ! $this->is_excluded_js( $script->src, $handle ) ) {
-				$script->src = $this->minify_js_content( $script->src, $handle );
+				$original_src = $script->src;
+				$script->src  = $this->minify_js_content( $original_src, $handle );
+				if ( $script->src !== $original_src ) {
+					$this->original_js_src[ (string) $handle ] = $original_src;
+				}
 			}
 		}
 	}
